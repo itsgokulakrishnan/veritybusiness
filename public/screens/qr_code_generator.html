@@ -259,21 +259,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <div>
                 <label for="qr-branch" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Branch Association</label>
                 <select id="qr-branch" class="mt-1.5 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary">
-                  <option value="Chicago Flagship Studio|https://verity.trust/r/urbannest-chi">Chicago Flagship Studio</option>
-                  <option value="Austin Design Showroom|https://verity.trust/r/urbannest-atx">Austin Design Showroom</option>
-                  <option value="Seattle Waterfront Gallery|https://verity.trust/r/urbannest-sea">Seattle Waterfront Gallery</option>
+                  <option value="Main location">Main location</option>
                 </select>
               </div>
 
               <div>
                 <label for="qr-headline" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Display Callout Text</label>
-                <input id="qr-headline" type="text" value="Share your honest experience with UrbanNest" class="mt-1.5 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary">
+                <input id="qr-headline" type="text" maxlength="180" value="Share your honest experience" class="mt-1.5 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary">
               </div>
 
               <div>
                 <label for="qr-url" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Destination Link</label>
                 <div class="mt-1.5 flex items-center gap-2">
-                  <input id="qr-url" type="text" readonly value="https://verity.trust/r/urbannest-chi" class="flex-1 rounded border border-border bg-surface-subtle font-mono text-mono-sm text-secondary-text px-3 py-2">
+                  <input id="qr-url" type="text" readonly value="" placeholder="Generating your review link..." class="flex-1 rounded border border-border bg-surface-subtle font-mono text-mono-sm text-secondary-text px-3 py-2">
                   <button id="copy-url-btn" type="button" class="px-3 py-2 rounded border border-border bg-surface hover:bg-surface-hover font-label text-label-md text-on-surface">Copy</button>
                 </div>
               </div>
@@ -298,30 +296,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
               <!-- Crisp SVG QR Matrix -->
               <div class="bg-surface p-3 rounded border border-border">
-                <svg width="156" height="156" viewBox="0 0 156 156" fill="none" role="img" aria-label="QR Code for UrbanNest Interiors">
-                  <rect width="156" height="156" fill="#FFFFFF"></rect>
-                  <rect x="8" y="8" width="42" height="42" stroke="#19243A" stroke-width="6"></rect>
-                  <rect x="20" y="20" width="18" height="18" fill="#19243A"></rect>
-                  <rect x="106" y="8" width="42" height="42" stroke="#19243A" stroke-width="6"></rect>
-                  <rect x="118" y="20" width="18" height="18" fill="#19243A"></rect>
-                  <rect x="8" y="106" width="42" height="42" stroke="#19243A" stroke-width="6"></rect>
-                  <rect x="20" y="118" width="18" height="18" fill="#19243A"></rect>
-                  <rect x="64" y="12" width="10" height="10" fill="#19243A"></rect>
-                  <rect x="82" y="12" width="10" height="10" fill="#19243A"></rect>
-                  <rect x="64" y="30" width="10" height="10" fill="#19243A"></rect>
-                  <rect x="74" y="48" width="18" height="10" fill="#19243A"></rect>
-                  <rect x="12" y="64" width="18" height="10" fill="#19243A"></rect>
-                  <rect x="40" y="64" width="10" height="18" fill="#19243A"></rect>
-                  <rect x="64" y="64" width="28" height="28" rx="4" fill="#2457D6"></rect>
-                  <rect x="106" y="64" width="14" height="10" fill="#19243A"></rect>
-                  <rect x="130" y="64" width="18" height="10" fill="#19243A"></rect>
-                  <rect x="64" y="106" width="10" height="18" fill="#19243A"></rect>
-                  <rect x="84" y="106" width="18" height="10" fill="#19243A"></rect>
-                  <rect x="112" y="106" width="18" height="18" fill="#19243A"></rect>
-                  <rect x="136" y="114" width="12" height="34" fill="#19243A"></rect>
-                  <rect x="64" y="134" width="28" height="14" fill="#19243A"></rect>
-                  <rect x="104" y="134" width="20" height="14" fill="#19243A"></rect>
-                </svg>
+                <img id="qr-code-image" width="156" height="156" alt="Generated review QR code" class="hidden">
+                <p id="qr-code-status" role="status" class="text-sm text-secondary-text">Generating a secure review link…</p>
               </div>
 
               <p id="preview-headline" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Share your honest experience with UrbanNest</p>
@@ -359,22 +335,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       });
 
       document.getElementById('qr-branch').addEventListener('change', function (e) {
-        const parts = e.target.value.split('|');
-        document.getElementById('preview-branch-name').textContent = parts[0];
-        document.getElementById('qr-url').value = parts[1];
+        document.getElementById('preview-branch-name').textContent = e.target.value;
       });
       document.getElementById('qr-headline').addEventListener('input', function (e) {
         document.getElementById('preview-headline').textContent = e.target.value || 'Share your honest experience';
       });
-      function showToast(msg) {
-        const t = document.getElementById('toast');
-        document.getElementById('toast-msg').textContent = msg;
-        t.classList.remove('hidden');
-        setTimeout(function () { t.classList.add('hidden'); }, 2600);
-      }
-      document.getElementById('copy-url-btn').addEventListener('click', function () { showToast('Review link copied to clipboard'); });
-      document.getElementById('download-svg-btn').addEventListener('click', function () { showToast('QR code SVG downloaded'); });
-      document.getElementById('download-png-btn').addEventListener('click', function () { showToast('Print-ready PDF generated'); });
     })();
   </script>
 

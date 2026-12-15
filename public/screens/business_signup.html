@@ -192,7 +192,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="signup-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Full Name</label>
-                <input id="signup-name" type="text" value="Claire Bennett" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="signup-name" type="text" autocomplete="name" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="signup-role" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Job Role</label>
@@ -208,11 +208,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="signup-email" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Work Email</label>
-                <input id="signup-email" type="email" value="claire.bennett@urbannest.co.uk" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="signup-email" type="email" autocomplete="email" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="signup-company" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Company Name</label>
-                <input id="signup-company" type="text" value="UrbanNest Interiors" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="signup-company" type="text" autocomplete="organization" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
             </div>
 

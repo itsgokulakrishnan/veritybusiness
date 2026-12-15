@@ -165,7 +165,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <form id="login-form" class="flex flex-col gap-4" novalidate>
             <div class="flex flex-col gap-1.5">
               <label for="login-email" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Work Email</label>
-              <input id="login-email" type="email" value="claire.bennett@urbannest.co.uk" autocomplete="email" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              <input id="login-email" type="email" autocomplete="email" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
             </div>
 
             <div class="flex flex-col gap-1.5">
@@ -174,7 +174,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <a href="#forgot-password" data-design-text-token="label-md" class="font-label text-label-md text-primary hover:text-primary-hover">Forgot password?</a>
               </div>
               <div class="relative">
-                <input id="login-password" type="password" value="••••••••••••" autocomplete="current-password" required class="w-full rounded border border-border-strong bg-surface pl-3 pr-10 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="login-password" type="password" autocomplete="current-password" required class="w-full rounded border border-border-strong bg-surface pl-3 pr-10 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
                 <button id="toggle-password" type="button" aria-label="Show password" class="absolute inset-y-0 right-0 px-3 flex items-center text-secondary-text hover:text-on-surface">
                   <span id="toggle-password-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                 </button>

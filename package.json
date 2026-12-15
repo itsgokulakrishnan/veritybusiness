@@ -3,7 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js"
+    "build": "node scripts/build.js",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.js",
+    "dev": "node --env-file-if-exists=.env.local server.js",
+    "start": "node --env-file-if-exists=.env.local server.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.15.0",
+    "@neon/env": "^2.1.26",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   }
 }
