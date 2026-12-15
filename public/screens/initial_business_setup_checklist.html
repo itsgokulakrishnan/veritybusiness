@@ -1,0 +1,293 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Initial Business Setup Checklist — VERITY</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2457D6',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#173EAA',
+        'primary-dark': '#192D59',
+        'primary-light': '#EAF0FF',
+        'on-primary-light': '#192D59',
+        'background': '#F6F8FC',
+        'on-background': '#19243A',
+        'surface': '#FFFFFF',
+        'on-surface': '#19243A',
+        'surface-subtle': '#F9FAFD',
+        'surface-hover': '#F1F5FB',
+        'secondary-text': '#5A657A',
+        'muted-text': '#737E91',
+        'border': '#E3E8F2',
+        'border-strong': '#CBD5E6',
+        'positive': '#16865D',
+        'on-positive': '#FFFFFF',
+        'positive-light': '#E8F5EF',
+        'on-positive-light': '#0F5C40',
+        'medium': '#D99532',
+        'medium-text': '#9A6310',
+        'medium-light': '#FEF5E7',
+        'on-medium-light': '#7A4E0B',
+        'negative': '#D9534F',
+        'on-negative': '#171717',
+        'negative-text': '#B8322E',
+        'negative-light': '#FDECEC',
+        'on-negative-light': '#8C2320',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'card-pad': '20px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+
+  <div class="min-h-[1024px] flex flex-col justify-between bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Onboarding Header -->
+    <header class="h-[60px] bg-surface border-b border-border px-4 sm:px-8 flex items-center justify-between gap-4">
+      <a href="/screens/business_login.html" class="flex items-center gap-2.5">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+          <rect width="28" height="28" rx="6" fill="#2457D6"></rect>
+          <path d="M8.5 9.5L14 19.5L19.5 9.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <circle cx="14" cy="9" r="1.5" fill="#EAF0FF"></circle>
+        </svg>
+        <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary-dark tracking-tight">VERITY</span>
+      </a>
+
+      <nav aria-label="Onboarding steps" class="hidden md:flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-on-positive-light bg-positive-light">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1. Find Business</span>
+        </span>
+        <span class="text-border-strong" aria-hidden="true">→</span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-on-positive-light bg-positive-light">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2. Verify Ownership</span>
+        </span>
+        <span class="text-border-strong" aria-hidden="true">→</span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-primary-light text-on-primary-light">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3. Setup Checklist</span>
+        </span>
+      </nav>
+
+      <a href="/screens/business_overview_dashboard.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Enter Business Portal</span>
+      </a>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-4 py-8 sm:py-10">
+      <div class="max-w-[820px] mx-auto flex flex-col gap-6">
+
+        <!-- Verified Banner + Progress -->
+        <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-positive-light text-on-positive-light">
+                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">verified</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Ownership Verified</span>
+                </span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">UrbanNest Interiors</span>
+              </div>
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Initial Business Setup Checklist</h1>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Complete these five core steps to launch your verified reputation operations.</p>
+            </div>
+            <div class="text-left sm:text-right shrink-0">
+              <p id="checklist-progress-text" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">3 of 5 completed</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">60% workspace readiness</p>
+            </div>
+          </div>
+
+          <div class="w-full h-2 rounded-full bg-surface-subtle border border-border overflow-hidden">
+            <div id="checklist-progress-bar" class="h-full bg-primary transition-all duration-surface-enter" style="width: 60%;"></div>
+          </div>
+        </section>
+
+        <!-- Checklist Items -->
+        <section class="bg-surface border border-border rounded-lg divide-y divide-border">
+
+          <!-- Item 1: Done -->
+          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
+              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">1. Complete company profile &amp; brand details</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Logo, business description, category tags, and customer support contact details are published.</span>
+              </div>
+            </label>
+            <a href="/screens/edit_business_information.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Review Profile</span>
+            </a>
+          </div>
+
+          <!-- Item 2: Done -->
+          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
+              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">2. Add showroom &amp; branch locations</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">3 locations active: London Flagship, Manchester Deansgate, and Bristol Clifton.</span>
+              </div>
+            </label>
+            <a href="/screens/business_locations_overview.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Manage Locations</span>
+            </a>
+          </div>
+
+          <!-- Item 3: Done -->
+          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
+              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">3. Invite branch managers &amp; support team</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">7 team members assigned across Admin, Branch Manager, and Responder roles.</span>
+              </div>
+            </label>
+            <a href="/screens/team_management.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">View Team</span>
+            </a>
+          </div>
+
+          <!-- Item 4: Pending -->
+          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-subtle">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
+              <input type="checkbox" data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">4. Launch first verified review invitation campaign</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Send post-delivery email or QR invitations to recent UrbanNest customers.</span>
+              </div>
+            </label>
+            <a href="/screens/send_review_invitations.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Send Invitations</span>
+            </a>
+          </div>
+
+          <!-- Item 5: Pending -->
+          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-subtle">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
+              <input type="checkbox" data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">5. Install Verity Trust Widget on urbannest.co.uk</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Embed your live 4.6-star rating badge on checkout and product pages.</span>
+              </div>
+            </label>
+            <a href="/screens/website_widget_customisation.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Configure Widget</span>
+            </a>
+          </div>
+
+        </section>
+
+        <!-- Bottom CTA -->
+        <div class="flex items-center justify-between gap-4">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">You can return to this checklist anytime from Business Profile.</span>
+          <a href="/screens/business_overview_dashboard.html" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Go to Business Overview</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </a>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="py-4 px-4 sm:px-8 border-t border-border bg-surface flex items-center justify-between gap-2">
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">© 2026 Verity Trust Technologies Ltd.</span>
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Workspace ID: UN-941284</span>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var checks = Array.prototype.slice.call(document.querySelectorAll('[data-setup-check]'));
+      var progressText = document.getElementById('checklist-progress-text');
+      var progressBar = document.getElementById('checklist-progress-bar');
+
+      function updateProgress() {
+        var total = checks.length;
+        var done = checks.filter(function (c) { return c.checked; }).length;
+        var pct = Math.round((done / total) * 100);
+        if (progressText) progressText.textContent = done + ' of ' + total + ' completed';
+        if (progressBar) progressBar.style.width = pct + '%';
+      }
+
+      checks.forEach(function (c) {
+        c.addEventListener('change', updateProgress);
+      });
+    })();
+  </script>
+
+
+  <script src="/app.js" defer></script>
+</body></html>

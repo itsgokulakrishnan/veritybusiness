@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Business Signup — VERITY</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2457D6',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#173EAA',
+        'primary-dark': '#192D59',
+        'primary-light': '#EAF0FF',
+        'on-primary-light': '#192D59',
+        'background': '#F6F8FC',
+        'on-background': '#19243A',
+        'surface': '#FFFFFF',
+        'on-surface': '#19243A',
+        'surface-subtle': '#F9FAFD',
+        'surface-hover': '#F1F5FB',
+        'secondary-text': '#5A657A',
+        'muted-text': '#737E91',
+        'border': '#E3E8F2',
+        'border-strong': '#CBD5E6',
+        'positive': '#16865D',
+        'on-positive': '#FFFFFF',
+        'positive-light': '#E8F5EF',
+        'on-positive-light': '#0F5C40',
+        'medium': '#D99532',
+        'medium-text': '#9A6310',
+        'medium-light': '#FEF5E7',
+        'on-medium-light': '#7A4E0B',
+        'negative': '#D9534F',
+        'on-negative': '#171717',
+        'negative-text': '#B8322E',
+        'negative-light': '#FDECEC',
+        'on-negative-light': '#8C2320',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'card-pad': '20px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+
+  <div class="min-h-[1024px] flex flex-col justify-between bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Minimal Auth Header -->
+    <header class="h-[60px] bg-surface border-b border-border px-4 sm:px-8 flex items-center justify-between gap-4">
+      <a href="/screens/business_login.html" class="flex items-center gap-2.5">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+          <rect width="28" height="28" rx="6" fill="#2457D6"></rect>
+          <path d="M8.5 9.5L14 19.5L19.5 9.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <circle cx="14" cy="9" r="1.5" fill="#EAF0FF"></circle>
+        </svg>
+        <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary-dark tracking-tight">VERITY</span>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-primary-light text-on-primary-light">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Business Portal</span>
+        </span>
+      </a>
+      <div class="flex items-center gap-3">
+        <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">Already have an account?</span>
+        <a href="/screens/business_login.html" class="inline-flex items-center justify-center px-3.5 py-1.5 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Sign In</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Signup Layout -->
+    <main class="flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
+      <div class="w-full max-w-[920px] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Value Column -->
+        <aside class="lg:col-span-5 bg-surface border border-border rounded-lg p-6 flex flex-col gap-5">
+          <div class="flex flex-col gap-1.5">
+            <span class="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded bg-primary-light text-on-primary-light">
+              <span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">verified</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">BUSINESS ONBOARDING</span>
+            </span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface text-balance">Build verified customer trust across every branch</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-pretty">Create your business account to claim your public profile, invite team members, and respond to verified customer reviews.</p>
+          </div>
+
+          <div class="h-px bg-border"></div>
+
+          <ul class="flex flex-col gap-3.5">
+            <li class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded bg-positive-light text-on-positive-light flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">domain_verification</span>
+              </span>
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Verified Business Ownership</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Confirm domain or registration ownership in under 5 minutes.</span>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">mark_email_read</span>
+              </span>
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Automated Review Invitations</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Collect verified purchase reviews via email, SMS, and QR codes.</span>
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-7 h-7 rounded bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">insights</span>
+              </span>
+              <div class="flex flex-col gap-0.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Reputation &amp; Sentiment Analytics</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Track rating velocity, topic drivers, and branch benchmarks.</span>
+              </div>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Right Signup Form -->
+        <section class="lg:col-span-7 bg-surface border border-border rounded-lg p-6 sm:p-8 flex flex-col gap-5 shadow-sm">
+          <div class="flex flex-col gap-1">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Create your business account</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Use your company email address so we can match or verify your business.</p>
+          </div>
+
+          <form id="signup-form" class="flex flex-col gap-4" novalidate>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="flex flex-col gap-1.5">
+                <label for="signup-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Full Name</label>
+                <input id="signup-name" type="text" value="Claire Bennett" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="signup-role" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Job Role</label>
+                <select id="signup-role" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                  <option selected>Operations Lead</option>
+                  <option>Business Owner / Director</option>
+                  <option>Customer Experience Manager</option>
+                  <option>Marketing Manager</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="flex flex-col gap-1.5">
+                <label for="signup-email" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Work Email</label>
+                <input id="signup-email" type="email" value="claire.bennett@urbannest.co.uk" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="signup-company" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Company Name</label>
+                <input id="signup-company" type="text" value="UrbanNest Interiors" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <label for="signup-password" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Create Password</label>
+              <div class="relative">
+                <input id="signup-password" type="password" required class="w-full rounded border border-border-strong bg-surface pl-3 pr-10 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <button id="toggle-signup-pw" type="button" aria-label="Show password" class="absolute inset-y-0 right-0 px-3 flex items-center text-secondary-text hover:text-on-surface">
+                  <span id="toggle-signup-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5 pt-1">
+                <div class="h-1 rounded-full bg-positive"></div>
+                <div class="h-1 rounded-full bg-positive"></div>
+                <div class="h-1 rounded-full bg-positive"></div>
+                <div class="h-1 rounded-full bg-positive"></div>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Strong password: 12+ characters with uppercase, number, and symbol.</span>
+            </div>
+
+            <label class="flex items-start gap-2.5 cursor-pointer pt-1">
+              <input type="checkbox" checked class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">I confirm I am authorised to represent this business and agree to Verity’s Business Terms and Privacy Policy.</span>
+            </label>
+
+            <div id="signup-feedback" hidden class="rounded border border-primary/30 bg-primary-light px-3 py-2.5 flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">mark_email_unread</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-light">Verification email sent to claire.bennett@urbannest.co.uk. Continue to company search.</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <a href="/screens/find_claim_business.html" data-design-text-token="label-md" class="font-label text-label-md text-primary hover:text-primary-hover">Skip to Find Business →</a>
+              <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Create Business Account</span>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="py-4 px-4 sm:px-8 border-t border-border bg-surface flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">© 2026 Verity Trust Technologies Ltd.</span>
+      <div class="flex items-center gap-4">
+        <a href="#privacy" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text hover:text-on-surface">Privacy Policy</a>
+        <a href="#terms" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text hover:text-on-surface">Business Terms</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('toggle-signup-pw');
+      var input = document.getElementById('signup-password');
+      var icon = document.getElementById('toggle-signup-icon');
+      if (btn && input && icon) {
+        btn.addEventListener('click', function () {
+          var show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          icon.textContent = show ? 'visibility_off' : 'visibility';
+        });
+      }
+      var form = document.getElementById('signup-form');
+      var feedback = document.getElementById('signup-feedback');
+      if (form && feedback) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          feedback.hidden = false;
+        });
+      }
+    })();
+  </script>
+
+
+  <script src="/app.js" defer></script>
+</body></html>

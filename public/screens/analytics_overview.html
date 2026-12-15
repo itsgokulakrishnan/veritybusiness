@@ -1,0 +1,737 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics Overview — VERITY</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2457D6',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#173EAA',
+        'primary-dark': '#192D59',
+        'primary-light': '#EAF0FF',
+        'on-primary-light': '#192D59',
+        'background': '#F6F8FC',
+        'on-background': '#19243A',
+        'surface': '#FFFFFF',
+        'on-surface': '#19243A',
+        'surface-subtle': '#F9FAFD',
+        'surface-hover': '#F1F5FB',
+        'secondary-text': '#5A657A',
+        'muted-text': '#737E91',
+        'border': '#E3E8F2',
+        'border-strong': '#CBD5E6',
+        'positive': '#16865D',
+        'on-positive': '#FFFFFF',
+        'positive-light': '#E8F5EF',
+        'on-positive-light': '#0F5C40',
+        'medium': '#D99532',
+        'medium-text': '#9A6310',
+        'medium-light': '#FEF5E7',
+        'on-medium-light': '#7A4E0B',
+        'negative': '#D9534F',
+        'on-negative': '#171717',
+        'negative-text': '#B8322E',
+        'negative-light': '#FDECEC',
+        'on-negative-light': '#8C2320',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'card-pad': '20px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+
+  <div id="mobile-backdrop" class="fixed inset-0 bg-primary-dark/40 z-30 lg:hidden hidden" aria-hidden="true"></div>
+
+  <div class="min-h-[1024px] flex bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-[252px] bg-surface border-r border-border flex flex-col justify-between min-h-[1024px] transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0 lg:static shrink-0" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="h-[60px] px-4 border-b border-border flex items-center justify-between gap-2">
+          <a href="/screens/business_overview_dashboard.html" class="flex items-center gap-2.5">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+              <rect width="28" height="28" rx="6" fill="#2457D6"></rect>
+              <path d="M8.5 9.5L14 19.5L19.5 9.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+              <circle cx="14" cy="9" r="1.5" fill="#EAF0FF"></circle>
+            </svg>
+            <span data-sidebar-label class="font-headline text-headline-sm text-primary-dark tracking-tight">VERITY</span>
+          </a>
+          <button id="sidebar-collapse-btn" type="button" aria-label="Collapse sidebar" class="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+          </button>
+          <button id="mobile-close-btn" type="button" aria-label="Close navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="p-3 border-b border-border" data-sidebar-label>
+          <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
+            <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+            </div>
+            <div class="min-w-0">
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+            </div>
+          </div>
+        </div>
+
+        <nav aria-label="Main navigation" class="p-3 flex flex-col gap-0.5">
+          <a href="/screens/business_overview_dashboard.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">dashboard</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Overview</span>
+          </a>
+          <a href="/screens/business_profile_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">storefront</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Business Profile</span>
+          </a>
+          <a href="/screens/all_reviews.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
+              <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
+            </span>
+            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+          </a>
+          <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">forum</span>
+              <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
+            </span>
+            <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+            </span>
+          </a>
+          <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">campaign</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Collect Reviews</span>
+          </a>
+          <a href="/screens/analytics_overview.html" aria-current="page" class="flex items-center gap-2.5 px-2.5 py-2 rounded bg-primary-light text-on-primary-light">
+            <span class="material-symbols-outlined text-[19px] text-primary shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">insights</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Analytics &amp; Insights</span>
+          </a>
+          <a href="/screens/customer_feedback_issue_tracking.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">group</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Customers</span>
+          </a>
+          <a href="/screens/competitor_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">compare_arrows</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Competitor Analysis</span>
+          </a>
+          <a href="/screens/reputation_tools_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">widgets</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reputation Tools</span>
+          </a>
+          <a href="/screens/automation_rules.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">bolt</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Automation</span>
+          </a>
+          <a href="/screens/team_management.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">manage_accounts</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Team Management</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-border flex flex-col gap-0.5">
+        <a href="/screens/subscription_billing.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">credit_card</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Subscription &amp; Billing</span>
+        </a>
+        <a href="/screens/workspace_settings.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">settings</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Settings</span>
+        </a>
+        <a href="/screens/help_support.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">help</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Help &amp; Support</span>
+        </a>
+        <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
+          <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+          </div>
+          <div data-sidebar-label class="min-w-0">
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 h-[60px] bg-surface border-b border-border px-4 lg:px-6 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="mobile-menu-btn" type="button" aria-label="Open navigation" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover border border-border">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+          </button>
+          <div class="flex items-center gap-2 min-w-0">
+            <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">Business Portal</span>
+            <span class="hidden sm:inline text-border-strong" aria-hidden="true">/</span>
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">Analytics &amp; Insights</h1>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
+
+        <!-- Page Header & Controls -->
+        <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Analytics Overview</h2>
+              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Demo Data</span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Track rating trajectory, verified review volume, and customer experience across UrbanNest Interiors.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label for="location-filter" class="sr-only">Filter by location</label>
+            <select id="location-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
+              <option value="all">All 3 Locations</option>
+              <option value="chicago">Chicago Flagship</option>
+              <option value="austin">Austin Showroom</option>
+              <option value="seattle">Seattle Studio</option>
+            </select>
+            <label for="range-filter" class="sr-only">Date range</label>
+            <select id="range-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
+              <option value="90d">Last 90 Days</option>
+              <option value="30d">Last 30 Days</option>
+              <option value="ytd">Year to Date (2026)</option>
+            </select>
+            <button id="export-csv-btn" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+              <span data-design-text-token="label-md">Export CSV Report</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Sub-navigation Tabs -->
+        <nav aria-label="Analytics sections" class="border-b border-border flex items-center gap-6 overflow-x-auto">
+          <a href="/screens/analytics_overview.html" aria-current="page" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">
+            <span data-design-text-token="label-lg">Overview</span>
+          </a>
+          <a href="/screens/sentiment_analysis.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
+            <span data-design-text-token="label-lg">Sentiment Analysis</span>
+          </a>
+          <a href="/screens/analytics_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
+            <span data-design-text-token="label-lg">Rating &amp; Volume Trends</span>
+          </a>
+          <a href="/screens/analytics_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
+            <span data-design-text-token="label-lg">Location Analytics</span>
+          </a>
+          <a href="/screens/analytics_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
+            <span data-design-text-token="label-lg">Reports Centre</span>
+          </a>
+        </nav>
+
+        <!-- KPI Strip -->
+        <section aria-label="Key reputation metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+          <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Overall Rating</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-1.5 py-0.5 rounded">Verified Data</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4.6 / 5</p>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+0.2 vs prev. 90d</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Across 2,450 total reviews</span>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Verified Review Share</span>
+              <span class="material-symbols-outlined text-[18px] text-positive" aria-hidden="true">verified</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <p id="kpi-verified" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">74.2%</p>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+3.8% vs prev. 90d</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">1,818 order-matched reviews</span>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Median Response Time</span>
+              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">schedule</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <p id="kpi-response" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4h 12m</p>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">-1h 05m faster</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">92% answered within 24h SLA</span>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Reputation Growth</span>
+              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">trending_up</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <p id="kpi-volume" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">+512</p>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+14.6% volume</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">New reviews in selected period</span>
+          </article>
+        </section>
+
+        <!-- Main Charts Row -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+          <!-- Rating Trend & Volume SVG Chart -->
+          <article class="lg:col-span-8 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Rating &amp; Review Volume Trajectory</h3>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified Customer Data</span>
+                </div>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-balance">Monthly average star rating and total published reviews (Jul – Dec 2026)</p>
+              </div>
+              <div class="inline-flex rounded border border-border bg-surface-subtle p-0.5 self-start">
+                <button id="toggle-rating-btn" type="button" class="px-2.5 py-1 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md">
+                  <span data-design-text-token="label-md">Avg Rating</span>
+                </button>
+                <button id="toggle-volume-btn" type="button" class="px-2.5 py-1 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md">
+                  <span data-design-text-token="label-md">Review Volume</span>
+                </button>
+              </div>
+            </header>
+
+            <!-- Rating Trend View -->
+            <div id="chart-rating-view" class="w-full">
+              <svg viewBox="0 0 680 230" class="w-full h-auto" role="img" aria-label="Monthly rating trend from 4.3 in July to 4.6 in December 2026">
+                <!-- Gridlines -->
+                <line x1="48" y1="24" x2="656" y2="24" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="68" x2="656" y2="68" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="112" x2="656" y2="112" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="156" x2="656" y2="156" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="196" x2="656" y2="196" stroke="#CBD5E6" stroke-width="1"></line>
+
+                <!-- Y-Axis Labels -->
+                <text x="38" y="28" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">5.0</text>
+                <text x="38" y="72" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">4.7</text>
+                <text x="38" y="116" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">4.4</text>
+                <text x="38" y="160" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">4.1</text>
+
+                <!-- Area fill -->
+                <polygon points="88,126 194,112 300,112 406,96 512,96 618,82 618,196 88,196" fill="#EAF0FF" opacity="0.65"></polygon>
+
+                <!-- Trend Line -->
+                <polyline points="88,126 194,112 300,112 406,96 512,96 618,82" fill="none" stroke="#2457D6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+                <!-- Data Points & Values -->
+                <circle cx="88" cy="126" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
+                <text x="88" y="114" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.3</text>
+
+                <circle cx="194" cy="112" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
+                <text x="194" y="100" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.4</text>
+
+                <circle cx="300" cy="112" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
+                <text x="300" y="100" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.4</text>
+
+                <circle cx="406" cy="96" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
+                <text x="406" y="84" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.5</text>
+
+                <circle cx="512" cy="96" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
+                <text x="512" y="84" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.5</text>
+
+                <circle cx="618" cy="82" r="5" fill="#2457D6" stroke="#FFFFFF" stroke-width="2"></circle>
+                <text x="618" y="68" text-anchor="middle" fill="#2457D6" font-family="Inter, sans-serif" font-size="12" font-weight="700">4.6</text>
+
+                <!-- X-Axis Labels -->
+                <text x="88" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Jul 2026</text>
+                <text x="194" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Aug 2026</text>
+                <text x="300" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Sep 2026</text>
+                <text x="406" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Oct 2026</text>
+                <text x="512" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Nov 2026</text>
+                <text x="618" y="216" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">Dec 2026</text>
+              </svg>
+            </div>
+
+            <!-- Volume View (Hidden by default) -->
+            <div id="chart-volume-view" class="w-full hidden">
+              <svg viewBox="0 0 680 230" class="w-full h-auto" role="img" aria-label="Monthly review volume from 142 in July to 184 in December 2026">
+                <line x1="48" y1="24" x2="656" y2="24" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="82" x2="656" y2="82" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="140" x2="656" y2="140" stroke="#E3E8F2" stroke-width="1"></line>
+                <line x1="48" y1="196" x2="656" y2="196" stroke="#CBD5E6" stroke-width="1"></line>
+
+                <text x="38" y="28" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">200</text>
+                <text x="38" y="86" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">140</text>
+                <text x="38" y="144" text-anchor="end" fill="#737E91" font-family="Inter, sans-serif" font-size="11">70</text>
+
+                <!-- Bars (Verified + Unverified stacked look) -->
+                <rect x="68" y="74" width="40" height="122" rx="4" fill="#2457D6"></rect>
+                <text x="88" y="66" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">142</text>
+
+                <rect x="174" y="64" width="40" height="132" rx="4" fill="#2457D6"></rect>
+                <text x="194" y="56" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">154</text>
+
+                <rect x="280" y="58" width="40" height="138" rx="4" fill="#2457D6"></rect>
+                <text x="300" y="50" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">161</text>
+
+                <rect x="386" y="48" width="40" height="148" rx="4" fill="#2457D6"></rect>
+                <text x="406" y="40" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">172</text>
+
+                <rect x="492" y="42" width="40" height="154" rx="4" fill="#2457D6"></rect>
+                <text x="512" y="34" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">179</text>
+
+                <rect x="598" y="36" width="40" height="160" rx="4" fill="#16865D"></rect>
+                <text x="618" y="28" text-anchor="middle" fill="#16865D" font-family="Inter, sans-serif" font-size="12" font-weight="700">184</text>
+
+                <text x="88" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Jul 2026</text>
+                <text x="194" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Aug 2026</text>
+                <text x="300" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Sep 2026</text>
+                <text x="406" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Oct 2026</text>
+                <text x="512" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Nov 2026</text>
+                <text x="618" y="216" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">Dec 2026</text>
+              </svg>
+            </div>
+
+            <footer class="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-4">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Verified Reviews (1,818)</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-border-strong inline-block"></span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Unverified Reviews (632)</span>
+                </span>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Updated Dec 15, 2026 · 08:30 UTC</span>
+            </footer>
+          </article>
+
+          <!-- Customer Experience Breakdown -->
+          <article class="lg:col-span-4 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
+            <header class="flex items-start justify-between gap-2">
+              <div>
+                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Experience Categories</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Sub-ratings from verified order surveys</p>
+              </div>
+              <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">bar_chart</span>
+            </header>
+
+            <div class="flex flex-col gap-4">
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Design Consultation</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">4.8 / 5</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div class="h-full bg-positive rounded-full" style="width: 96%;"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Material &amp; Build Quality</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">4.7 / 5</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div class="h-full bg-positive rounded-full" style="width: 94%;"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">White-Glove Delivery</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">4.5 / 5</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div class="h-full bg-primary rounded-full" style="width: 90%;"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Assembly &amp; Installation</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">4.3 / 5</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div class="h-full bg-medium rounded-full" style="width: 86%;"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Post-Sale Support</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">4.1 / 5</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
+                  <div class="h-full bg-medium rounded-full" style="width: 82%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <footer class="pt-3 border-t border-border flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Industry benchmark: 4.3 / 5</span>
+              <a href="/screens/sentiment_analysis.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
+                <span data-design-text-token="label-md">View Themes</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Bottom Row: Location Table + AI Executive Summary -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+          <!-- Location-wise Performance Table -->
+          <article class="lg:col-span-7 bg-surface border border-border rounded-md shadow-sm overflow-hidden flex flex-col">
+            <header class="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+              <div>
+                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Location-Wise Analytics</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Branch comparison across verified ratings and SLA compliance</p>
+              </div>
+              <a href="/screens/business_locations_overview.html" class="text-primary hover:text-primary-hover font-label text-label-md">
+                <span data-design-text-token="label-md">Manage Locations</span>
+              </a>
+            </header>
+            <div class="overflow-x-auto flex-1">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-surface-subtle border-b border-border">
+                    <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Location</span></th>
+                    <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Avg Rating</span></th>
+                    <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Reviews</span></th>
+                    <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Verified %</span></th>
+                    <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Response Rate</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                  <tr class="hover:bg-surface-hover">
+                    <td class="px-4 py-3.5">
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Austin Showroom</p>
+                      <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">South Congress Ave</p>
+                    </td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">4.8 / 5</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">840</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">79.1%</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-positive">96%</span></td>
+                  </tr>
+                  <tr class="hover:bg-surface-hover">
+                    <td class="px-4 py-3.5">
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Chicago Flagship</p>
+                      <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">River North Design District</p>
+                    </td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">4.6 / 5</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">1,120</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">73.4%</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">91%</span></td>
+                  </tr>
+                  <tr class="hover:bg-surface-hover">
+                    <td class="px-4 py-3.5">
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Seattle Studio</p>
+                      <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Belltown Showroom</p>
+                    </td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">4.3 / 5</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">490</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">68.0%</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-medium-text">87%</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- AI-Generated Insights Panel -->
+          <article class="lg:col-span-5 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
+            <header class="flex items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-light text-on-primary-light">
+                    <span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">auto_awesome</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">AI-Generated Insight</span>
+                  </span>
+                </div>
+                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-2">Key Drivers This Quarter</h3>
+              </div>
+            </header>
+
+            <div class="flex flex-col gap-3">
+              <div class="p-3 rounded bg-surface-subtle border border-border flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-[18px] text-positive shrink-0 mt-0.5" aria-hidden="true">check_circle</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">
+                  <strong>WhatsApp invite lift:</strong> Austin Showroom&#39;s 48-hour post-delivery WhatsApp flow drove a 42.5% conversion rate and lifted its 90-day rating to 4.8 / 5.
+                </p>
+              </div>
+              <div class="p-3 rounded bg-surface-subtle border border-border flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-[18px] text-medium-text shrink-0 mt-0.5" aria-hidden="true">warning</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">
+                  <strong>Assembly scheduling friction:</strong> 64% of 3-star reviews in Chicago and Seattle cite rescheduling of third-party installation crews.
+                </p>
+              </div>
+              <div class="p-3 rounded bg-surface-subtle border border-border flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-[18px] text-primary shrink-0 mt-0.5" aria-hidden="true">lightbulb</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">
+                  <strong>Recommended next step:</strong> Tag assembly delays in the Response Inbox to track resolution SLA separately from product quality.
+                </p>
+              </div>
+            </div>
+
+            <footer class="pt-3 border-t border-border flex items-center justify-between gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Synthesized from 512 recent reviews</span>
+              <a href="/screens/sentiment_analysis.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
+                <span data-design-text-token="label-md">Open Sentiment Analysis</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </footer>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById('app-sidebar');
+      const mobileBackdrop = document.getElementById('mobile-backdrop');
+      const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      const mobileCloseBtn = document.getElementById('mobile-close-btn');
+      const collapseBtn = document.getElementById('sidebar-collapse-btn');
+      const sidebarLabels = document.querySelectorAll('[data-sidebar-label]');
+      let isCollapsed = false;
+
+      if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', function () {
+        sidebar.classList.remove('-translate-x-full');
+        mobileBackdrop.classList.remove('hidden');
+      });
+      function closeMobile() {
+        sidebar.classList.add('-translate-x-full');
+        mobileBackdrop.classList.add('hidden');
+      }
+      if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', closeMobile);
+      if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobile);
+      if (collapseBtn) collapseBtn.addEventListener('click', function () {
+        isCollapsed = !isCollapsed;
+        sidebar.classList.toggle('w-[252px]', !isCollapsed);
+        sidebar.classList.toggle('w-[68px]', isCollapsed);
+        sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
+      });
+
+      // Chart series toggle
+      const toggleRatingBtn = document.getElementById('toggle-rating-btn');
+      const toggleVolumeBtn = document.getElementById('toggle-volume-btn');
+      const chartRatingView = document.getElementById('chart-rating-view');
+      const chartVolumeView = document.getElementById('chart-volume-view');
+
+      if (toggleRatingBtn && toggleVolumeBtn) {
+        toggleRatingBtn.addEventListener('click', function () {
+          chartRatingView.classList.remove('hidden');
+          chartVolumeView.classList.add('hidden');
+          toggleRatingBtn.className = 'px-2.5 py-1 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md';
+          toggleVolumeBtn.className = 'px-2.5 py-1 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md';
+        });
+        toggleVolumeBtn.addEventListener('click', function () {
+          chartVolumeView.classList.remove('hidden');
+          chartRatingView.classList.add('hidden');
+          toggleVolumeBtn.className = 'px-2.5 py-1 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md';
+          toggleRatingBtn.className = 'px-2.5 py-1 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md';
+        });
+      }
+
+      // Location filter updates KPI preview
+      const locationFilter = document.getElementById('location-filter');
+      const kpiRating = document.getElementById('kpi-rating');
+      const kpiVerified = document.getElementById('kpi-verified');
+      const kpiResponse = document.getElementById('kpi-response');
+      const kpiVolume = document.getElementById('kpi-volume');
+      const presets = {
+        all: { rating: '4.6 / 5', verified: '74.2%', response: '4h 12m', volume: '+512' },
+        chicago: { rating: '4.6 / 5', verified: '73.4%', response: '4h 30m', volume: '+228' },
+        austin: { rating: '4.8 / 5', verified: '79.1%', response: '2h 55m', volume: '+186' },
+        seattle: { rating: '4.3 / 5', verified: '68.0%', response: '5h 40m', volume: '+98' }
+      };
+      if (locationFilter) {
+        locationFilter.addEventListener('change', function () {
+          const data = presets[locationFilter.value] || presets.all;
+          kpiRating.textContent = data.rating;
+          kpiVerified.textContent = data.verified;
+          kpiResponse.textContent = data.response;
+          kpiVolume.textContent = data.volume;
+        });
+      }
+    })();
+  </script>
+
+
+  <script src="/app.js" defer></script>
+</body></html>
