@@ -254,30 +254,40 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Analytics Overview</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Demo Data</span>
+              <span id="analytics-data-badge" data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Workspace metrics</span>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Track rating trajectory, verified review volume, and customer experience across UrbanNest Interiors.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Calculated from published workspace reviews and linked business records.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <label for="location-filter" class="sr-only">Filter by location</label>
             <select id="location-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
-              <option value="all">All 3 Locations</option>
-              <option value="chicago">Chicago Flagship</option>
-              <option value="austin">Austin Showroom</option>
-              <option value="seattle">Seattle Studio</option>
+              <option value="">All locations</option>
+            </select>
+            <label for="analytics-product-filter" class="sr-only">Filter by product</label>
+            <select id="analytics-product-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md">
+              <option value="">All products</option>
+            </select>
+            <label for="analytics-service-filter" class="sr-only">Filter by service</label>
+            <select id="analytics-service-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md">
+              <option value="">All services</option>
             </select>
             <label for="range-filter" class="sr-only">Date range</label>
             <select id="range-filter" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
               <option value="90d">Last 90 Days</option>
               <option value="30d">Last 30 Days</option>
-              <option value="ytd">Year to Date (2026)</option>
+              <option value="ytd">Year to Date</option>
             </select>
+            <label for="analytics-from" class="sr-only">Start date</label>
+            <input id="analytics-from" type="date" aria-label="Start date" class="h-9 rounded border border-border bg-surface px-2 text-sm">
+            <label for="analytics-to" class="sr-only">End date</label>
+            <input id="analytics-to" type="date" aria-label="End date" class="h-9 rounded border border-border bg-surface px-2 text-sm">
             <button id="export-csv-btn" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
               <span data-design-text-token="label-md">Export CSV Report</span>
             </button>
           </div>
         </section>
+        <p id="analytics-page-status" role="status" aria-live="polite" class="text-sm text-secondary-text">Loading workspace analytics…</p>
 
         <!-- Sub-navigation Tabs -->
         <nav aria-label="Analytics sections" class="border-b border-border flex items-center gap-6 overflow-x-auto">
@@ -299,7 +309,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </nav>
 
         <!-- KPI Strip -->
-        <section aria-label="Key reputation metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+        <section id="analytics-kpi-grid" aria-label="Key reputation metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch" hidden>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
             <div class="flex items-center justify-between gap-2">
               <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Overall Rating</span>
@@ -309,7 +319,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4.6 / 5</p>
               <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+0.2 vs prev. 90d</span>
             </div>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Across 2,450 total reviews</span>
+            <span id="kpi-rating-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
           </article>
 
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
@@ -321,19 +331,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <p id="kpi-verified" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">74.2%</p>
               <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+3.8% vs prev. 90d</span>
             </div>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">1,818 order-matched reviews</span>
+            <span id="kpi-verified-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
           </article>
 
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
             <div class="flex items-center justify-between gap-2">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Median Response Time</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Average Response Time</span>
               <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">schedule</span>
             </div>
             <div class="flex items-center justify-between gap-2">
               <p id="kpi-response" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4h 12m</p>
               <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">-1h 05m faster</span>
             </div>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">92% answered within 24h SLA</span>
+            <span id="kpi-response-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
           </article>
 
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-3 h-full">
@@ -345,12 +355,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <p id="kpi-volume" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">+512</p>
               <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+14.6% volume</span>
             </div>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">New reviews in selected period</span>
+            <span id="kpi-volume-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
           </article>
         </section>
 
         <!-- Main Charts Row -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <section id="analytics-trend-section" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" hidden>
 
           <!-- Rating Trend & Volume SVG Chart -->
           <article class="lg:col-span-8 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
@@ -360,7 +370,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Rating &amp; Review Volume Trajectory</h3>
                   <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified Customer Data</span>
                 </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-balance">Monthly average star rating and total published reviews (Jul – Dec 2026)</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-balance">Published review rating and volume for the selected period</p>
               </div>
               <div class="inline-flex rounded border border-border bg-surface-subtle p-0.5 self-start">
                 <button id="toggle-rating-btn" type="button" class="px-2.5 py-1 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md">
@@ -467,28 +477,28 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <div class="flex items-center gap-4">
                 <span class="inline-flex items-center gap-1.5">
                   <span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Verified Reviews (1,818)</span>
+                <span id="analytics-verified-footer" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text"></span>
                 </span>
                 <span class="inline-flex items-center gap-1.5">
                   <span class="w-2.5 h-2.5 rounded-full bg-border-strong inline-block"></span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Unverified Reviews (632)</span>
+                <span id="analytics-unverified-footer" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text"></span>
                 </span>
               </div>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Updated Dec 15, 2026 · 08:30 UTC</span>
+              <span id="analytics-period-footer" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
             </footer>
           </article>
 
           <!-- Customer Experience Breakdown -->
-          <article class="lg:col-span-4 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
+          <article id="experience-breakdown" class="lg:col-span-4 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4">
             <header class="flex items-start justify-between gap-2">
               <div>
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Experience Categories</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Sub-ratings from verified order surveys</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Rating averages for reviews mentioning each experience area.</p>
               </div>
               <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">bar_chart</span>
             </header>
 
-            <div class="flex flex-col gap-4">
+            <div id="experience-breakdown-list" class="flex flex-col gap-4">
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-center justify-between">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Design Consultation</span>
@@ -541,7 +551,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Industry benchmark: 4.3 / 5</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">No external industry benchmark is configured</span>
               <a href="/screens/sentiment_analysis.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
                 <span data-design-text-token="label-md">View Themes</span>
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
@@ -551,14 +561,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Bottom Row: Location Table + AI Executive Summary -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <section id="analytics-detail-section" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch" hidden>
 
           <!-- Location-wise Performance Table -->
           <article class="lg:col-span-7 bg-surface border border-border rounded-md shadow-sm overflow-hidden flex flex-col">
             <header class="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
               <div>
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Location-Wise Analytics</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Branch comparison across verified ratings and SLA compliance</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Published review performance for this filtered period</p>
               </div>
               <a href="/screens/business_locations_overview.html" class="text-primary hover:text-primary-hover font-label text-label-md">
                 <span data-design-text-token="label-md">Manage Locations</span>
@@ -575,7 +585,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                     <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Response Rate</span></th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-border">
+                <tbody id="location-performance-body" class="divide-y divide-border">
                   <tr class="hover:bg-surface-hover">
                     <td class="px-4 py-3.5">
                       <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Austin Showroom</p>
@@ -618,14 +628,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <div class="flex items-center gap-2">
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-light text-on-primary-light">
                     <span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">auto_awesome</span>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm">AI-Generated Insight</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Calculated from review records</span>
                   </span>
                 </div>
-                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-2">Key Drivers This Quarter</h3>
+                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface mt-2">Customer Experience Signals</h3>
               </div>
             </header>
 
-            <div class="flex flex-col gap-3">
+            <div id="analytics-insights" class="flex flex-col gap-3">
               <div class="p-3 rounded bg-surface-subtle border border-border flex items-start gap-2.5">
                 <span class="material-symbols-outlined text-[18px] text-positive shrink-0 mt-0.5" aria-hidden="true">check_circle</span>
                 <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">
@@ -647,13 +657,66 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <footer class="pt-3 border-t border-border flex items-center justify-between gap-2">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Synthesized from 512 recent reviews</span>
+              <span id="analytics-insights-sample" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text"></span>
               <a href="/screens/sentiment_analysis.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
                 <span data-design-text-token="label-md">Open Sentiment Analysis</span>
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
               </a>
             </footer>
           </article>
+        </section>
+
+        <section id="analytics-entity-performance" class="grid grid-cols-1 lg:grid-cols-2 gap-6" hidden>
+          <article class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+            <header class="px-5 py-4 border-b border-border"><h3 class="font-headline text-headline-md">Product performance</h3></header>
+            <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-surface-subtle"><th class="px-4 py-3">Product</th><th class="px-4 py-3 text-right">Rating</th><th class="px-4 py-3 text-right">Reviews</th></tr></thead><tbody id="product-performance-body"></tbody></table></div>
+          </article>
+          <article class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+            <header class="px-5 py-4 border-b border-border"><h3 class="font-headline text-headline-md">Service performance</h3></header>
+            <div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="bg-surface-subtle"><th class="px-4 py-3">Service</th><th class="px-4 py-3 text-right">Rating</th><th class="px-4 py-3 text-right">Reviews</th></tr></thead><tbody id="service-performance-body"></tbody></table></div>
+          </article>
+        </section>
+
+        <section id="analytics-rating-distribution" class="rounded-md border border-border bg-surface p-5 shadow-sm" hidden>
+          <header class="mb-4">
+            <h2 class="font-headline text-headline-md">Rating distribution</h2>
+            <p class="mt-1 text-sm text-secondary-text">Published reviews by customer star rating for the selected period.</p>
+          </header>
+          <div id="analytics-rating-distribution-body" class="flex flex-col gap-3"></div>
+        </section>
+
+        <section id="analytics-collection-summary" class="rounded-md border border-border bg-surface p-5 shadow-sm" hidden>
+          <header class="mb-4">
+            <h2 class="font-headline text-headline-md">Review collection performance</h2>
+            <p class="mt-1 text-sm text-secondary-text">Invitation delivery and conversion are based on recorded message events.</p>
+          </header>
+          <div id="analytics-collection-metrics" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"></div>
+          <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-left">
+              <thead><tr class="border-b border-border"><th class="px-3 py-2">Channel</th><th class="px-3 py-2 text-right">Sent</th><th class="px-3 py-2 text-right">Delivered</th><th class="px-3 py-2 text-right">Opened</th><th class="px-3 py-2 text-right">Completed</th><th class="px-3 py-2 text-right">Conversion</th></tr></thead>
+              <tbody id="analytics-collection-channels"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="analytics-issue-summary" class="rounded-md border border-border bg-surface p-5 shadow-sm" hidden></section>
+
+        <section id="reports-centre" class="rounded-md border border-border bg-surface p-5 shadow-sm" hidden>
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div><h2 class="font-headline text-headline-md">Reports Centre</h2><p class="mt-1 text-sm text-secondary-text">Generate a workspace-scoped report from the current date and entity filters.</p></div>
+            <div class="flex flex-wrap gap-2">
+              <label class="sr-only" for="report-type">Report type</label>
+              <select id="report-type" class="h-9 rounded border border-border px-3 text-sm">
+                <option value="reputation">Reputation</option><option value="sentiment">Sentiment</option>
+                <option value="product">Product</option><option value="service">Service</option>
+                <option value="location">Location</option><option value="issues">Issues</option>
+                <option value="collection">Review collection</option><option value="competitors">Competitors</option>
+              </select>
+              <button id="create-analytics-report" type="button" class="h-9 rounded bg-primary px-3 text-sm text-on-primary">Save report</button>
+            </div>
+          </div>
+          <p id="report-status" role="status" class="mt-3 text-sm text-secondary-text"></p>
+          <div class="mt-3 overflow-x-auto"><table class="w-full text-left"><thead><tr class="border-b border-border"><th class="px-3 py-2">Report</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Created</th><th class="px-3 py-2">Downloads</th></tr></thead><tbody id="analytics-reports-body"></tbody></table></div>
         </section>
 
       </main>
@@ -708,27 +771,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
       }
 
-      // Location filter updates KPI preview
-      const locationFilter = document.getElementById('location-filter');
-      const kpiRating = document.getElementById('kpi-rating');
-      const kpiVerified = document.getElementById('kpi-verified');
-      const kpiResponse = document.getElementById('kpi-response');
-      const kpiVolume = document.getElementById('kpi-volume');
-      const presets = {
-        all: { rating: '4.6 / 5', verified: '74.2%', response: '4h 12m', volume: '+512' },
-        chicago: { rating: '4.6 / 5', verified: '73.4%', response: '4h 30m', volume: '+228' },
-        austin: { rating: '4.8 / 5', verified: '79.1%', response: '2h 55m', volume: '+186' },
-        seattle: { rating: '4.3 / 5', verified: '68.0%', response: '5h 40m', volume: '+98' }
-      };
-      if (locationFilter) {
-        locationFilter.addEventListener('change', function () {
-          const data = presets[locationFilter.value] || presets.all;
-          kpiRating.textContent = data.rating;
-          kpiVerified.textContent = data.verified;
-          kpiResponse.textContent = data.response;
-          kpiVolume.textContent = data.volume;
-        });
-      }
     })();
   </script>
 

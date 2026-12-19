@@ -254,9 +254,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Competitor Overview</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Public Benchmark Data</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Public metrics unavailable</span>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Benchmark UrbanNest Interiors against tracked home furnishings &amp; design competitors.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Track competitor names and public profiles. Ratings and comparisons require an authorized public data source.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <button id="toggle-add-competitor" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md">
@@ -282,8 +282,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Inline Add Competitor Bar (Hidden by default) -->
         <section id="add-competitor-panel" class="hidden bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
           <div class="flex-1 flex flex-col gap-1">
-            <label for="comp-search-input" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Search Verity Public Directory</label>
-            <input id="comp-search-input" type="text" placeholder="Enter competitor company name or domain (e.g. Oak &amp; Mortar)..." class="h-9 rounded border border-border bg-surface text-on-surface font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
+            <label for="comp-search-input" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Competitor name</label>
+            <input id="comp-search-input" type="text" placeholder="Enter a competitor company name..." class="h-9 rounded border border-border bg-surface text-on-surface font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
           </div>
           <button id="confirm-add-comp" type="button" class="h-9 px-4 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md">
             <span data-design-text-token="label-md">Track Company</span>
@@ -291,7 +291,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- KPI Strip -->
-        <section aria-label="Benchmark highlights" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+        <section aria-label="Benchmark highlights" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch" hidden>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Category Rank</span>
             <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">#1 of 4</p>
@@ -319,7 +319,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <header class="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
             <div>
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Tracked Competitors</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Public Verity profile metrics updated daily</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Tracked names are workspace data; public performance metrics are unavailable until a source is configured.</p>
             </div>
             <a href="/screens/competitor_comparison.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
               <span data-design-text-token="label-md">Side-by-Side Matrix</span>

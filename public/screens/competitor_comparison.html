@@ -254,17 +254,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Head-to-Head Comparison</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Public Benchmark Data</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Public metrics unavailable</span>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Compare rating trajectory, response discipline, and review velocity side by side.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <label for="compare-peer" class="sr-only">Primary comparison peer</label>
-            <select id="compare-peer" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
-              <option value="haven">vs. Haven &amp; Loom</option>
-              <option value="nordic">vs. NordicCraft Home</option>
-              <option value="atelier">vs. Atelier Oak</option>
-            </select>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Comparisons will appear when an authorized public competitor data source is configured.</p>
           </div>
         </section>
 
@@ -282,7 +274,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </nav>
 
         <!-- Multi-Series Rating Comparison Chart -->
-        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
+        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4" hidden>
           <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">6-Month Rating Trajectory</h3>
@@ -332,7 +324,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Detailed Comparison Matrix -->
-        <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+        <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden" hidden>
           <header class="px-5 py-4 border-b border-border">
             <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Reputation Comparison Matrix</h3>
           </header>

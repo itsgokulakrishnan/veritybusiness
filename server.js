@@ -7,6 +7,8 @@ const QRCode = require("qrcode");
 const { databaseUrlFromEnv } = require("./lib/database-url");
 const { handleCollectionApi } = require("./lib/collection-api");
 const { providerStatus } = require("./lib/review-messaging");
+const { getAnalyticsData, reportDataForType } = require("./lib/analytics");
+const { toCsv, toPdf } = require("./lib/analytics-export");
 const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
 const { processReviewAutomations } = require("./lib/review-automation-worker");
 const {
@@ -3120,7 +3122,9 @@ async function handleApi(request, response, pathname, search) {
     logger: console.error,
   })) return;
 
-  const intelligenceMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/intelligence\/(snapshots|reports|ai)$/);
+  const intelligenceMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/intelligence\/(analytics|snapshots|reports|ai)(?:\/(\d+)\/export\.(csv|pdf))?$/,
+  );
   if (intelligenceMatch) {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
@@ -3136,7 +3140,7 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to access business intelligence." });
         return;
       }
-      const [, workspaceId, resource] = intelligenceMatch;
+      const [, workspaceId, resource, reportId, exportFormat] = intelligenceMatch;
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
@@ -3148,14 +3152,65 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       if (request.method === "GET") {
+        if (resource === "analytics") {
+          const url = new URL(request.url, "http://localhost");
+          const analytics = await getAnalyticsData(pool, workspaceId, url.searchParams);
+          if (url.searchParams.get("format") === "csv") {
+            const name = `verity-analytics-${analytics.period.from.slice(0, 10)}-${analytics.period.to.slice(0, 10)}.csv`;
+            response.writeHead(200, {
+              "Content-Type": "text/csv; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${name}"`,
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            });
+            response.end(toCsv({ name: "Reputation analytics", reportType: "reputation", data: analytics }));
+            return;
+          }
+          sendJson(response, 200, { analytics });
+          return;
+        }
         if (resource === "ai") {
+          sendJson(response, 200, {
+            enabled: false,
+            status: "not_configured",
+            message: "AI insights are disabled until an authorized provider is configured.",
+          });
+          return;
+        }
+        if (resource === "reports" && reportId && exportFormat) {
+          const found = await pool.query(
+            "SELECT id, name, report_type, status, output, created_at FROM business_reports WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, reportId],
+          );
+          if (!found.rowCount || found.rows[0].status !== "completed" || !found.rows[0].output) {
+            sendJson(response, 404, { error: "Completed report not found in this workspace." });
+            return;
+          }
+          const report = { ...found.rows[0], ...(found.rows[0].output || {}) };
+          const body = exportFormat === "pdf" ? toPdf(report) : toCsv(report);
+          const contentType = exportFormat === "pdf" ? "application/pdf" : "text/csv; charset=utf-8";
+          const extension = exportFormat;
+          const safeName = report.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "report";
+          response.writeHead(200, {
+            "Content-Type": contentType,
+            "Content-Disposition": `attachment; filename="${safeName}.${extension}"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          });
+          response.end(body);
+          return;
+        }
+        if (resource === "reports" && reportId) {
           sendJson(response, 405, { error: "Method not allowed." });
           return;
         }
         const table = resource === "snapshots" ? "analytics_snapshots" : "business_reports";
         const order = resource === "snapshots" ? "period_start DESC" : "updated_at DESC";
         const result = await pool.query(
-          `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`,
+          resource === "reports"
+            ? `SELECT id, name, report_type, status, parameters, created_at, updated_at
+               FROM business_reports WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`
+            : `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`,
           [workspaceId],
         );
         sendJson(response, 200, { [resource]: result.rows });
@@ -3166,6 +3221,52 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       const body = await readJson(request);
+      if (resource === "reports") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const reportType = typeof body.reportType === "string" ? body.reportType.trim() : "";
+        const supportedTypes = new Set([
+          "reputation", "sentiment", "product", "service", "location",
+          "issues", "collection", "competitors",
+        ]);
+        if (name.length < 2 || name.length > 160 || !supportedTypes.has(reportType)) {
+          sendJson(response, 400, { error: "Provide a valid report name and supported report type." });
+          return;
+        }
+        const parameters = body.parameters && typeof body.parameters === "object" && !Array.isArray(body.parameters)
+          ? body.parameters
+          : {};
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(parameters)) {
+          if (["from", "to", "compareFrom", "compareTo", "locationId", "productId", "serviceId"].includes(key) &&
+              (typeof value === "string" || typeof value === "number")) {
+            query.set(key, String(value));
+          }
+        }
+        const data = await getAnalyticsData(pool, workspaceId, query);
+        const output = {
+          reportType,
+          generatedAt: new Date().toISOString(),
+          period: data.period,
+          filters: data.filters,
+          data: reportDataForType(reportType, data),
+        };
+        const saved = await pool.query(
+          `INSERT INTO business_reports (workspace_id, name, report_type, status, parameters, output)
+           VALUES ($1, $2, $3, 'completed', $4::jsonb, $5::jsonb)
+           RETURNING id, name, report_type, status, parameters, created_at, updated_at`,
+          [workspaceId, name, reportType, JSON.stringify(parameters), JSON.stringify(output)],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "analytics.report.create",
+          resource: "business_report",
+          resourceId: saved.rows[0].id,
+          metadata: { reportType },
+        });
+        sendJson(response, 201, { report: saved.rows[0] });
+        return;
+      }
       if (resource === "snapshots") {
         const metricKey = typeof body.metricKey === "string" ? body.metricKey.trim() : "";
         if (!metricKey || metricKey.length > 120 || !body.periodStart || !body.periodEnd || body.value === undefined) {
@@ -3189,25 +3290,8 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 201, { snapshot: result.rows[0] });
         return;
       }
-      if (resource === "reports") {
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        const reportType = typeof body.reportType === "string" ? body.reportType.trim() : "";
-        if (name.length < 2 || name.length > 160 || !reportType || reportType.length > 80) {
-          sendJson(response, 400, { error: "Provide a valid report name and type." });
-          return;
-        }
-        const result = await pool.query(
-          `INSERT INTO business_reports (workspace_id, name, report_type, parameters)
-           VALUES ($1, $2, $3, $4::jsonb)
-           RETURNING *`,
-          [
-            workspaceId,
-            name,
-            reportType,
-            JSON.stringify(body.parameters && typeof body.parameters === "object" ? body.parameters : {}),
-          ],
-        );
-        sendJson(response, 201, { report: result.rows[0] });
+      if (resource !== "ai") {
+        sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
       const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";

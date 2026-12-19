@@ -731,6 +731,7 @@
     if (!tbody) return;
     try {
       const { competitors } = await apiRequest(workspaceApiPath("competitors"));
+      tbody.replaceChildren();
       if (!competitors.length) {
         appendEmptyRow(tbody, 6, "No competitors are tracked yet. Add a competitor to begin.");
         return;
@@ -752,6 +753,7 @@
         return row;
       }));
     } catch (error) {
+      tbody.replaceChildren();
       appendEmptyRow(tbody, 6, "Competitor data could not be loaded.");
       showWorkspaceError(error);
     }
@@ -2163,7 +2165,7 @@
   }
 
   function renderMonthlyCharts(result) {
-    const monthly = result.monthly || [];
+    const monthly = result.monthly || result.trend || [];
     for (const [id, field] of [["chart-rating-view", "average_rating"], ["chart-volume-view", "reviews"]]) {
       const container = document.getElementById(id);
       if (!container) continue;
@@ -2217,7 +2219,7 @@
         label.setAttribute("text-anchor", "middle");
         label.setAttribute("fill", "#5A657A");
         label.setAttribute("font-size", "11");
-        label.textContent = new Date(item.month).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+        label.textContent = new Date(item.month || item.period).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
         svg.append(label);
       });
       container.replaceChildren(svg);
@@ -2250,6 +2252,616 @@
       const bar = document.querySelector(`[data-rating-bar="${rating}"]`);
       if (bar) bar.style.width = `${total ? count / total * 100 : 0}%`;
     });
+  }
+
+  function analyticsParams(prefix) {
+    const params = new URLSearchParams();
+    const range = document.getElementById(`${prefix}-range`)?.value ||
+      document.getElementById("range-filter")?.value || "90d";
+    const from = document.getElementById(`${prefix}-from`)?.value ||
+      document.getElementById("analytics-from")?.value || "";
+    const to = document.getElementById(`${prefix}-to`)?.value ||
+      document.getElementById("analytics-to")?.value || "";
+    if (Boolean(from) !== Boolean(to)) throw new Error("Choose both a start and end date.");
+    if (from && to) {
+      if (from > to) throw new Error("Start date must be on or before end date.");
+      params.set("from", new Date(`${from}T00:00:00.000Z`).toISOString());
+      params.set("to", new Date(`${to}T23:59:59.999Z`).toISOString());
+    } else {
+      const dates = rangeDates(range);
+      params.set("from", dates.from);
+      params.set("to", dates.to);
+    }
+    const pairs = [
+      ["locationId", prefix === "sentiment" ? "sentiment-location" : "location-filter"],
+      ["productId", prefix === "sentiment" ? "sentiment-product" : "analytics-product-filter"],
+      ["serviceId", prefix === "sentiment" ? "sentiment-service" : "analytics-service-filter"],
+    ];
+    pairs.forEach(([key, id]) => {
+      const value = document.getElementById(id)?.value;
+      if (value) params.set(key, value);
+    });
+    return params;
+  }
+
+  function setAnalyticsSelectOptions(id, items, label) {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const current = select.value;
+    select.replaceChildren(new Option(label, ""));
+    items.forEach((item) => select.append(new Option(item.name, String(item.id))));
+    if (items.some((item) => String(item.id) === current)) select.value = current;
+  }
+
+  function formatAnalyticsDuration(minutes) {
+    if (minutes === null || minutes === undefined || !Number.isFinite(Number(minutes))) return "—";
+    const value = Math.max(0, Math.round(Number(minutes)));
+    if (value < 60) return `${value} min`;
+    const hours = Math.floor(value / 60);
+    const remainder = value % 60;
+    return `${hours}h ${remainder}m`;
+  }
+
+  function formatPeriodChange(value, suffix = "") {
+    if (value === null || value === undefined) return "Insufficient comparison data";
+    const number = Number(value);
+    return `${number > 0 ? "+" : ""}${number}${suffix} vs prior period`;
+  }
+
+  function renderAnalyticsInsights(analytics, workspaceId) {
+    const target = document.getElementById("analytics-insights");
+    if (!target) return;
+    target.replaceChildren();
+    const build = (title, body, className = "border-border") => {
+      const item = document.createElement("div");
+      item.className = `rounded border ${className} bg-surface-subtle p-3 text-sm`;
+      const heading = document.createElement("strong");
+      heading.textContent = title;
+      const text = document.createElement("p");
+      text.className = "mt-1 text-secondary-text";
+      text.textContent = body;
+      item.append(heading, text);
+      return item;
+    };
+    const positive = analytics.topics
+      .filter((topic) => topic.sentiment.positive > 0)
+      .sort((a, b) => b.averageRating - a.averageRating)[0];
+    const issue = analytics.recurringIssues[0];
+    if (positive) {
+      target.append(build(
+        "Highest-rated feedback theme",
+        `${positive.label}: average ${positive.averageRating.toFixed(2)} / 5 across ${positive.mentions} keyword-matched reviews.`,
+        "border-positive",
+      ));
+    }
+    if (issue) {
+      const item = build(
+        "Recurring issue signal",
+        `${issue.label}: ${issue.sentiment.negative} reviews with ratings of 1–2 mention this topic. Check the supporting reviews before taking action.`,
+        "border-negative",
+      );
+      const evidence = issue.supportingReviews[0];
+      if (evidence?.id) {
+        const createTask = document.createElement("button");
+        createTask.type = "button";
+        createTask.className = "mt-2 text-left text-primary underline";
+        createTask.textContent = "Create resolution task from supporting review";
+        createTask.addEventListener("click", () => {
+          const categories = {
+            quality: "product_quality",
+            delivery: "delivery",
+            support: "customer_service",
+          };
+          const summary = `Follow up on recurring feedback about ${issue.label}. ${issue.sentiment.negative} low-rated reviews mention this topic.`;
+          void openCreateReviewIssueDialog(workspaceId, evidence.id, summary, categories[issue.id] || "other")
+            .catch((error) => showToast(error.message));
+        });
+        item.append(createTask);
+      }
+      target.append(item);
+    }
+    if (!positive && !issue) target.append(build("No recurring themes detected", "There is not enough matching review text in this filtered period."));
+    target.append(build("AI business assistant", analytics.aiAssistant.message));
+    const sample = document.getElementById("analytics-insights-sample");
+    if (sample) {
+      sample.textContent = `${analytics.coverage.analyzedReviews.toLocaleString()} of ${analytics.coverage.totalReviews.toLocaleString()} published reviews analyzed`;
+    }
+  }
+
+  function renderAnalyticsFingerprint(analytics) {
+    const target = document.getElementById("experience-breakdown-list");
+    if (!target) return;
+    target.replaceChildren();
+    if (!analytics.fingerprint.length) {
+      target.append(Object.assign(document.createElement("p"), {
+        className: "text-sm text-secondary-text",
+        textContent: "No published reviews mention these experience dimensions in the selected period.",
+      }));
+      return;
+    }
+    analytics.fingerprint.forEach((dimension) => {
+      const row = document.createElement("div");
+      row.className = "flex flex-col gap-1.5";
+      const labelRow = document.createElement("div");
+      labelRow.className = "flex items-center justify-between gap-2 text-sm";
+      const label = document.createElement("span");
+      label.className = "text-on-surface";
+      label.textContent = dimension.label;
+      const value = document.createElement("span");
+      value.className = "tabular-nums text-secondary-text";
+      value.textContent = dimension.averageRating === null
+        ? `Insufficient rating data · ${dimension.reviewCount} reviews`
+        : `${dimension.averageRating.toFixed(2)} / 5 · ${dimension.reviewCount} reviews`;
+      labelRow.append(label, value);
+      const track = document.createElement("div");
+      track.className = "h-2 w-full overflow-hidden rounded-full bg-surface-hover";
+      const bar = document.createElement("div");
+      bar.className = "h-full rounded-full bg-primary";
+      bar.style.width = `${dimension.averageRating === null ? 0 : (dimension.averageRating / 5) * 100}%`;
+      track.append(bar);
+      row.append(labelRow, track);
+      target.append(row);
+    });
+  }
+
+  function renderAnalyticsTable(bodyId, rows, emptyMessage, metricFields = ["average_rating", "review_count"]) {
+    const body = document.getElementById(bodyId);
+    if (!body) return;
+    body.replaceChildren();
+    if (!rows.length) return appendEmptyRow(body, metricFields.length + 1, emptyMessage);
+    rows.forEach((item) => {
+      const row = document.createElement("tr");
+      row.className = "border-b border-border";
+      const name = document.createElement("td");
+      name.className = "px-4 py-3 text-sm";
+      name.textContent = item.name;
+      row.append(name);
+      metricFields.forEach((field) => {
+        const cell = document.createElement("td");
+        cell.className = "px-4 py-3 text-right text-sm tabular-nums";
+        const value = item[field];
+        if (value === null || value === undefined) {
+          cell.textContent = "—";
+        } else if (field === "average_rating") {
+          cell.textContent = `${Number(value).toFixed(2)} / 5`;
+        } else if (field === "review_count") {
+          cell.textContent = Number(value).toLocaleString();
+        } else {
+          cell.textContent = `${Number(value)}%`;
+        }
+        row.append(cell);
+      });
+      body.append(row);
+    });
+  }
+
+  function renderAnalyticsRatingDistribution(rows) {
+    const target = document.getElementById("analytics-rating-distribution-body");
+    if (!target) return;
+    target.replaceChildren();
+    const counts = new Map(rows.map((item) => [Number(item.rating), Number(item.count)]));
+    const maximum = Math.max(0, ...counts.values());
+    if (!maximum) {
+      target.append(Object.assign(document.createElement("p"), {
+        className: "text-sm text-secondary-text",
+        textContent: "No published ratings in this period.",
+      }));
+      return;
+    }
+    for (let rating = 5; rating >= 1; rating -= 1) {
+      const count = counts.get(rating) || 0;
+      const row = document.createElement("div");
+      row.className = "grid grid-cols-[4rem_1fr_4rem] items-center gap-3 text-sm";
+      const label = document.createElement("span");
+      label.className = "text-secondary-text";
+      label.textContent = `${rating} star${rating === 1 ? "" : "s"}`;
+      const track = document.createElement("div");
+      track.className = "h-2 overflow-hidden rounded-full bg-surface-hover";
+      const fill = document.createElement("div");
+      fill.className = "h-full rounded-full bg-primary";
+      fill.style.width = `${(count / maximum) * 100}%`;
+      track.append(fill);
+      const value = document.createElement("span");
+      value.className = "text-right tabular-nums text-on-surface";
+      value.textContent = count.toLocaleString();
+      row.append(label, track, value);
+      target.append(row);
+    }
+  }
+
+  function renderAnalyticsCollection(collection) {
+    const metrics = document.getElementById("analytics-collection-metrics");
+    const channels = document.getElementById("analytics-collection-channels");
+    if (!metrics || !channels) return;
+    metrics.replaceChildren();
+    channels.replaceChildren();
+    const values = [
+      ["Invitations", collection.invitations],
+      ["Sent", collection.sent],
+      ["Delivered", collection.delivered],
+      ["Opened", collection.opened],
+      ["Completed", collection.completed],
+      ["Conversion", collection.conversionRate === null ? "—" : `${collection.conversionRate}%`],
+    ];
+    values.forEach(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "rounded border border-border bg-surface-subtle p-3";
+      const title = document.createElement("p");
+      title.className = "text-xs text-secondary-text";
+      title.textContent = label;
+      const count = document.createElement("p");
+      count.className = "mt-1 text-lg font-semibold tabular-nums";
+      count.textContent = typeof value === "number" ? value.toLocaleString() : value;
+      card.append(title, count);
+      metrics.append(card);
+    });
+    if (!collection.byChannel.length) {
+      appendEmptyRow(channels, 6, "No invitation events were recorded in this period.");
+    }
+    collection.byChannel.forEach((item) => {
+      const row = document.createElement("tr");
+      row.className = "border-b border-border";
+      const values = [
+        item.channel,
+        item.sent.toLocaleString(),
+        item.delivered.toLocaleString(),
+        item.opened.toLocaleString(),
+        item.completed.toLocaleString(),
+        item.conversionRate === null ? "—" : `${item.conversionRate}%`,
+      ];
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.className = `px-3 py-2 text-sm${index ? " text-right tabular-nums" : ""}`;
+        cell.textContent = value;
+        row.append(cell);
+      });
+      channels.append(row);
+    });
+  }
+
+  function renderAnalyticsOverview(analytics, workspaceId) {
+    const metrics = analytics.metrics;
+    const verifiedFooter = document.getElementById("analytics-verified-footer");
+    const unverifiedFooter = document.getElementById("analytics-unverified-footer");
+    const periodFooter = document.getElementById("analytics-period-footer");
+    if (verifiedFooter) verifiedFooter.textContent = `Verified (${metrics.verifiedCount.toLocaleString()})`;
+    if (unverifiedFooter) {
+      unverifiedFooter.textContent = `Unverified (${Math.max(0, metrics.reviewCount - metrics.verifiedCount).toLocaleString()})`;
+    }
+    if (periodFooter) {
+      periodFooter.textContent = `${new Date(analytics.period.from).toLocaleDateString()} – ${new Date(analytics.period.to).toLocaleDateString()}`;
+    }
+    setText("#kpi-rating", metrics.averageRating === null ? "—" : `${metrics.averageRating.toFixed(2)} / 5`);
+    setText("#kpi-rating-note", `${metrics.reviewCount.toLocaleString()} published reviews in this period.`);
+    setText("#kpi-verified", metrics.verifiedPercentage === null ? "—" : `${metrics.verifiedPercentage}%`);
+    setText("#kpi-verified-note", `${metrics.verifiedCount.toLocaleString()} of ${metrics.reviewCount.toLocaleString()} reviews are verified.`);
+    setText("#kpi-response", formatAnalyticsDuration(metrics.averageResponseMinutes));
+    setText("#kpi-response-note", metrics.responseRate === null
+      ? "No published reviews in this period."
+      : `${metrics.responseRate}% response rate · ${metrics.respondedCount} responded.`);
+    setText("#kpi-volume", metrics.reviewCount.toLocaleString());
+    setText("#kpi-volume-note", `${metrics.unansweredCount.toLocaleString()} published reviews awaiting a response.`);
+    const changeNodes = [
+      ["#kpi-rating", metrics.periodDifference.averageRating, ""],
+      ["#kpi-verified", metrics.periodDifference.verifiedPercentage, " pp"],
+      ["#kpi-response", metrics.periodDifference.averageResponseMinutes, " min"],
+      ["#kpi-volume", metrics.periodDifference.reviewCount, ""],
+    ];
+    changeNodes.forEach(([selector, delta, suffix]) => {
+      const node = document.querySelector(selector)?.parentElement?.querySelector("span");
+      if (node) node.textContent = formatPeriodChange(delta, suffix);
+    });
+    renderMonthlyCharts(analytics);
+    renderAnalyticsFingerprint(analytics);
+    renderAnalyticsInsights(analytics, workspaceId);
+    renderAnalyticsTable(
+      "location-performance-body",
+      analytics.locations,
+      "No location reviews in this period.",
+      ["average_rating", "review_count", "verified_percentage", "response_rate"],
+    );
+    renderAnalyticsTable("product-performance-body", analytics.products, "No product reviews in this period.");
+    renderAnalyticsTable("service-performance-body", analytics.services, "No service reviews in this period.");
+    renderAnalyticsRatingDistribution(analytics.ratingDistribution);
+    renderAnalyticsCollection(analytics.collection);
+    const issues = document.getElementById("analytics-issue-summary");
+    if (issues) {
+      issues.replaceChildren();
+      const heading = document.createElement("h2");
+      heading.className = "font-headline text-headline-md";
+      heading.textContent = "Customer issue resolution";
+      const details = document.createElement("p");
+      details.className = "mt-2 text-sm text-secondary-text";
+      const resolution = analytics.issues.businessResolutionRate === null
+        ? "No linked issues in this period."
+        : `${analytics.issues.businessResolvedCount}/${analytics.issues.issueCount} issues business-reported resolved (${analytics.issues.businessResolutionRate}%).`;
+      const confirmed = analytics.issues.customerConfirmedCount
+        ? `${analytics.issues.customerConfirmedCount} customer-confirmed`
+        : "No customer-confirmed resolutions recorded";
+      details.textContent = `${resolution} ${confirmed}.`;
+      issues.append(heading, details);
+    }
+    [
+      "analytics-kpi-grid",
+      "analytics-trend-section",
+      "analytics-detail-section",
+      "analytics-entity-performance",
+      "analytics-rating-distribution",
+      "analytics-collection-summary",
+      "analytics-issue-summary",
+      "reports-centre",
+    ].forEach((id) => {
+      const element = document.getElementById(id);
+      if (element) element.hidden = false;
+    });
+  }
+
+  function renderSentimentThemes(targetId, topics, sentiment) {
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    target.replaceChildren();
+    const filtered = topics
+      .filter((topic) => topic.sentiment[sentiment] > 0)
+      .sort((a, b) => b.sentiment[sentiment] - a.sentiment[sentiment])
+      .slice(0, 4);
+    if (!filtered.length) {
+      target.append(Object.assign(document.createElement("p"), {
+        className: "text-sm text-secondary-text",
+        textContent: "No matching feedback themes in this period.",
+      }));
+      return;
+    }
+    filtered.forEach((topic) => {
+      const card = document.createElement("article");
+      card.className = "rounded border border-border bg-surface-subtle p-3.5";
+      const title = document.createElement("div");
+      title.className = "flex flex-wrap items-center justify-between gap-2 font-medium";
+      const name = document.createElement("span");
+      name.textContent = topic.label;
+      const count = document.createElement("span");
+      count.className = "text-xs text-secondary-text";
+      count.textContent = `${topic.mentions} mentions · ${topic.sentiment[sentiment]} ${sentiment}-rated`;
+      title.append(name, count);
+      const evidence = document.createElement("p");
+      evidence.className = "mt-2 text-sm text-secondary-text";
+      evidence.textContent = topic.supportingReviews[0]?.excerpt || "No review excerpt available.";
+      card.append(title, evidence);
+      target.append(card);
+    });
+  }
+
+  function renderSentimentTrend(analytics) {
+    const target = document.getElementById("sentiment-trend-chart");
+    if (!target) return;
+    target.replaceChildren();
+    const trend = analytics.sentimentTrend || [];
+    if (!trend.length) {
+      target.append(Object.assign(document.createElement("p"), {
+        className: "py-8 text-center text-sm text-secondary-text",
+        textContent: "No published reviews are available for this period.",
+      }));
+      return;
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 680 220");
+    svg.setAttribute("class", "w-full h-auto");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Weekly rating-derived positive, neutral and negative review counts");
+    const colors = { positive: "#16865D", neutral: "#D99532", negative: "#D9534F" };
+    const max = Math.max(1, ...trend.flatMap((week) => ["positive", "neutral", "negative"].map((key) => week[key])));
+    for (const y of [25, 70, 115, 160]) {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", "40");
+      line.setAttribute("x2", "660");
+      line.setAttribute("y1", String(y));
+      line.setAttribute("y2", String(y));
+      line.setAttribute("stroke", "#E3E8F2");
+      svg.append(line);
+    }
+    for (const key of ["positive", "neutral", "negative"]) {
+      const points = trend.map((week, index) => {
+        const x = trend.length === 1 ? 350 : 48 + index * (604 / (trend.length - 1));
+        const y = 160 - (Number(week[key]) / max) * 135;
+        return `${x},${y}`;
+      });
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      path.setAttribute("points", points.join(" "));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", colors[key]);
+      path.setAttribute("stroke-width", "2.5");
+      svg.append(path);
+    }
+    trend.forEach((week, index) => {
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.setAttribute("x", String(trend.length === 1 ? 350 : 48 + index * (604 / (trend.length - 1))));
+      label.setAttribute("y", "195");
+      label.setAttribute("text-anchor", "middle");
+      label.setAttribute("fill", "#5A657A");
+      label.setAttribute("font-size", "10");
+      label.textContent = new Date(week.week).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      svg.append(label);
+    });
+    target.append(svg);
+    const coverage = document.getElementById("sentiment-trend-coverage");
+    if (coverage) {
+      coverage.textContent = analytics.coverage.sampled
+        ? `Trend is based on the most recent ${analytics.coverage.analyzedReviews.toLocaleString()} of ${analytics.coverage.totalReviews.toLocaleString()} matching published reviews.`
+        : `${analytics.coverage.analyzedReviews.toLocaleString()} matching published reviews analyzed.`;
+    }
+  }
+
+  function renderSentimentPage(analytics) {
+    for (const key of ["positive", "neutral", "negative"]) {
+      const value = analytics.sentiment[key];
+      setText(`#sentiment-${key}-percent`, value.percentage === null ? "Insufficient data" : `${value.percentage}%`);
+      setText(`#sentiment-${key}-count`, `${value.count.toLocaleString()} reviews`);
+      const bar = document.querySelector(`[data-sentiment-bar="${key}"]`);
+      if (bar) bar.style.width = `${value.percentage === null ? 0 : value.percentage}%`;
+    }
+    renderSentimentThemes("sentiment-positive-themes", analytics.topics, "positive");
+    renderSentimentThemes("sentiment-negative-themes", analytics.topics, "negative");
+    renderSentimentTrend(analytics);
+    const topicBody = document.getElementById("sentiment-topic-body");
+    if (topicBody) {
+      topicBody.replaceChildren();
+      if (!analytics.topics.length) appendEmptyRow(topicBody, 5, "No published review text matched these topics.");
+      analytics.topics.forEach((topic) => {
+        const row = document.createElement("tr");
+        row.dataset.topicCat = topic.id;
+        const name = document.createElement("td");
+        name.className = "px-4 py-3.5 text-sm font-medium";
+        name.textContent = topic.label;
+        const mentions = document.createElement("td");
+        mentions.className = "px-4 py-3.5 text-right text-sm tabular-nums";
+        mentions.textContent = topic.mentions.toLocaleString();
+        const rating = document.createElement("td");
+        rating.className = "px-4 py-3.5 text-right text-sm tabular-nums";
+        rating.textContent = topic.averageRating === null ? "—" : `${topic.averageRating.toFixed(2)} / 5`;
+        const split = document.createElement("td");
+        split.className = "px-4 py-3.5 text-sm";
+        split.textContent = topic.sentiment.positivePercent === null
+          ? "Insufficient sample (<5)"
+          : `Positive ${topic.sentiment.positivePercent}% · Neutral ${topic.sentiment.neutralPercent}% · Negative ${topic.sentiment.negativePercent}%`;
+        const evidence = document.createElement("td");
+        evidence.className = "px-4 py-3.5 text-sm text-secondary-text";
+        const excerptText = document.createElement("p");
+        excerptText.textContent = topic.supportingReviews[0]?.excerpt || "No review excerpt.";
+        evidence.append(excerptText);
+        const review = topic.supportingReviews[0];
+        if (review?.id) {
+          const link = document.createElement("a");
+          link.className = "mt-1 inline-block text-primary underline";
+          link.href = `/screens/review_detail_response.html?reviewId=${encodeURIComponent(review.id)}`;
+          link.textContent = `Open supporting review #${review.id}`;
+          evidence.append(link);
+        }
+        row.append(name, mentions, rating, split, evidence);
+        topicBody.append(row);
+      });
+    }
+    document.getElementById("sentiment-distribution").hidden = false;
+    document.getElementById("sentiment-trend-section").hidden = false;
+    document.getElementById("sentiment-method-notice").hidden = false;
+    document.getElementById("sentiment-theme-section").hidden = false;
+    document.getElementById("sentiment-topics-section").hidden = false;
+  }
+
+  async function loadAnalyticsReports(workspaceId) {
+    const body = document.getElementById("analytics-reports-body");
+    if (!body) return;
+    const result = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/reports`);
+    body.replaceChildren();
+    if (!result.reports.length) return appendEmptyRow(body, 4, "No reports generated yet.");
+    result.reports.forEach((report) => {
+      const row = document.createElement("tr");
+      row.className = "border-b border-border";
+      const values = [report.name, report.report_type, new Date(report.created_at).toLocaleString()];
+      values.forEach((value) => {
+        const cell = document.createElement("td");
+        cell.className = "px-3 py-2 text-sm";
+        cell.textContent = value;
+        row.append(cell);
+      });
+      const downloads = document.createElement("td");
+      downloads.className = "px-3 py-2 text-sm";
+      ["csv", "pdf"].forEach((format) => {
+        const link = document.createElement("a");
+        link.className = "mr-3 text-primary underline";
+        link.href = `/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/reports/${encodeURIComponent(report.id)}/export.${format}`;
+        link.textContent = format.toUpperCase();
+        downloads.append(link);
+      });
+      row.append(downloads);
+      body.append(row);
+    });
+  }
+
+  async function loadAnalyticsPageData(workspaceId, sentimentPage = false) {
+    const status = document.getElementById(sentimentPage ? "sentiment-page-status" : "analytics-page-status");
+    const prefix = sentimentPage ? "sentiment" : "analytics";
+    const api = `/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/analytics`;
+    try {
+      if (status) status.textContent = "Loading calculated workspace data…";
+      const params = analyticsParams(prefix);
+      const { analytics } = await apiRequest(`${api}?${params}`);
+      const options = analytics.filterOptions;
+      setAnalyticsSelectOptions(sentimentPage ? "sentiment-location" : "location-filter", options.locations, "All locations");
+      setAnalyticsSelectOptions(sentimentPage ? "sentiment-product" : "analytics-product-filter", options.products, "All products");
+      setAnalyticsSelectOptions(sentimentPage ? "sentiment-service" : "analytics-service-filter", options.services, "All services");
+      if (sentimentPage) {
+        renderSentimentPage(analytics);
+      } else {
+        renderAnalyticsOverview(analytics, workspaceId);
+        await loadAnalyticsReports(workspaceId);
+      }
+      if (status) {
+        const period = `${new Date(analytics.period.from).toLocaleDateString()} – ${new Date(analytics.period.to).toLocaleDateString()}`;
+        const sample = analytics.coverage;
+        status.textContent = `${period} · ${analytics.metrics.reviewCount.toLocaleString()} published reviews · ${sample.percentage}% of matching review text analyzed. Percentages below five reviews are suppressed.`;
+      }
+      const badge = document.getElementById(sentimentPage ? "sentiment-data-badge" : "analytics-data-badge");
+      if (badge) badge.textContent = analytics.sentiment.method === "rating-derived" ? "Calculated workspace data" : "Workspace metrics";
+      const controls = sentimentPage
+        ? ["sentiment-location", "sentiment-product", "sentiment-service", "sentiment-range", "sentiment-from", "sentiment-to"]
+        : ["location-filter", "analytics-product-filter", "analytics-service-filter", "range-filter", "analytics-from", "analytics-to"];
+      controls.forEach((id) => {
+        const control = document.getElementById(id);
+        if (control && !control.dataset.analyticsConnected) {
+          control.dataset.analyticsConnected = "true";
+          control.addEventListener("change", () => void loadAnalyticsPageData(workspaceId, sentimentPage));
+        }
+      });
+      if (!sentimentPage) {
+        const exportButton = document.getElementById("export-csv-btn");
+        if (exportButton && !exportButton.dataset.analyticsConnected) {
+          exportButton.dataset.analyticsConnected = "true";
+          exportButton.addEventListener("click", () => {
+            const exportParams = analyticsParams("analytics");
+            exportParams.set("format", "csv");
+            window.location.assign(`${api}?${exportParams}`);
+          });
+        }
+        const create = document.getElementById("create-analytics-report");
+        if (create && !create.dataset.analyticsConnected) {
+          create.dataset.analyticsConnected = "true";
+          create.addEventListener("click", async () => {
+            const reportStatus = document.getElementById("report-status");
+            create.disabled = true;
+            if (reportStatus) reportStatus.textContent = "Generating report from current workspace data…";
+            try {
+              const reportParams = analyticsParams("analytics");
+              const parameters = Object.fromEntries(reportParams.entries());
+              const saved = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/reports`, {
+                method: "POST",
+                body: JSON.stringify({
+                  name: `${document.getElementById("report-type").selectedOptions[0].textContent} report · ${new Date().toLocaleDateString()}`,
+                  reportType: document.getElementById("report-type").value,
+                  parameters,
+                }),
+              });
+              if (reportStatus) reportStatus.textContent = `Saved ${saved.report.name}. Download it from report history.`;
+              await loadAnalyticsReports(workspaceId);
+            } catch (error) {
+              if (reportStatus) reportStatus.textContent = error.message;
+            } finally {
+              create.disabled = false;
+            }
+          });
+        }
+      }
+    } catch (error) {
+      if (status) status.textContent = `Analytics could not be loaded: ${error.message}`;
+      if (sentimentPage) {
+        ["sentiment-distribution", "sentiment-trend-section", "sentiment-method-notice",
+          "sentiment-theme-section", "sentiment-topics-section"]
+          .forEach((id) => { const element = document.getElementById(id); if (element) element.hidden = true; });
+      } else {
+        ["analytics-kpi-grid", "analytics-trend-section", "analytics-detail-section",
+          "analytics-entity-performance", "analytics-rating-distribution", "analytics-collection-summary",
+          "analytics-issue-summary", "reports-centre"]
+          .forEach((id) => { const element = document.getElementById(id); if (element) element.hidden = true; });
+      }
+    }
   }
 
   async function loadCollectionOverview(workspaceId) {
@@ -2719,37 +3331,28 @@
       } catch (error) {
         showWorkspaceError(error);
       }
-      if (["business_overview_dashboard", "analytics_overview"].includes(page)) {
-        const metrics = await loadDashboardMetrics(page === "analytics_overview"
-          ? document.getElementById("range-filter")?.value || "90d"
-          : document.querySelector(".range-btn.bg-primary-light")?.dataset.range || "30d");
+      if (page === "business_overview_dashboard") {
+        const metrics = await loadDashboardMetrics(
+          document.querySelector(".range-btn.bg-primary-light")?.dataset.range || "30d",
+        );
         renderMonthlyCharts(metrics);
-        if (page === "business_overview_dashboard") {
-          await loadDashboardActionCenter(workspaceId, metrics.metrics);
-          await loadDashboardReviews();
-          await loadWorkspaceNotifications(workspaceId);
-          document.querySelectorAll(".range-btn").forEach((button) => {
-            button.addEventListener("click", async () => {
-              try {
-                const updated = await loadDashboardMetrics(button.dataset.range);
-                renderMonthlyCharts(updated);
-                await loadDashboardActionCenter(workspaceId, updated.metrics);
-              } catch (error) {
-                showWorkspaceError(error);
-              }
-            });
-          });
-        } else {
-          document.getElementById("range-filter")?.addEventListener("change", async (event) => {
+        await loadDashboardActionCenter(workspaceId, metrics.metrics);
+        await loadDashboardReviews();
+        await loadWorkspaceNotifications(workspaceId);
+        document.querySelectorAll(".range-btn").forEach((button) => {
+          button.addEventListener("click", async () => {
             try {
-              const updated = await loadDashboardMetrics(event.target.value);
+              const updated = await loadDashboardMetrics(button.dataset.range);
               renderMonthlyCharts(updated);
+              await loadDashboardActionCenter(workspaceId, updated.metrics);
             } catch (error) {
               showWorkspaceError(error);
             }
           });
-        }
+        });
       }
+      if (page === "analytics_overview") await loadAnalyticsPageData(workspaceId);
+      if (page === "sentiment_analysis") await loadAnalyticsPageData(workspaceId, true);
       if (page === "notifications_activity") await loadWorkspaceNotifications(workspaceId);
       if (["business_profile_overview", "edit_business_information"].includes(page)) {
         await loadBusinessProfile(workspaceId, session.workspaces.find((item) => String(item.id) === String(workspaceId))?.name || "Business");
@@ -3362,7 +3965,7 @@
     });
   }
 
-  async function openCreateReviewIssueDialog(workspaceId, reviewId) {
+  async function openCreateReviewIssueDialog(workspaceId, reviewId, suggestedSummary = "", suggestedCategory = "other") {
     const { members } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`);
     const form = document.createElement("form");
     const summary = document.createElement("textarea");
@@ -3371,9 +3974,13 @@
     summary.maxLength = 5000;
     summary.rows = 4;
     summary.placeholder = "Describe the customer issue and requested follow-up.";
+    summary.value = suggestedSummary;
     const category = document.createElement("select");
     for (const value of ["delivery", "product_quality", "billing", "customer_service", "other"]) {
       category.append(new Option(value.replaceAll("_", " "), value));
+    }
+    if (["delivery", "product_quality", "billing", "customer_service", "other"].includes(suggestedCategory)) {
+      category.value = suggestedCategory;
     }
     const priority = document.createElement("select");
     for (const value of ["low", "medium", "high", "urgent"]) {

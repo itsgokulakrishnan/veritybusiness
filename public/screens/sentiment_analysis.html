@@ -254,24 +254,34 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Sentiment Analysis</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Demo Data</span>
+              <span id="sentiment-data-badge" data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Rating-derived</span>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Understand customer emotion, recurring praise, and operational friction across 2,450 reviews.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Sentiment is derived from published review ratings; topic matches are transparent keyword signals.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <label for="sentiment-location" class="sr-only">Filter by location</label>
             <select id="sentiment-location" class="h-9 pl-3 pr-8 rounded border border-border bg-surface text-on-surface font-label text-label-md focus:border-primary focus:ring-1 focus:ring-primary">
-              <option value="all">All 3 Locations</option>
-              <option value="chicago">Chicago Flagship</option>
-              <option value="austin">Austin Showroom</option>
-              <option value="seattle">Seattle Studio</option>
+              <option value="">All locations</option>
             </select>
+            <label for="sentiment-product" class="sr-only">Filter by product</label>
+            <select id="sentiment-product" class="h-9 rounded border border-border bg-surface px-2 text-sm"><option value="">All products</option></select>
+            <label for="sentiment-service" class="sr-only">Filter by service</label>
+            <select id="sentiment-service" class="h-9 rounded border border-border bg-surface px-2 text-sm"><option value="">All services</option></select>
+            <label for="sentiment-range" class="sr-only">Date range</label>
+            <select id="sentiment-range" class="h-9 rounded border border-border bg-surface px-2 text-sm">
+              <option value="90d">Last 90 days</option><option value="30d">Last 30 days</option><option value="ytd">Year to date</option>
+            </select>
+            <label class="sr-only" for="sentiment-from">Start date</label>
+            <input id="sentiment-from" type="date" aria-label="Start date" class="h-9 rounded border border-border bg-surface px-2 text-sm">
+            <label class="sr-only" for="sentiment-to">End date</label>
+            <input id="sentiment-to" type="date" aria-label="End date" class="h-9 rounded border border-border bg-surface px-2 text-sm">
             <a href="/screens/all_reviews.html" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-md">
               <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">reviews</span>
               <span data-design-text-token="label-md">View Source Reviews</span>
             </a>
           </div>
         </section>
+        <p id="sentiment-page-status" role="status" aria-live="polite" class="text-sm text-secondary-text">Loading review insights…</p>
 
         <!-- Sub-navigation Tabs -->
         <nav aria-label="Analytics sections" class="border-b border-border flex items-center gap-6 overflow-x-auto">
@@ -293,60 +303,74 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </nav>
 
         <!-- Sentiment Distribution Strip -->
-        <section aria-label="Sentiment distribution" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        <section id="sentiment-distribution" aria-label="Sentiment distribution" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch" hidden>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2.5 h-full">
             <div class="flex items-center justify-between gap-2">
               <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Positive Sentiment</span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded tabular-nums">+2.6%</span>
+              <span data-sentiment-change="positive" data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded tabular-nums">Rating-derived</span>
             </div>
             <div class="flex items-baseline justify-between gap-2">
-              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">78.4%</p>
-              <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">1,921 reviews</span>
+              <p id="sentiment-positive-percent" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">—</p>
+              <span id="sentiment-positive-count" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">— reviews</span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-surface-hover overflow-hidden">
-              <div class="h-full bg-positive rounded-full" style="width: 78.4%;"></div>
+              <div data-sentiment-bar="positive" class="h-full bg-positive rounded-full" style="width: 0%;"></div>
             </div>
           </article>
 
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2.5 h-full">
             <div class="flex items-center justify-between gap-2">
               <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Neutral Sentiment</span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-medium-light text-on-medium-light px-2 py-0.5 rounded tabular-nums">-0.9%</span>
+              <span data-sentiment-change="neutral" data-design-text-token="label-sm" class="font-label text-label-sm bg-medium-light text-on-medium-light px-2 py-0.5 rounded tabular-nums">Rating-derived</span>
             </div>
             <div class="flex items-baseline justify-between gap-2">
-              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-medium-text tabular-nums">13.2%</p>
-              <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">323 reviews</span>
+              <p id="sentiment-neutral-percent" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-medium-text tabular-nums">—</p>
+              <span id="sentiment-neutral-count" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">— reviews</span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-surface-hover overflow-hidden">
-              <div class="h-full bg-medium rounded-full" style="width: 13.2%;"></div>
+              <div data-sentiment-bar="neutral" class="h-full bg-medium rounded-full" style="width: 0%;"></div>
             </div>
           </article>
 
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2.5 h-full">
             <div class="flex items-center justify-between gap-2">
               <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Negative Sentiment</span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-negative-light text-on-negative-light px-2 py-0.5 rounded tabular-nums">-1.7%</span>
+              <span data-sentiment-change="negative" data-design-text-token="label-sm" class="font-label text-label-sm bg-negative-light text-on-negative-light px-2 py-0.5 rounded tabular-nums">Rating-derived</span>
             </div>
             <div class="flex items-baseline justify-between gap-2">
-              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-negative-text tabular-nums">8.4%</p>
-              <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">206 reviews</span>
+              <p id="sentiment-negative-percent" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-negative-text tabular-nums">—</p>
+              <span id="sentiment-negative-count" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">— reviews</span>
             </div>
             <div class="w-full h-1.5 rounded-full bg-surface-hover overflow-hidden">
-              <div class="h-full bg-negative rounded-full" style="width: 8.4%;"></div>
+              <div data-sentiment-bar="negative" class="h-full bg-negative rounded-full" style="width: 0%;"></div>
             </div>
           </article>
         </section>
 
+        <section id="sentiment-trend-section" class="bg-surface border border-border rounded-md p-5 shadow-sm" hidden>
+          <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Sentiment over time</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Weekly counts based on published review ratings.</p>
+            </div>
+            <div class="flex flex-wrap gap-3 text-xs text-secondary-text">
+              <span class="text-positive">Positive</span><span class="text-medium-text">Neutral</span><span class="text-negative-text">Negative</span>
+            </div>
+          </header>
+          <div id="sentiment-trend-chart" class="mt-3"></div>
+          <p id="sentiment-trend-coverage" class="border-t border-border pt-3 text-xs text-secondary-text"></p>
+        </section>
+
         <!-- AI Transparency Notice -->
-        <section class="bg-primary-light border border-border rounded-md px-4 py-3 flex items-center gap-3">
-          <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">auto_awesome</span>
+        <section id="sentiment-method-notice" class="bg-primary-light border border-border rounded-md px-4 py-3 flex items-center gap-3" hidden>
+          <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">fact_check</span>
           <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-light">
-            <strong>AI-Assisted Classification vs. Raw Data:</strong> Topic clusters and sentiment summaries below are generated by Verity NLP from customer text. Review counts and star ratings remain unaltered verified data.
+            <strong>Calculated signals, not AI conclusions:</strong> Positive/neutral/negative groups use review ratings (4–5, 3, 1–2). Topic matching uses published review text; the AI assistant remains disabled until a provider is configured.
           </p>
         </section>
 
         <!-- Positive vs. Negative Feedback Themes -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <section id="sentiment-theme-section" class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch" hidden>
 
           <!-- Positive Themes -->
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4 h-full">
@@ -358,7 +382,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Strengths</span>
             </header>
 
-            <div class="flex flex-col gap-3">
+            <div id="sentiment-positive-themes" class="flex flex-col gap-3">
               <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-2">
                   <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Custom Upholstery &amp; Fabric Quality</span>
@@ -403,7 +427,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-sm" class="font-label text-label-sm bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Action Required</span>
             </header>
 
-            <div class="flex flex-col gap-3">
+            <div id="sentiment-negative-themes" class="flex flex-col gap-3">
               <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-2">
                   <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Assembly Rescheduling Delays</span>
@@ -439,24 +463,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </article>
         </section>
 
-        <!-- Frequently Mentioned Topics & AI-Generated Summaries -->
-        <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+        <!-- Frequently Mentioned Topics & Supporting Review Evidence -->
+        <section id="sentiment-topics-section" class="bg-surface border border-border rounded-md shadow-sm overflow-hidden" hidden>
           <header class="px-5 py-4 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <div class="flex items-center gap-2">
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Frequently Mentioned Topics</h3>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-light text-on-primary-light">
-                  <span class="material-symbols-outlined text-[13px] text-primary" aria-hidden="true">auto_awesome</span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm">AI Summaries</span>
+                    <span class="material-symbols-outlined text-[13px] text-primary" aria-hidden="true">insights</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Rating-derived signals</span>
                 </span>
               </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Filter by operational area to inspect mention volume, rating impact, and AI-synthesized takeaways</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Inspect keyword-matched review counts, ratings, sentiment and supporting excerpts.</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter topics by category">
               <button type="button" data-topic-filter="all" class="topic-filter-btn px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-md">All Topics</button>
-              <button type="button" data-topic-filter="product" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Craftsmanship</button>
-              <button type="button" data-topic-filter="delivery" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Delivery &amp; Assembly</button>
-              <button type="button" data-topic-filter="service" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Showroom &amp; Support</button>
+              <button type="button" data-topic-filter="quality" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Quality</button>
+              <button type="button" data-topic-filter="delivery" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Delivery</button>
+              <button type="button" data-topic-filter="support" class="topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md">Support</button>
             </div>
           </header>
 
@@ -468,11 +492,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Mentions</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Avg Rating</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Sentiment Split</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">AI-Generated Feedback Summary</span></th>
+                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Supporting review evidence</span></th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-border">
-                <tr data-topic-cat="product" class="hover:bg-surface-hover">
+              <tbody id="sentiment-topic-body" class="divide-y divide-border">
+                <tr data-topic-cat="quality" class="hover:bg-surface-hover">
                   <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Material &amp; Finish</span></td>
                   <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">742</span></td>
                   <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-positive">4.8 / 5</span></td>
@@ -562,7 +586,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       // Topic category filter
       const filterBtns = document.querySelectorAll('.topic-filter-btn');
-      const topicRows = document.querySelectorAll('[data-topic-cat]');
       filterBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
           const target = btn.getAttribute('data-topic-filter');
@@ -570,7 +593,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             b.className = 'topic-filter-btn px-2.5 py-1 rounded border border-border bg-surface text-secondary-text hover:text-on-surface font-label text-label-md';
           });
           btn.className = 'topic-filter-btn px-2.5 py-1 rounded bg-primary text-on-primary font-label text-label-md';
-          topicRows.forEach(function (row) {
+          document.querySelectorAll('#sentiment-topic-body [data-topic-cat]').forEach(function (row) {
             const cat = row.getAttribute('data-topic-cat');
             row.classList.toggle('hidden', target !== 'all' && cat !== target);
           });

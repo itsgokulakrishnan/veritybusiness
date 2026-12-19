@@ -253,9 +253,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col gap-1">
           <div class="flex flex-wrap items-center gap-2.5">
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Competitor Sentiment &amp; Industry Benchmark</h2>
-            <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">AI-Assisted Benchmark</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Public data unavailable</span>
           </div>
-          <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Compare customer sentiment polarity and category strengths against Home &amp; Design industry peers.</p>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Sentiment comparisons require an authorized public competitor data source. No competitor statistics or AI conclusions are currently available.</p>
         </section>
 
         <!-- Sub-navigation Tabs -->
@@ -272,7 +272,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </nav>
 
         <!-- Sentiment Polarity Comparison -->
-        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
+        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4" hidden>
           <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Sentiment Polarity vs. Peers</h3>
@@ -337,7 +337,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Competitive Strengths & Gaps -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch" hidden>
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3 h-full">
             <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Where UrbanNest Leads</h3>

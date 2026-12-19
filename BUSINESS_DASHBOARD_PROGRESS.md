@@ -108,6 +108,43 @@ Repository: `/Users/gokul/Documents/VerityBusiness`
 - Full authenticated browser testing requires an authorized test account/session. Business switching, campaign audience dispatch, invitation resends, refresh persistence, API-failure UX and a valid public submission attributed back into dashboard statistics need acceptance tests with that account.
 - Accordingly, Phase 05 should not be marked complete until campaign/automation gaps are implemented and the authenticated and provider-backed acceptance workflows are exercised.
 
+## Phase 06 analytics & customer intelligence — 2026-12-19
+
+**Status: core workspace analytics and reports are connected; Phase 06 remains partially complete.** The calculations use persisted workspace data and are tenant-scoped. Authenticated browser acceptance and external competitor/AI integrations are unavailable, and several requested advanced analyses are not implemented.
+
+| Page / area | Implementation status |
+|---|---|
+| Analytics overview | Replaced fictional KPIs and trend data with workspace API results: published-review rating and volume trends, rating distribution, verified share, response rate/time, prior-period comparisons, date and product/service/location filters, product/service/location performance, experience fingerprint, review collection funnel by channel, and separate business/customer-confirmed issue-resolution metrics. Loading and API-error states do not present demonstration values. |
+| Sentiment analysis | Rating-derived sentiment (4–5 positive, 3 neutral, 1–2 negative), weekly trend, keyword-matched topics, sample coverage, small-sample suppression and supporting review links/excerpts. Latest Living Review update text is included in topic matching and evidence. The page labels these as calculated signals, not AI conclusions. |
+| Recurring issue signals | Negative keyword-matched themes show current vs prior-period volume and supporting reviews. A business can create a resolution task from a linked review using the existing issue workflow; the normal issue API validates workspace membership and permissions. This is a transparent keyword signal, not semantic clustering. |
+| Reports Centre | Workspace-scoped report generation/history and CSV/PDF downloads for reputation, sentiment, product, service, location, issues, collection and competitor types. Each saved report contains only the selected report type's data. CSV exports guard against spreadsheet formulas; report access uses workspace membership and `records.read`/`records.write`. |
+| Competitor overview | Tracked competitor names remain workspace-backed. Fake rank, ratings and review metrics are hidden. The comparison and competitor sentiment pages now identify public metrics as unavailable instead of displaying fictional comparisons. No external public data source is connected. |
+| AI business assistant | Explicitly disabled and marked not configured. No review data is sent to an AI service and no generated conclusions are presented. |
+
+### Phase 06 database changes
+
+- Applied `021_phase06_analytics_indexes.sql` and `022_phase06_collection_analytics_index.sql` using the migration runner's direct `DATABASE_URL_UNPOOLED` connection. The additions index filtered workspace review/issue queries and invitation date/channel rollups.
+- No production records were reset, rewritten or deleted.
+
+### Phase 06 validation
+
+- `FOUNDATION_INTEGRATION=1 npm test`: 14 passed, 0 failed, 0 skipped. The analytics database test uses rollback-only synthetic workspace data and verifies date/status/workspace scoping, product/location filters, rejection of a foreign-workspace product filter, Living Review topic evidence, and invitation conversion by channel.
+- `npm run build`: passed; 33 dashboard screens and local routes validated.
+- JavaScript syntax checks and `git diff --check`: passed.
+- Browser smoke of the protected analytics page redirected to the sign-in screen. No authenticated browser session was available, so interactive filters, report creation/download, refresh persistence and business switching were not browser-verified.
+- Unauthenticated `GET /api/workspaces/1/intelligence/analytics` returned HTTP 401 on the isolated local server.
+- No separate lint or type-check script is configured. Database integration tests exercise query syntax and calculations against the configured PostgreSQL database.
+
+### Phase 06 dependencies and limitations
+
+- AI summaries, assistant Q&A and generated recommendations remain disabled until a provider is selected/configured. No AI API was added.
+- Competitor metrics, review comparisons and public sentiment require an authorized public data source. Only workspace competitor names can currently be tracked; there is no directory search or external data synchronization.
+- Sentiment uses review ratings and a fixed keyword dictionary; it is not natural-language sentiment analysis or semantic topic clustering. Topic percentages are suppressed below five reviews, and text analysis uses the newest 5,000 matching published reviews. The latest Living Review update is considered; historical update sequences are not modeled as independent time-series entries.
+- Product and service aggregates are available, but product variant comparisons are not: reviews are not linked to variant records. Customer expectation-vs-actual analysis and category-specific dimension taxonomies are also not implemented.
+- Reports are generated on demand; scheduled execution, report scheduling UI and emailed delivery are not implemented. PDF output is a basic text report.
+- The database integration tests verify tenant-scoped query behavior, but authenticated HTTP cross-tenant denial and end-to-end report API/browser workflows still require an authorized test account.
+- Accordingly, Phase 06 should not be marked complete until the missing external integrations/advanced analyses are addressed and authenticated browser acceptance is run.
+
 ## Foundation phase status — 2026-12-19
 
 The critical architectural foundation phase is in progress/completed to the extent supportable by the configured environment. Forward-only migrations 003–012 were applied to the configured Neon database without reset or destructive operations.
