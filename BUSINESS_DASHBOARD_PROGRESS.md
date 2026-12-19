@@ -108,9 +108,9 @@ Repository: `/Users/gokul/Documents/VerityBusiness`
 - Full authenticated browser testing requires an authorized test account/session. Business switching, campaign audience dispatch, invitation resends, refresh persistence, API-failure UX and a valid public submission attributed back into dashboard statistics need acceptance tests with that account.
 - Accordingly, Phase 05 should not be marked complete until campaign/automation gaps are implemented and the authenticated and provider-backed acceptance workflows are exercised.
 
-## Phase 06 analytics & customer intelligence — 2026-12-19
+## Phase 06 analytics & customer intelligence — deferred
 
-**Status: core workspace analytics and reports are connected; Phase 06 remains partially complete.** The calculations use persisted workspace data and are tenant-scoped. Authenticated browser acceptance and external competitor/AI integrations are unavailable, and several requested advanced analyses are not implemented.
+**Status: Deferred by request.** Existing analytics/report code remains partial and is not expanded in this phase. Its previously recorded implementation and limitations below are retained for reference; they do not represent Phase 08 widget functionality.
 
 | Page / area | Implementation status |
 |---|---|
@@ -144,6 +144,53 @@ Repository: `/Users/gokul/Documents/VerityBusiness`
 - Reports are generated on demand; scheduled execution, report scheduling UI and emailed delivery are not implemented. PDF output is a basic text report.
 - The database integration tests verify tenant-scoped query behavior, but authenticated HTTP cross-tenant denial and end-to-end report API/browser workflows still require an authorized test account.
 - Accordingly, Phase 06 should not be marked complete until the missing external integrations/advanced analyses are addressed and authenticated browser acceptance is run.
+
+## Phase 07 commerce and store integrations — deferred
+
+**Status: Deferred by request.** No Shopify, WooCommerce, custom-store synchronization, or integration marketplace work was performed in Phase 08. Existing integration metadata is not evidence of a live store connection. Do not configure or claim a store integration until a later phase authorizes it.
+
+## Phase 08 website widgets — current implementation
+
+**Status: Widget builder, published embed runtime, public data path, installation management, and tracked usage are implemented in source. Production rollout remains pending the Phase 08 migration and server configuration.**
+
+| Page / capability | Implementation status |
+|---|---|
+| Reputation Tools overview | Connected to workspace widget definitions and installations. Shows real widget status and tracked 30-day usage; empty states are used when no widgets exist. Other reputation tools are explicitly not configured. |
+| Website Widget Customisation | Connected to normalized widget APIs. Supports save/edit, duplicate, publish, disable, archive, actual-data preview, style/scope controls, desktop/tablet/mobile width previews, domain registration, one-time embed code, token rotation, and disable. |
+| Widget library | Fourteen widget types are described. A type is enabled only when its required published reviews, media, verification, answered questions, or structured feedback exist. Customer-confirmed resolution showcase remains unavailable because public-consent data is not modeled. |
+| JavaScript embed | Async `/verity-widget.js` embed uses Shadow DOM, safe `textContent` rendering, responsive layouts, cross-origin public API requests, safe HTTPS media, branding/source links, graceful error states, and multiple independent embeds on one page. Published data is fetched live with a short 30-second cache window. |
+| Public widget API | Requires a workspace-bound HMAC signature, installation token hash, exact registered origin/domain, active published widget and active installation. Returns only published reviews, published responses, publicly visible HTTPS media, verified purchase indicators from recorded verification rows, published Q&A answers, or persisted numeric feedback dimensions. |
+| Installation management | Domain registration, first-load verification, last-seen timestamps, token rotation, disable, and duplicate-domain protection are persisted. Raw installation tokens are only returned once in the embed code and are stored as SHA-256 hashes. |
+| Widget analytics | Counts actual impressions, review interactions, profile clicks, and write-review clicks by widget and installation for a rolling 30-day view. Visitor IP addresses are not persisted; the registered referrer domain is recorded. |
+| Entitlement readiness | `widget_entitlements` is present for later entitlement enforcement; no subscription restrictions are introduced in this phase. |
+| Tenant/security controls | Workspace CRUD and analytics require membership plus `records.read`/`records.write`; public requests must pass signature, installation-token, status, and exact-domain checks. Database composite keys tie installations and events to the same workspace/widget. |
+
+### Phase 08 database changes and rollout
+
+- Added forward-only `023_phase08_website_widgets.sql`: publication/audit metadata, SHA-256 installation-token hash and verification timestamps, workspace-composite installation constraints, unique active widget/domain registration, indexed privacy-conscious usage events, and an entitlement-readiness table.
+- Prepared and applied the migration on a temporary Neon branch; verified the new columns and indexes with read-only SQL, then discarded the temporary branch. **The production `production` branch was not changed.** The production migration is pending explicit approval/deployment.
+- No production widget records, customer data, or review records were inserted, changed, or deleted.
+
+### Phase 08 validation
+
+- `npm run build`: passed (33 dashboard screens, local routes, and shared JavaScript syntax).
+- `npm test`: passed (16 passed, 0 failed, 2 database integration tests skipped by default).
+- Widget security/unit tests: configuration bounds, HTTPS review URLs, product/service scope requirements, domain normalization, tenant-bound HMAC signatures, token hashing, and supported type catalog passed.
+- Migration verification: the temporary Neon branch accepted the migration and exposed all expected columns and indexes; temporary branch was deleted after validation.
+- Browser test on a separate local sample website: two embeds loaded without duplication; the review grid displayed a recorded merchant-confirmed status and official response; HTML/script-looking review text remained text and did not execute; both installation identities verified; impression events were tracked; mobile viewport (375px) had no horizontal overflow; updated review content appeared after refresh.
+- `git diff --check`: passed after final edits.
+- No standalone lint or TypeScript check is configured. No authenticated dashboard session was available, so management API CRUD, workspace switching, authenticated cross-tenant denials, and database-backed page persistence were not browser-tested. The public embed browser test used an isolated synthetic fixture service, not production data.
+
+### Phase 08 required configuration and remaining limitations
+
+- Set `WIDGET_SIGNING_SECRET` on the server to a stable secret of at least 32 characters and set `PUBLIC_APP_URL` to the canonical HTTPS origin. Neither was present in the inspected configuration. The signing secret must never be exposed in frontend code.
+- Apply migration `023_phase08_website_widgets.sql` to the production database before deploying this server/UI version. This was intentionally not applied to production during this task.
+- The Write a Review widget requires the business to provide an HTTPS collection URL. It does not mint a trusted invitation/collection token or bypass the existing consumer submission flow.
+- Review submission attribution is **not implemented**: public embed events cannot assert a completed review. The event schema reserves this event type for a future trusted submission callback; the dashboard labels it untracked rather than fabricating a conversion.
+- The customer resolution showcase is disabled until a public customer-consent model exists. No private customer identity or purchase evidence is included in widget responses.
+- Installation verification occurs on the first successful load from the exact registered domain. This is not a DNS ownership proof; owners must protect the one-time installation code and rotate it if exposed.
+- No iframe-only embed, CDN deployment, origin-independent caching layer, production rate-limit service, or authenticated cross-tenant browser test was added. The endpoint uses in-process request throttling and a 30-second browser cache interval.
+- Public source links point to the existing public profile data endpoint. A consumer-facing HTML profile experience and cross-repository synchronization were not added here.
 
 ## Foundation phase status — 2026-12-19
 
@@ -270,7 +317,7 @@ The main systemic gaps are:
 | `competitor_comparison.html` | Static comparison | UI pending |
 | `competitor_sentiment_benchmark.html` | Static benchmark | UI pending |
 | `reputation_tools_overview.html` | Static reputation tools | UI pending |
-| `website_widget_customisation.html` | Local widget configuration save | UI pending / partial |
+| `website_widget_customisation.html` | Widget builder and public embed management | Superseded by Phase 08 status above |
 | `automation_rules.html` | Static rules | UI pending / generic records |
 | `team_management.html` | Static team UI | UI pending / normalized API not wired |
 | `subscription_billing.html` | Static plans/billing; card update dialog | UI pending / external configuration |
@@ -815,7 +862,7 @@ This section supersedes earlier page-level “static” assessments where the st
 | Analytics & Insights | **Connected, partial** | Overview calculations use normalized review data and date filters. Advanced reports, sentiment/AI analysis, exports and benchmark ingestion remain incomplete. |
 | Customers / Issue Tracking | **Connected, partial** | Workspace-scoped customer issue read/create/update/event/delete flows are wired. A normalized customer-contact/CRM directory and full customer-facing resolution workflow are absent. |
 | Competitor Analysis | **Connected, partial** | Competitor records are workspace-scoped and persist. External competitor ratings/reviews/benchmarks and comparison ingestion are not implemented. |
-| Reputation Tools | **Disconnected / partial** | Existing QR/public-review paths remain available, but the broader tools overview and widget configuration are not fully connected to normalized workspace data. |
+| Reputation Tools | **Connected, partial** | Widget definitions, installations and tracked usage are workspace-backed; unrelated reputation tools remain unconfigured. |
 | Automation | **Connected, partial** | Rules persist and can be listed/edited/deleted. There is no rule execution engine, scheduler or delivery integration. |
 | Team Management | **Connected, partial** | Workspace membership data is rendered and invitation records persist. Email delivery, complete invite acceptance/revocation, granular role editing and location access are incomplete. |
 | Workspace Settings | **Connected, partial** | Workspace settings persist in normalized preferences; account security, sessions, 2FA and complete preference coverage remain incomplete. |
@@ -823,7 +870,7 @@ This section supersedes earlier page-level “static” assessments where the st
 | Notifications | **Partial** | Existing generic notification behavior remains; no complete normalized event/delivery pipeline. |
 | Sentiment Analysis | **Disconnected** | Static demonstration content; no analysis provider or normalized calculation pipeline. |
 | Competitor Comparison / Sentiment Benchmark | **Disconnected / partial** | No external data ingestion or verified comparison metrics. |
-| Website Widget Customisation | **Partial** | Existing widget metadata/API is not a complete publish/install/domain-verification workflow. |
+| Website Widget Customisation | **Connected, partial** | Phase 08 adds builder/public embed/install management; production migration/configuration and trusted review-submission attribution remain pending. |
 | Review Invitation Sender | **Partial** | Invitation records can persist; delivery requires an email/SMS provider and is not active. |
 | QR Code Generator | **Partial** | Existing generation/public-link path remains; location-specific links and complete management are not connected. |
 | Public Review Submission | **Partial** | Public submissions can enter normalized reviews where the database/workspace mapping is configured; broader consumer-site synchronization remains unverified. |

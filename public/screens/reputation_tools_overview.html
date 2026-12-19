@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">VB</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -253,7 +253,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Reputation Tools &amp; Embeds</h2>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Showcase verified UrbanNest Interiors ratings across your storefront, email signatures, and social channels.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Manage published VERITY website widgets and their verified domain installations.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
             <a href="/screens/website_widget_customisation.html" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md">
@@ -271,80 +271,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="/screens/website_widget_customisation.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
             <span data-design-text-token="label-lg">Website Widgets</span>
           </a>
-          <a href="/screens/reputation_tools_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
-            <span data-design-text-token="label-lg">Trust Badges</span>
-          </a>
-          <a href="/screens/reputation_tools_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">
-            <span data-design-text-token="label-lg">Social Share Cards</span>
-          </a>
+          <span class="pb-3 text-secondary-text font-label text-label-lg whitespace-nowrap" aria-disabled="true">Other reputation tools are not configured</span>
         </nav>
 
-        <!-- Tool Cards Grid -->
-        <section class="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="w-9 h-9 rounded bg-primary-light text-primary flex items-center justify-center" aria-hidden="true">
-                  <span class="material-symbols-outlined text-[20px]">web</span>
-                </span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Active · 24.8k views/mo</span>
-              </div>
-              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface mt-1">Website Review Carousel</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Live verified review strip embedded on urbannestinteriors.com product and checkout pages.</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <a href="/screens/website_widget_customisation.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
-                <span data-design-text-token="label-md">Configure Widget</span>
-                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-              </a>
-            </footer>
-          </article>
-
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="w-9 h-9 rounded bg-primary-light text-primary flex items-center justify-center" aria-hidden="true">
-                  <span class="material-symbols-outlined text-[20px]">verified</span>
-                </span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified 4.6 / 5</span>
-              </div>
-              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface mt-1">Verity Trust Badge</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Compact footer and email-signature trust seal linking directly to your verified public profile.</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <a href="/screens/website_widget_customisation.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
-                <span data-design-text-token="label-md">Get Badge Code</span>
-                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-              </a>
-            </footer>
-          </article>
-
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="w-9 h-9 rounded bg-primary-light text-primary flex items-center justify-center" aria-hidden="true">
-                  <span class="material-symbols-outlined text-[20px]">share</span>
-                </span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-surface-subtle border border-border text-secondary-text px-2 py-0.5 rounded">12 Templates</span>
-              </div>
-              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface mt-1">Social Quote Generator</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Turn verified 5-star customer reviews into crisp, brand-aligned cards for Instagram and LinkedIn.</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <a href="/screens/all_reviews.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
-                <span data-design-text-token="label-md">Pick a Review</span>
-                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-              </a>
-            </footer>
-          </article>
-        </section>
+        <p id="reputation-tools-status" role="status" aria-live="polite" class="text-sm text-secondary-text">Loading published widgets…</p>
+        <section id="widget-cards" class="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch"></section>
 
         <!-- Active Embeds Table -->
         <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
           <header class="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
             <div>
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Active Website Integrations</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Domains authorized to render UrbanNest Interiors live review widgets</p>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Registered widget websites</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Widget activity totals from tracked events over the last 30 days.</p>
             </div>
           </header>
           <div class="overflow-x-auto">
@@ -353,24 +291,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <tr class="bg-surface-subtle border-b border-border">
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Widget Name</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Domain</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">30d Impressions</span></th>
+                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">30d Impressions / Interactions</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Status</span></th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-border">
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Homepage Trust Bar</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">urbannestinteriors.com</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">18,420</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Live</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Checkout Verified Seal</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">shop.urbannestinteriors.com</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">6,380</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Live</span></td>
-                </tr>
-              </tbody>
+              <tbody id="widget-installations-tbody" class="divide-y divide-border"></tbody>
             </table>
           </div>
         </section>

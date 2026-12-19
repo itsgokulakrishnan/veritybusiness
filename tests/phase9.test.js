@@ -29,6 +29,6 @@ test("migrations cover phases 1 through 8 and contain no malformed NOT NOT SQL",
 
 test("README records implementation and external configuration status", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-  assert.match(readme, /Phase 9/);
+  assert.match(readme, /Phase 10/);
   assert.match(readme, /external configuration/);
 });

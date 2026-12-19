@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">VB</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -244,91 +244,133 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
-          <button id="copy-embed-btn" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
-            <span data-design-text-token="label-md">Copy Embed Code</span>
+          <button id="save-widget-btn" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+            <span data-design-text-token="label-md">Save Widget</span>
           </button>
         </div>
       </header>
 
       <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
-
+        <p id="widget-status" role="status" aria-live="polite" class="text-sm text-secondary-text">Loading your workspace widget data…</p>
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-          <!-- Left Configurator -->
           <article class="lg:col-span-4 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
-            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface border-b border-border pb-3">Widget Settings</h2>
-
-            <div class="flex flex-col gap-1.5">
-              <label for="widget-layout" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Layout Style</label>
-              <select id="widget-layout" class="h-9 rounded border border-border bg-surface text-on-surface font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
-                <option value="carousel">Review Carousel (3 Cards)</option>
-                <option value="compact">Compact Trust Strip</option>
+            <h2 class="font-headline text-headline-md text-on-surface border-b border-border pb-3">Widget settings</h2>
+            <label class="grid gap-1.5 text-sm font-medium">Widget name
+              <input id="widget-name" required minlength="2" maxlength="160" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium">Widget type
+              <select id="widget-type" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                <option value="rating_badge">Overall business rating badge</option>
+                <option value="compact_rating">Compact star rating</option>
+                <option value="review_carousel">Review carousel</option>
+                <option value="review_grid">Review grid</option>
+                <option value="review_feed">Full review feed</option>
+                <option value="product_reviews">Product ratings and reviews</option>
+                <option value="service_reviews">Service reviews</option>
+                <option value="photo_video_reviews">Photo and video reviews</option>
+                <option value="verified_purchase_reviews">Verified purchase reviews</option>
+                <option value="experience_summary">Customer experience summary</option>
+                <option value="floating_review_badge">Floating review badge</option>
+                <option value="write_review_button">Write a Review button</option>
+                <option value="customer_qa">Customer Q&amp;A</option>
+                <option value="customer_resolution_showcase">Customer resolution showcase</option>
               </select>
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <label for="widget-theme" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Surface Theme</label>
-              <select id="widget-theme" class="h-9 rounded border border-border bg-surface text-on-surface font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
-                <option value="light">Clean White (Default)</option>
-                <option value="navy">Verity Dark Navy</option>
+            </label>
+            <div id="widget-availability" class="text-xs text-secondary-text" aria-live="polite"></div>
+            <label class="grid gap-1.5 text-sm font-medium">Data scope
+              <select id="widget-scope-type" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                <option value="business">Business</option>
+                <option value="product">Product</option>
+                <option value="service">Service</option>
+                <option value="location">Location</option>
               </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium">Business entity
+              <select id="widget-scope-id" disabled class="h-9 rounded border border-border bg-surface px-3 text-on-surface"></select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium">Review selection
+              <select id="widget-filter" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                <option value="all">All published reviews</option>
+                <option value="verified">Verified-purchase reviews only</option>
+                <option value="photos">Reviews with public media</option>
+              </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium">Layout
+              <select id="widget-layout" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                <option value="inline">Inline</option><option value="compact">Compact</option>
+                <option value="carousel">Carousel</option><option value="grid">Grid</option><option value="feed">Feed</option>
+              </select>
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="grid gap-1.5 text-sm font-medium">Appearance
+                <select id="widget-theme" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                  <option value="light">Light</option><option value="dark">Dark</option>
+                </select>
+              </label>
+              <label class="grid gap-1.5 text-sm font-medium">Typeface
+                <select id="widget-font" class="h-9 rounded border border-border bg-surface px-3 text-on-surface">
+                  <option value="system">System</option><option value="inter">Inter</option><option value="serif">Serif</option>
+                </select>
+              </label>
             </div>
-
-            <div class="flex items-center justify-between pt-2 border-t border-border">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Show Verified Purchase Badge</span>
-              <input id="toggle-verified-badge" type="checkbox" checked class="rounded border-border text-primary focus:ring-primary">
+            <div class="grid grid-cols-3 gap-3">
+              <label class="grid gap-1.5 text-xs font-medium">Accent <input id="widget-accent" type="color" value="#3157d5" class="h-9 w-full rounded border border-border"></label>
+              <label class="grid gap-1.5 text-xs font-medium">Background <input id="widget-background" type="color" value="#ffffff" class="h-9 w-full rounded border border-border"></label>
+              <label class="grid gap-1.5 text-xs font-medium">Text <input id="widget-text-color" type="color" value="#202124" class="h-9 w-full rounded border border-border"></label>
             </div>
-
-            <div class="flex flex-col gap-1.5 pt-2 border-t border-border">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Embed Snippet</span>
-              <pre class="p-3 rounded bg-surface-subtle border border-border overflow-x-auto"><code data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">&lt;script src=&#34;https://cdn.verity.app/widget.js&#34; data-business=&#34;urbannest-interiors&#34; async&gt;&lt;/script&gt;</code></pre>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="grid gap-1.5 text-sm font-medium">Width (px) <input id="widget-width" type="number" min="240" max="1200" value="720" class="h-9 rounded border border-border px-3"></label>
+              <label class="grid gap-1.5 text-sm font-medium">Reviews shown <input id="widget-max-reviews" type="number" min="1" max="12" value="4" class="h-9 rounded border border-border px-3"></label>
+              <label class="grid gap-1.5 text-sm font-medium">Spacing (px) <input id="widget-spacing" type="number" min="4" max="32" value="16" class="h-9 rounded border border-border px-3"></label>
+              <label class="grid gap-1.5 text-sm font-medium">Corners (px) <input id="widget-radius" type="number" min="0" max="24" value="12" class="h-9 rounded border border-border px-3"></label>
+            </div>
+            <label class="grid gap-1.5 text-sm font-medium">Review collection HTTPS URL
+              <input id="widget-review-url" type="url" placeholder="https://example.com/review" class="h-9 rounded border border-border px-3">
+            </label>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <label class="flex items-center gap-2"><input id="widget-show-date" type="checkbox" checked> Show review dates</label>
+              <label class="flex items-center gap-2"><input id="widget-show-verified" type="checkbox" checked> Show verified status</label>
+              <label class="flex items-center gap-2"><input id="widget-show-responses" type="checkbox" checked> Show official responses</label>
+              <label class="flex items-center gap-2"><input id="widget-show-media" type="checkbox" checked> Show public media</label>
+            </div>
+            <div class="flex flex-wrap gap-2 border-t border-border pt-3">
+              <button id="publish-widget-btn" type="button" class="rounded bg-primary px-3 py-2 text-sm font-medium text-on-primary">Publish</button>
+              <button id="duplicate-widget-btn" type="button" class="rounded border border-border px-3 py-2 text-sm">Duplicate</button>
+              <button id="disable-widget-btn" type="button" class="rounded border border-border px-3 py-2 text-sm">Disable</button>
+              <button id="archive-widget-btn" type="button" class="rounded border border-border px-3 py-2 text-sm">Archive</button>
+              <button id="copy-embed-btn" type="button" class="rounded border border-border px-3 py-2 text-sm">Copy embed</button>
             </div>
           </article>
 
-          <!-- Right Live Preview -->
           <article class="lg:col-span-8 bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
-            <header class="flex items-center justify-between border-b border-border pb-3">
+            <header class="flex flex-col gap-3 border-b border-border pb-3">
               <div>
-                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Live Widget Preview</h2>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Real-time preview of how customers see your Verity reviews on urbannestinteriors.com</p>
+                <h2 class="font-headline text-headline-md text-on-surface">Live preview</h2>
+                <p class="text-sm text-secondary-text">Preview uses public reviews and verified data from this workspace. Changes update as you edit.</p>
               </div>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Auto-Synced</span>
+              <div class="flex gap-2" role="group" aria-label="Preview width">
+                <button type="button" data-widget-preview-size="desktop" class="rounded border border-border px-3 py-1.5 text-sm">Desktop</button>
+                <button type="button" data-widget-preview-size="tablet" class="rounded border border-border px-3 py-1.5 text-sm">Tablet</button>
+                <button type="button" data-widget-preview-size="mobile" class="rounded border border-border px-3 py-1.5 text-sm">Mobile</button>
+              </div>
             </header>
-
-            <div id="widget-preview-frame" class="p-6 rounded-md border border-border bg-surface-subtle flex flex-col gap-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5">
-                  <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">UrbanNest Interiors</span>
-                  <span id="preview-verified-pill" data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified by Verity</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface tabular-nums">4.6 / 5</span>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">(2,450 reviews)</span>
-                </div>
-              </div>
-
-              <div id="preview-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div class="p-4 rounded bg-surface border border-border flex flex-col gap-2">
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">5.0 / 5 · Verified</span>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">&#34;Belgian linen sectional arrived in pristine condition with white-glove setup.&#34;</p>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Hannah K. · Austin</span>
-                </div>
-                <div class="p-4 rounded bg-surface border border-border flex flex-col gap-2">
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">5.0 / 5 · Verified</span>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">&#34;Showroom designer mapped our dining space in 3D before we ordered.&#34;</p>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Sofia M. · Austin</span>
-                </div>
-                <div class="p-4 rounded bg-surface border border-border flex flex-col gap-2">
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">4.0 / 5 · Verified</span>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">&#34;Solid walnut joinery and responsive post-sale support on care instructions.&#34;</p>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Daniel W. · Chicago</span>
-                </div>
-              </div>
+            <div id="widget-preview-frame" class="w-full min-h-64 p-4 sm:p-6 rounded-md border border-border bg-surface-subtle">
+              <div id="widget-preview-content" class="mx-auto w-full" aria-live="polite">Loading real review data…</div>
             </div>
+            <section class="border-t border-border pt-4 flex flex-col gap-3">
+              <h3 class="font-label text-label-lg text-on-surface">Website installation</h3>
+              <p class="text-sm text-secondary-text">Register the exact HTTPS domain where the embed will run. Tokens are shown once; rotate the token if you lose the code.</p>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="widget-install-domain" inputmode="url" placeholder="www.example.com" class="h-10 flex-1 rounded border border-border px-3">
+                <button id="register-widget-domain-btn" type="button" class="rounded bg-primary px-4 py-2 text-sm font-medium text-on-primary">Register website</button>
+              </div>
+              <div id="widget-install-result" role="status" class="text-sm text-secondary-text"></div>
+              <pre id="widget-embed-code" class="hidden whitespace-pre-wrap break-all rounded border border-border bg-surface-subtle p-3 text-xs"></pre>
+              <ul id="widget-installations" class="grid gap-2 text-sm"></ul>
+            </section>
           </article>
         </section>
-
       </main>
     </div>
   </div>
@@ -360,21 +402,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
       });
 
-      const layoutSelect = document.getElementById('widget-layout');
-      const previewCards = document.getElementById('preview-cards');
-      const badgeToggle = document.getElementById('toggle-verified-badge');
-      const verifiedPill = document.getElementById('preview-verified-pill');
-
-      if (layoutSelect && previewCards) {
-        layoutSelect.addEventListener('change', function () {
-          previewCards.classList.toggle('hidden', layoutSelect.value === 'compact');
-        });
-      }
-      if (badgeToggle && verifiedPill) {
-        badgeToggle.addEventListener('change', function () {
-          verifiedPill.classList.toggle('hidden', !badgeToggle.checked);
-        });
-      }
     })();
   </script>
 

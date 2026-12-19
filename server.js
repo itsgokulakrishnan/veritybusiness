@@ -17,6 +17,18 @@ const {
   normalizePhone,
   upsertCustomerFromSubmission,
 } = require("./lib/catalog-api");
+const {
+  WIDGET_TYPES,
+  createInstallationToken,
+  getWidgetContent,
+  getWidgetOptions,
+  getWidgetSignature,
+  hashInstallationToken,
+  normalizeWidgetConfiguration,
+  normalizeWidgetDomain,
+  verifyInstallationToken,
+  verifyWidgetSignature,
+} = require("./lib/website-widgets");
 
 const publicRoot = path.resolve(__dirname, "public");
 const mimeTypes = {
@@ -54,6 +66,7 @@ const recordResources = new Set([
 ]);
 const publicReviewAttempts = new Map();
 const publicQuestionAttempts = new Map();
+const publicWidgetAttempts = new Map();
 const reviewAutomationTriggers = new Set(["order_fulfilled", "product_delivered", "service_completed"]);
 const reviewAutomationActions = new Set(["send_review_invitation"]);
 const databaseUrl = databaseUrlFromEnv("DATABASE_URL");
@@ -74,6 +87,18 @@ function sendJson(response, status, payload) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
+  response.end(JSON.stringify(payload));
+}
+
+function sendPublicWidgetJson(response, status, payload, origin, cacheControl = "no-store") {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": cacheControl,
+    "X-Content-Type-Options": "nosniff",
+    "Vary": "Origin",
+  };
+  if (origin) headers["Access-Control-Allow-Origin"] = origin;
+  response.writeHead(status, headers);
   response.end(JSON.stringify(payload));
 }
 
@@ -308,7 +333,163 @@ async function withDatabaseTransaction(database, run) {
   }
 }
 
+function getApplicationBaseUrl(request) {
+  const configured = process.env.PUBLIC_APP_URL;
+  const fallback = `${request.socket.encrypted ? "https" : "http"}://${request.headers.host || "localhost"}`;
+  let url;
+  try {
+    url = new URL(configured || fallback);
+  } catch {
+    throw Object.assign(new Error("PUBLIC_APP_URL must be a valid HTTPS origin."), { status: 503 });
+  }
+  if (
+    (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") ||
+    url.username || url.password || url.pathname !== "/" || url.search || url.hash
+  ) {
+    throw Object.assign(new Error("PUBLIC_APP_URL must be a valid HTTPS origin."), { status: 503 });
+  }
+  return url.origin;
+}
+
+function createWidgetEmbedCode(baseUrl, widgetId, signature, installationId, token) {
+  const src = `${baseUrl}/verity-widget.js`;
+  return `<script async src="${src}" data-widget-id="${widgetId}" data-signature="${signature}" data-installation-id="${installationId}" data-installation-token="${token}"></script>`;
+}
+
+async function readForm(request, maxBytes = 2048) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error("Request body is too large."), { status: 413 });
+    chunks.push(chunk);
+  }
+  return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function handlePublicWidgetRequest(request, response, pathname, search) {
+  const match = pathname.match(/^\/api\/public\/widgets\/(\d+)(\/events)?$/);
+  if (!match) return false;
+  if (!pool) {
+    sendJson(response, 503, { error: "Public widgets are temporarily unavailable." });
+    return true;
+  }
+  const [, widgetId, isEventsPath] = match;
+  const origin = request.headers.origin;
+  let normalizedOrigin;
+  try {
+    if (!origin) throw new Error("Missing Origin header");
+    const parsedOrigin = new URL(origin);
+    if (parsedOrigin.protocol !== "https:" && parsedOrigin.hostname !== "localhost" && parsedOrigin.hostname !== "127.0.0.1") {
+      throw new Error("Widget origin must use HTTPS");
+    }
+    normalizedOrigin = parsedOrigin.host.toLowerCase();
+  } catch {
+    sendJson(response, 403, { error: "Widget requests must come from a registered website." });
+    return true;
+  }
+
+  const now = Date.now();
+  const clientIp = request.socket.remoteAddress || "unknown";
+  const attempts = (publicWidgetAttempts.get(clientIp) || []).filter((timestamp) => now - timestamp < 60000);
+  if (attempts.length >= 180) {
+    sendPublicWidgetJson(response, 429, { error: "Widget request limit reached." }, origin);
+    return true;
+  }
+  attempts.push(now);
+  publicWidgetAttempts.set(clientIp, attempts);
+
+  try {
+    if (!["GET", "POST"].includes(request.method) || (isEventsPath && request.method !== "POST") || (!isEventsPath && request.method !== "GET")) {
+      sendJson(response, 405, { error: "Method not allowed." });
+      return true;
+    }
+    const secret = process.env.WIDGET_SIGNING_SECRET;
+    if (!secret || secret.length < 32) {
+      sendPublicWidgetJson(response, 503, { error: "Widget publishing is not configured." }, origin);
+      return true;
+    }
+    const params = new URLSearchParams(search);
+    const installationId = params.get("installationId") || "";
+    const token = params.get("token") || "";
+    const signature = params.get("signature") || "";
+    const installed = await pool.query(
+      `SELECT w.id, w.workspace_id, w.widget_type, w.configuration, w.status AS widget_status,
+              i.id AS installation_id, i.domain, i.status AS installation_status,
+              i.verification_token_hash
+       FROM business_widgets w
+       JOIN widget_installations i
+         ON i.workspace_id = w.workspace_id AND i.widget_id = w.id
+       WHERE w.id = $1 AND w.status = 'published' AND i.id = $2
+       LIMIT 1`,
+      [widgetId, installationId],
+    );
+    if (!installed.rowCount) {
+      sendPublicWidgetJson(response, 404, { error: "Widget is unavailable." }, origin);
+      return true;
+    }
+    const widget = installed.rows[0];
+    if (
+      !verifyWidgetSignature(secret, widget.workspace_id, widget.id, signature) ||
+      !verifyInstallationToken(token, widget.verification_token_hash)
+    ) {
+      sendPublicWidgetJson(response, 404, { error: "Widget is unavailable." }, origin);
+      return true;
+    }
+    if (widget.domain.toLowerCase() !== normalizedOrigin) {
+      sendPublicWidgetJson(response, 403, { error: "This website is not registered for the widget." }, origin);
+      return true;
+    }
+    if (!["pending", "verified", "active"].includes(widget.installation_status)) {
+      sendPublicWidgetJson(response, 404, { error: "Widget installation is disabled." }, origin);
+      return true;
+    }
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+    if (isEventsPath) {
+      const event = await readForm(request);
+      const eventType = event.get("eventType") || "";
+      if (!["impression", "review_interaction", "profile_click", "write_review_click"].includes(eventType)) {
+        sendPublicWidgetJson(response, 400, { error: "Unsupported widget event." }, origin);
+        return true;
+      }
+      await pool.query(
+        `INSERT INTO widget_events
+           (workspace_id, widget_id, installation_id, event_type, referrer_domain)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [widget.workspace_id, widget.id, widget.installation_id, eventType, normalizedOrigin],
+      );
+      await pool.query(
+        `UPDATE widget_installations SET status = 'active',
+           verified_at = COALESCE(verified_at, now()), last_seen_at = now(), updated_at = now()
+         WHERE workspace_id = $1 AND id = $2`,
+        [widget.workspace_id, widget.installation_id],
+      );
+      sendPublicWidgetJson(response, 202, { accepted: true }, origin);
+      return true;
+    }
+    const baseUrl = getApplicationBaseUrl(request);
+    const content = await getWidgetContent(pool, widget.workspace_id, widget.widget_type, widget.configuration, baseUrl);
+    await pool.query(
+      `UPDATE widget_installations SET status = 'active',
+         verified_at = COALESCE(verified_at, now()), last_seen_at = now(), updated_at = now()
+       WHERE workspace_id = $1 AND id = $2`,
+      [widget.workspace_id, widget.installation_id],
+    );
+    sendPublicWidgetJson(response, 200, content, origin, "public, max-age=30, stale-while-revalidate=30");
+  } catch (error) {
+    if (error.status) {
+      sendPublicWidgetJson(response, error.status, { error: error.message }, origin);
+      return true;
+    }
+    console.error("Public widget request failed:", error.code || error.message);
+    sendPublicWidgetJson(response, 503, { error: "Widget data could not be loaded." }, origin);
+  }
+  return true;
+}
+
 async function handleApi(request, response, pathname, search) {
+  if (await handlePublicWidgetRequest(request, response, pathname, search)) return;
   if (pathname.startsWith("/api/auth/")) {
     await handleAuthProxy(request, response, pathname, search);
     return;
@@ -3416,7 +3597,9 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  const widgetsMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/widgets\/(definitions|installations)$/);
+  const widgetsMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/widgets\/(options|preview|definitions|installations)(?:\/(\d+)(?:\/(publish|duplicate|analytics|rotate-token))?)?$/,
+  );
   if (widgetsMatch) {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
@@ -3432,82 +3615,452 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to manage widgets." });
         return;
       }
-      const [, workspaceId, resource] = widgetsMatch;
+      const [, workspaceId, resource, resourceId, action] = widgetsMatch;
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
         return;
       }
-      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, request.method === "GET" ? "records.read" : "records.write");
+      const readOnly = request.method === "GET" || resource === "preview";
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        workspaceId,
+        readOnly ? "records.read" : "records.write",
+      );
       if (!permission) {
         sendJson(response, 403, { error: "You do not have permission for widgets." });
         return;
       }
       if (request.method === "GET") {
-        const table = resource === "definitions" ? "business_widgets" : "widget_installations";
-        const result = await pool.query(
-          `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
-          [workspaceId],
-        );
-        sendJson(response, 200, { [resource]: result.rows });
+        if (resource === "options") {
+          sendJson(response, 200, await getWidgetOptions(pool, workspaceId));
+          return;
+        }
+        if (resource === "definitions" && resourceId && action === "analytics") {
+          const widget = await pool.query(
+            "SELECT id FROM business_widgets WHERE id = $1 AND workspace_id = $2",
+            [resourceId, workspaceId],
+          );
+          if (!widget.rowCount) {
+            sendJson(response, 404, { error: "Widget not found in this workspace." });
+            return;
+          }
+          const events = await pool.query(
+            `SELECT event_type, count(*)::int AS count
+             FROM widget_events
+             WHERE workspace_id = $1 AND widget_id = $2
+               AND occurred_at >= now() - interval '30 days'
+             GROUP BY event_type ORDER BY event_type`,
+            [workspaceId, resourceId],
+          );
+          sendJson(response, 200, { events: events.rows, period: "30d" });
+          return;
+        }
+        if (resourceId && resource === "definitions") {
+          const result = await pool.query(
+            `SELECT * FROM business_widgets WHERE workspace_id = $1 AND id = $2`,
+            [workspaceId, resourceId],
+          );
+          if (!result.rowCount) {
+            sendJson(response, 404, { error: "Widget not found in this workspace." });
+            return;
+          }
+          sendJson(response, 200, { widget: result.rows[0] });
+          return;
+        }
+        if (resource === "definitions") {
+          const result = await pool.query(
+            `SELECT w.*,
+               (SELECT count(*)::int FROM widget_installations i
+                WHERE i.workspace_id = w.workspace_id AND i.widget_id = w.id AND i.status <> 'disabled') AS installation_count,
+               (SELECT count(*)::int FROM widget_events e
+                WHERE e.workspace_id = w.workspace_id AND e.widget_id = w.id
+                  AND e.event_type = 'impression' AND e.occurred_at >= now() - interval '30 days') AS impressions_30d
+             FROM business_widgets w
+             WHERE w.workspace_id = $1
+             ORDER BY w.updated_at DESC, w.id DESC LIMIT 200`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { definitions: result.rows });
+          return;
+        }
+        if (resource === "installations") {
+          const result = await pool.query(
+            `SELECT i.id, i.workspace_id, i.widget_id, i.domain, i.status, i.last_seen_at,
+                    i.verified_at, i.created_at, i.updated_at, w.name AS widget_name,
+                    COALESCE(events.impressions, 0)::int AS impressions_30d,
+                    COALESCE(events.interactions, 0)::int AS interactions_30d,
+                    events.last_activity_at
+             FROM widget_installations i
+             JOIN business_widgets w ON w.workspace_id = i.workspace_id AND w.id = i.widget_id
+             LEFT JOIN LATERAL (
+               SELECT count(*) FILTER (WHERE event_type = 'impression') AS impressions,
+                      count(*) FILTER (WHERE event_type <> 'impression') AS interactions,
+                      max(occurred_at) AS last_activity_at
+               FROM widget_events e
+               WHERE e.workspace_id = i.workspace_id AND e.installation_id = i.id
+                 AND e.occurred_at >= now() - interval '30 days'
+             ) events ON true
+             WHERE i.workspace_id = $1
+             ORDER BY i.updated_at DESC, i.id DESC LIMIT 200`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { installations: result.rows });
+          return;
+        }
+        sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
+
+      if (request.method === "POST" && resource === "preview") {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(response, 400, { error: "Preview request must be an object." });
+          return;
+        }
+        const widgetType = typeof body.widgetType === "string" ? body.widgetType : "";
+        const configuration = normalizeWidgetConfiguration(widgetType, body.configuration);
+        const preview = await getWidgetContent(pool, workspaceId, widgetType, configuration, getApplicationBaseUrl(request));
+        sendJson(response, 200, { preview });
+        return;
+      }
+
+      if (resource === "definitions" && !resourceId && request.method === "POST") {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(response, 400, { error: "Widget definition must be an object." });
+          return;
+        }
+        const widgetType = typeof body.widgetType === "string" ? body.widgetType.trim() : "";
+        if (body.configuration !== undefined &&
+            (!body.configuration || typeof body.configuration !== "object" || Array.isArray(body.configuration))) {
+          sendJson(response, 400, { error: "Widget configuration must be an object." });
+          return;
+        }
+        const configurationInput = body.configuration || {};
+        const name = typeof body.name === "string" ? body.name.trim() : configurationInput.name;
+        if (typeof name !== "string" || name.length < 2 || name.length > 160 || !WIDGET_TYPES.includes(widgetType)) {
+          sendJson(response, 400, { error: "Provide a valid widget name and supported type." });
+          return;
+        }
+        const configuration = normalizeWidgetConfiguration(widgetType, { ...configurationInput, name });
+        const result = await pool.query(
+          `INSERT INTO business_widgets
+             (workspace_id, name, widget_type, configuration, created_by, updated_by)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $5)
+           RETURNING *`,
+          [workspaceId, name, widgetType, JSON.stringify(configuration), session.user.id],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "widget.create",
+          resource: "business_widget",
+          resourceId: result.rows[0].id,
+          metadata: { widgetType },
+        });
+        sendJson(response, 201, { widget: result.rows[0] });
+        return;
+      }
+
+      if (resource === "definitions" && resourceId && action === "publish" && request.method === "POST") {
+        const secret = process.env.WIDGET_SIGNING_SECRET;
+        if (!secret || secret.length < 32) {
+          sendJson(response, 503, { error: "Set WIDGET_SIGNING_SECRET (at least 32 characters) before publishing widgets." });
+          return;
+        }
+        const widget = await pool.query(
+          "SELECT * FROM business_widgets WHERE workspace_id = $1 AND id = $2",
+          [workspaceId, resourceId],
+        );
+        if (!widget.rowCount) {
+          sendJson(response, 404, { error: "Widget not found in this workspace." });
+          return;
+        }
+        const current = widget.rows[0];
+        const configuration = normalizeWidgetConfiguration(current.widget_type, current.configuration);
+        const options = await getWidgetOptions(pool, workspaceId);
+        const availability = options.types.find((item) => item.type === current.widget_type);
+        if (!availability?.available) {
+          sendJson(response, 409, { error: availability?.reason || "This widget type is not available for this workspace." });
+          return;
+        }
+        const content = await getWidgetContent(
+          pool,
+          workspaceId,
+          current.widget_type,
+          configuration,
+          getApplicationBaseUrl(request),
+        );
+        const contentAvailable = current.widget_type === "write_review_button"
+          ? Boolean(content.reviewUrl)
+          : current.widget_type === "customer_qa"
+            ? content.questions.length > 0
+            : current.widget_type === "experience_summary"
+              ? content.experienceDimensions.length > 0
+              : content.reviews.length > 0;
+        if (!contentAvailable) {
+          sendJson(response, 409, { error: "No eligible public data is available for this widget configuration." });
+          return;
+        }
+        const result = await pool.query(
+          `UPDATE business_widgets
+           SET configuration = $3::jsonb, status = 'published',
+               published_at = COALESCE(published_at, now()), updated_by = $4, updated_at = now()
+           WHERE workspace_id = $1 AND id = $2
+           RETURNING *`,
+          [workspaceId, resourceId, JSON.stringify(configuration), session.user.id],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "widget.publish",
+          resource: "business_widget",
+          resourceId,
+          metadata: { widgetType: current.widget_type },
+        });
+        sendJson(response, 200, { widget: result.rows[0], signature: getWidgetSignature(secret, workspaceId, resourceId) });
+        return;
+      }
+
+      if (resource === "definitions" && resourceId && action === "duplicate" && request.method === "POST") {
+        const body = await readJson(request);
+        const source = await pool.query(
+          "SELECT * FROM business_widgets WHERE workspace_id = $1 AND id = $2",
+          [workspaceId, resourceId],
+        );
+        if (!source.rowCount) {
+          sendJson(response, 404, { error: "Widget not found in this workspace." });
+          return;
+        }
+        const requestedName = typeof body.name === "string" ? body.name.trim() : `${source.rows[0].name} copy`;
+        if (requestedName.length < 2 || requestedName.length > 160) {
+          sendJson(response, 400, { error: "Widget name must be between 2 and 160 characters." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO business_widgets
+             (workspace_id, name, widget_type, configuration, created_by, updated_by)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $5) RETURNING *`,
+          [workspaceId, requestedName, source.rows[0].widget_type, JSON.stringify(source.rows[0].configuration), session.user.id],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "widget.duplicate",
+          resource: "business_widget",
+          resourceId: result.rows[0].id,
+          metadata: { sourceWidgetId: resourceId },
+        });
+        sendJson(response, 201, { widget: result.rows[0] });
+        return;
+      }
+
+      if (resource === "definitions" && resourceId && ["PATCH", "DELETE"].includes(request.method)) {
+        const body = request.method === "PATCH" ? await readJson(request) : {};
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(response, 400, { error: "Widget update must be an object." });
+          return;
+        }
+        const current = await pool.query(
+          "SELECT * FROM business_widgets WHERE workspace_id = $1 AND id = $2",
+          [workspaceId, resourceId],
+        );
+        if (!current.rowCount) {
+          sendJson(response, 404, { error: "Widget not found in this workspace." });
+          return;
+        }
+        if (body.status && !["draft", "disabled", "archived"].includes(body.status)) {
+          sendJson(response, 400, { error: "Use the publish action to publish a widget." });
+          return;
+        }
+        let name = current.rows[0].name;
+        let widgetType = current.rows[0].widget_type;
+        let configuration = current.rows[0].configuration;
+        if (request.method === "PATCH") {
+          if (body.name !== undefined) name = typeof body.name === "string" ? body.name.trim() : "";
+          if (body.widgetType !== undefined) widgetType = typeof body.widgetType === "string" ? body.widgetType.trim() : "";
+          if (body.configuration !== undefined) {
+            if (!body.configuration || typeof body.configuration !== "object" || Array.isArray(body.configuration)) {
+              sendJson(response, 400, { error: "Widget configuration must be an object." });
+              return;
+            }
+            configuration = body.configuration;
+          }
+          if (name.length < 2 || name.length > 160 || !WIDGET_TYPES.includes(widgetType)) {
+            sendJson(response, 400, { error: "Provide a valid widget name and supported type." });
+            return;
+          }
+          configuration = normalizeWidgetConfiguration(widgetType, { ...configuration, name });
+        }
+        const status = request.method === "DELETE" ? "archived" : (body.status || "draft");
+        const result = await pool.query(
+          `UPDATE business_widgets
+           SET name = $3, widget_type = $4, configuration = $5::jsonb,
+               status = $6, published_at = CASE WHEN $6 = 'published' THEN published_at ELSE NULL END,
+               updated_by = $7, updated_at = now()
+           WHERE workspace_id = $1 AND id = $2 RETURNING *`,
+          [workspaceId, resourceId, name, widgetType, JSON.stringify(configuration), status, session.user.id],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: request.method === "DELETE" ? "widget.archive" : "widget.update",
+          resource: "business_widget",
+          resourceId,
+          metadata: { status, widgetType },
+        });
+        sendJson(response, 200, { widget: result.rows[0] });
+        return;
+      }
+
+      if (resource === "installations" && !resourceId && request.method === "POST") {
+        const body = await readJson(request);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(response, 400, { error: "Website installation must be an object." });
+          return;
+        }
+        const domain = normalizeWidgetDomain(body.domain);
+        const widgetId = Number(body.widgetId);
+        if (!Number.isSafeInteger(widgetId) || widgetId < 1) {
+          sendJson(response, 400, { error: "Choose a valid widget." });
+          return;
+        }
+        const widget = await pool.query(
+          "SELECT id FROM business_widgets WHERE id = $1 AND workspace_id = $2 AND status = 'published'",
+          [widgetId, workspaceId],
+        );
+        if (!widget.rowCount) {
+          sendJson(response, 409, { error: "Publish this workspace widget before registering a website." });
+          return;
+        }
+        const token = createInstallationToken();
+        const result = await pool.query(
+          `INSERT INTO widget_installations
+             (widget_id, workspace_id, domain, status, verification_token_hash, created_by)
+           VALUES ($1, $2, $3, 'pending', $4, $5)
+           RETURNING id, workspace_id, widget_id, domain, status, created_at`,
+          [widgetId, workspaceId, domain, hashInstallationToken(token), session.user.id],
+        );
+        const signature = getWidgetSignature(process.env.WIDGET_SIGNING_SECRET, workspaceId, widgetId);
+        const embedCode = createWidgetEmbedCode(getApplicationBaseUrl(request), widgetId, signature, result.rows[0].id, token);
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "widget.installation.create",
+          resource: "widget_installation",
+          resourceId: result.rows[0].id,
+          metadata: { widgetId, domain },
+        });
+        sendJson(response, 201, {
+          installation: result.rows[0],
+          embedCode,
+          instructions: "Add this script to the registered HTTPS website. Installation verification occurs when it first loads.",
+        });
+        return;
+      }
+
+      if (resource === "installations" && resourceId && action === "rotate-token" && request.method === "POST") {
+        const token = createInstallationToken();
+        const result = await pool.query(
+          `UPDATE widget_installations i
+           SET verification_token_hash = $3, status = 'pending', verified_at = NULL, updated_at = now()
+           FROM business_widgets w
+           WHERE i.workspace_id = $1 AND i.id = $2
+             AND w.workspace_id = i.workspace_id AND w.id = i.widget_id AND w.status = 'published'
+           RETURNING i.id, i.workspace_id, i.widget_id, i.domain, i.status, i.created_at`,
+          [workspaceId, resourceId, hashInstallationToken(token)],
+        );
+        if (!result.rowCount) {
+          sendJson(response, 404, { error: "Active widget installation not found." });
+          return;
+        }
+        const signature = getWidgetSignature(process.env.WIDGET_SIGNING_SECRET, workspaceId, result.rows[0].widget_id);
+        const embedCode = createWidgetEmbedCode(getApplicationBaseUrl(request), result.rows[0].widget_id, signature, resourceId, token);
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "widget.installation.rotate_token",
+          resource: "widget_installation",
+          resourceId,
+        });
+        sendJson(response, 200, { installation: result.rows[0], embedCode });
+        return;
+      }
+
+      if (resource === "installations" && resourceId && ["PATCH", "DELETE"].includes(request.method)) {
+        const body = request.method === "PATCH" ? await readJson(request) : {};
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          sendJson(response, 400, { error: "Website installation update must be an object." });
+          return;
+        }
+        if (request.method === "PATCH" && body.domain === undefined && body.status !== "disabled") {
+          sendJson(response, 400, { error: "Change a website domain or disable the installation." });
+          return;
+        }
+        if (body.status && body.status !== "disabled") {
+          sendJson(response, 400, { error: "Only disabling an installation is supported." });
+          return;
+        }
+        const domain = body.domain === undefined ? null : normalizeWidgetDomain(body.domain);
+        const result = await pool.query(
+          `UPDATE widget_installations
+           SET domain = COALESCE($3, domain),
+               status = CASE WHEN $4 THEN 'disabled' ELSE 'pending' END,
+               verified_at = CASE WHEN $4 THEN verified_at ELSE NULL END,
+               updated_at = now()
+           WHERE workspace_id = $1 AND id = $2
+           RETURNING id, workspace_id, widget_id, domain, status, created_at`,
+          [workspaceId, resourceId, domain, request.method === "DELETE" || body.status === "disabled"],
+        );
+        if (!result.rowCount) {
+          sendJson(response, 404, { error: "Widget installation not found." });
+          return;
+        }
+        let embedCode;
+        if (domain && result.rows[0].status !== "disabled") {
+          const token = createInstallationToken();
+          await pool.query(
+            `UPDATE widget_installations SET verification_token_hash = $3
+             WHERE workspace_id = $1 AND id = $2`,
+            [workspaceId, resourceId, hashInstallationToken(token)],
+          );
+          const signature = getWidgetSignature(process.env.WIDGET_SIGNING_SECRET, workspaceId, result.rows[0].widget_id);
+          embedCode = createWidgetEmbedCode(getApplicationBaseUrl(request), result.rows[0].widget_id, signature, resourceId, token);
+        }
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: result.rows[0].status === "disabled" ? "widget.installation.disable" : "widget.installation.update",
+          resource: "widget_installation",
+          resourceId,
+          metadata: { domain: result.rows[0].domain, status: result.rows[0].status },
+        });
+        sendJson(response, 200, { installation: result.rows[0], ...(embedCode ? { embedCode } : {}) });
+        return;
+      }
+
       if (request.method !== "POST") {
         sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
-      const body = await readJson(request);
-      if (resource === "definitions") {
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        const widgetType = typeof body.widgetType === "string" ? body.widgetType.trim() : "";
-        if (name.length < 2 || name.length > 160 || !widgetType || widgetType.length > 80) {
-          sendJson(response, 400, { error: "Provide a valid widget name and type." });
-          return;
-        }
-        const result = await pool.query(
-          `INSERT INTO business_widgets (workspace_id, name, widget_type, configuration)
-           VALUES ($1, $2, $3, $4::jsonb)
-           RETURNING *`,
-          [
-            workspaceId,
-            name,
-            widgetType,
-            JSON.stringify(body.configuration && typeof body.configuration === "object" ? body.configuration : {}),
-          ],
-        );
-        sendJson(response, 201, { widget: result.rows[0] });
-        return;
-      }
-      const domain = typeof body.domain === "string" ? body.domain.trim().toLowerCase() : "";
-      const widgetId = body.widgetId;
-      if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) || !widgetId) {
-        sendJson(response, 400, { error: "Provide a valid widget ID and website domain." });
-        return;
-      }
-      const ownedWidget = await pool.query(
-        "SELECT id FROM business_widgets WHERE id = $1 AND workspace_id = $2",
-        [widgetId, workspaceId],
-      );
-      if (!ownedWidget.rowCount) {
-        sendJson(response, 404, { error: "Widget not found in this workspace." });
-        return;
-      }
-      const result = await pool.query(
-        `INSERT INTO widget_installations
-           (widget_id, workspace_id, domain, install_token_ref)
-         VALUES ($1, $2, $3, NULLIF($4, ''))
-         RETURNING *`,
-        [
-          widgetId,
-          workspaceId,
-          domain,
-          typeof body.installTokenRef === "string" ? body.installTokenRef.trim() : "",
-        ],
-      );
-      sendJson(response, 201, { installation: result.rows[0] });
     } catch (error) {
       if (error.status) {
         sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      if (error.code === "23505") {
+        sendJson(response, 409, { error: "A widget installation for this domain already exists." });
+        return;
+      }
+      if (error.code === "23503" || error.code === "23514") {
+        sendJson(response, 400, { error: "Widget data failed validation." });
+        return;
+      }
+      if (["definitions", "preview", "installations"].includes(widgetsMatch[2]) &&
+          error.message && /widget|domain|HTTPS|entity|valid|review URL/i.test(error.message)) {
+        sendJson(response, 400, { error: error.message });
         return;
       }
       console.error("Widget request failed:", error.code || error.message);

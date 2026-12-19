@@ -2143,25 +2143,545 @@
   }
 
   async function loadReputationTools(workspaceId) {
-    const result = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/widgets/definitions`);
-    const main = document.querySelector("main");
-    if (!main) return;
-    main.querySelectorAll("tbody").forEach((tbody) => {
-      if (!result.definitions.length) appendEmptyRow(tbody, tbody.closest("table")?.rows[0]?.cells.length || 1, "No reputation widgets are configured.");
-      else {
-        tbody.replaceChildren(...result.definitions.map((widget) => {
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}/widgets`;
+    const status = document.getElementById("reputation-tools-status");
+    try {
+      const [{ definitions }, { installations }] = await Promise.all([
+        apiRequest(`${root}/definitions`),
+        apiRequest(`${root}/installations`),
+      ]);
+      const cards = document.getElementById("widget-cards");
+      if (cards) {
+        cards.replaceChildren();
+        if (!definitions.length) {
+          const empty = document.createElement("p");
+          empty.className = "rounded border border-border bg-surface p-5 text-sm text-secondary-text";
+          empty.textContent = "No widgets have been created. Create a widget to preview real public reviews.";
+          cards.append(empty);
+        }
+        definitions.forEach((widget) => {
+          const card = document.createElement("article");
+          card.className = "bg-surface border border-border rounded-md p-5 shadow-sm";
+          const title = document.createElement("h3");
+          title.className = "font-headline text-headline-sm text-on-surface";
+          title.textContent = widget.name;
+          const detail = document.createElement("p");
+          detail.className = "mt-2 text-sm text-secondary-text";
+          detail.textContent = `${widget.widget_type.replaceAll("_", " ")} · ${widget.status} · ${Number(widget.impressions_30d || 0).toLocaleString()} impressions in 30 days`;
+          const link = document.createElement("a");
+          link.href = `/screens/website_widget_customisation.html?widgetId=${encodeURIComponent(widget.id)}`;
+          link.className = "mt-4 inline-flex text-sm font-medium text-primary hover:text-primary-hover";
+          link.textContent = "Configure widget";
+          card.append(title, detail, link);
+          cards.append(card);
+        });
+      }
+      const tbody = document.getElementById("widget-installations-tbody");
+      if (tbody) {
+        if (!installations.length) appendEmptyRow(tbody, 4, "No website installations have been registered.");
+        else tbody.replaceChildren(...installations.map((installation) => {
           const row = document.createElement("tr");
-          const values = [widget.name, widget.widget_type, widget.status || "configured"];
+          row.className = "hover:bg-surface-hover";
+          const values = [
+            installation.widget_name,
+            installation.domain,
+            `${Number(installation.impressions_30d || 0).toLocaleString()} / ${Number(installation.interactions_30d || 0).toLocaleString()}`,
+            installation.status === "active" ? "Verified · active" : installation.status,
+          ];
           for (const value of values) {
             const cell = document.createElement("td");
             cell.className = "px-4 py-3.5 text-sm text-on-surface";
-            cell.textContent = value;
+            cell.textContent = value || "—";
             row.append(cell);
           }
           return row;
         }));
       }
+      if (status) status.textContent = `${definitions.length} widget${definitions.length === 1 ? "" : "s"} · ${installations.length} website installation${installations.length === 1 ? "" : "s"}. Usage reflects tracked events only.`;
+    } catch (error) {
+      if (status) status.textContent = `Widget data could not be loaded: ${error.message}`;
+      throw error;
+    }
+  }
+
+  let widgetBuilderState = { workspaceId: null, options: null, widget: null, installations: [], embedCode: "" };
+  let widgetPreviewTimer;
+  let widgetPreviewSequence = 0;
+  const widgetTypeLabels = {
+    rating_badge: "Overall business rating badge",
+    compact_rating: "Compact star rating",
+    review_carousel: "Review carousel",
+    review_grid: "Review grid",
+    review_feed: "Full review feed",
+    product_reviews: "Product ratings and reviews",
+    service_reviews: "Service reviews",
+    photo_video_reviews: "Photo and video reviews",
+    verified_purchase_reviews: "Verified purchase reviews",
+    experience_summary: "Customer experience summary",
+    floating_review_badge: "Floating review badge",
+    write_review_button: "Write a Review button",
+    customer_qa: "Customer Q&A",
+    customer_resolution_showcase: "Customer resolution showcase",
+  };
+
+  function widgetConfigFromForm() {
+    const scopeType = document.getElementById("widget-scope-type").value;
+    return {
+      name: document.getElementById("widget-name").value.trim(),
+      scope: {
+        type: scopeType,
+        id: scopeType === "business" ? null : document.getElementById("widget-scope-id").value,
+      },
+      theme: document.getElementById("widget-theme").value,
+      font: document.getElementById("widget-font").value,
+      layout: document.getElementById("widget-layout").value,
+      accentColor: document.getElementById("widget-accent").value,
+      backgroundColor: document.getElementById("widget-background").value,
+      textColor: document.getElementById("widget-text-color").value,
+      width: Number(document.getElementById("widget-width").value),
+      maxReviews: Number(document.getElementById("widget-max-reviews").value),
+      spacing: Number(document.getElementById("widget-spacing").value),
+      borderRadius: Number(document.getElementById("widget-radius").value),
+      filter: document.getElementById("widget-filter").value,
+      reviewUrl: document.getElementById("widget-review-url").value.trim(),
+      showDate: document.getElementById("widget-show-date").checked,
+      showVerified: document.getElementById("widget-show-verified").checked,
+      showResponses: document.getElementById("widget-show-responses").checked,
+      showMedia: document.getElementById("widget-show-media").checked,
+    };
+  }
+
+  function applyWidgetConfiguration(widget) {
+    widgetBuilderState.widget = widget;
+    if (!widget) return;
+    const config = widget.configuration || {};
+    document.getElementById("widget-name").value = widget.name || "";
+    document.getElementById("widget-type").value = widget.widget_type;
+    document.getElementById("widget-scope-type").value = config.scope?.type || "business";
+    populateWidgetEntities();
+    if (config.scope?.id) document.getElementById("widget-scope-id").value = String(config.scope.id);
+    for (const [id, value] of [
+      ["widget-theme", config.theme || "light"], ["widget-font", config.font || "system"],
+      ["widget-layout", config.layout || "inline"], ["widget-accent", config.accentColor || "#3157d5"],
+      ["widget-background", config.backgroundColor || "#ffffff"], ["widget-text-color", config.textColor || "#202124"],
+      ["widget-width", config.width || 720], ["widget-max-reviews", config.maxReviews || 4],
+      ["widget-spacing", config.spacing || 16], ["widget-radius", config.borderRadius ?? 12],
+      ["widget-filter", config.filter || "all"], ["widget-review-url", config.reviewUrl || ""],
+      ["widget-show-date", config.showDate !== false], ["widget-show-verified", config.showVerified !== false],
+      ["widget-show-responses", config.showResponses !== false], ["widget-show-media", config.showMedia !== false],
+    ]) {
+      const field = document.getElementById(id);
+      if (!field) continue;
+      if (field.type === "checkbox") field.checked = Boolean(value);
+      else field.value = value;
+    }
+    const url = new URL(location.href);
+    if (widget.id) url.searchParams.set("widgetId", widget.id);
+    history.replaceState(null, "", url);
+  }
+
+  function populateWidgetEntities() {
+    const type = document.getElementById("widget-scope-type").value;
+    const select = document.getElementById("widget-scope-id");
+    const collection = type === "product" ? widgetBuilderState.options?.products
+      : type === "service" ? widgetBuilderState.options?.services
+        : type === "location" ? widgetBuilderState.options?.locations : [];
+    select.replaceChildren(new Option(type === "business" ? "All business reviews" : `Choose ${type}`, ""));
+    (collection || []).forEach((item) => {
+      const option = new Option(`${item.name}${item.review_count === undefined ? "" : ` · ${item.review_count} reviews`}`, String(item.id));
+      select.append(option);
     });
+    select.disabled = type === "business";
+  }
+
+  function renderWidgetBuilderPreview(data) {
+    const container = document.getElementById("widget-preview-content");
+    if (!container) return;
+    container.replaceChildren();
+    const config = data.widget.configuration;
+    const outer = document.createElement("section");
+    outer.className = "mx-auto rounded border p-4";
+    outer.style.maxWidth = `${config.width}px`;
+    outer.style.borderRadius = `${config.borderRadius}px`;
+    outer.style.padding = `${config.spacing}px`;
+    outer.style.color = config.textColor;
+    outer.style.backgroundColor = config.backgroundColor;
+    outer.style.fontFamily = config.font === "serif" ? "Georgia, serif" : config.font === "inter" ? "Inter, sans-serif" : "system-ui, sans-serif";
+    const title = document.createElement("h3");
+    title.className = "font-semibold";
+    title.textContent = data.businessName;
+    outer.append(title);
+    if (data.averageRating !== null) {
+      const rating = document.createElement("p");
+      rating.className = "mt-1 text-sm";
+      rating.textContent = `★ ${Number(data.averageRating).toFixed(1)} / 5 · ${Number(data.reviewCount).toLocaleString()} published reviews`;
+      rating.style.color = config.accentColor;
+      outer.append(rating);
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "mt-2 text-sm text-secondary-text";
+      empty.textContent = "No published reviews yet. This is a genuine empty state.";
+      outer.append(empty);
+    }
+    if (data.displayLabel) {
+      const label = document.createElement("p");
+      label.className = "mt-2 text-xs text-secondary-text";
+      label.textContent = data.displayLabel;
+      outer.append(label);
+    }
+    if (data.widget.type === "experience_summary") {
+      data.experienceDimensions.forEach((item) => {
+        const row = document.createElement("p");
+        row.className = "mt-2 text-sm";
+        row.textContent = `${item.name}: ${item.average}/5 · ${item.sample_size} responses`;
+        outer.append(row);
+      });
+    } else if (data.widget.type === "customer_qa") {
+      data.questions.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "mt-3 border-t border-border pt-3";
+        const question = document.createElement("p");
+        question.className = "font-medium";
+        question.textContent = item.question;
+        const answer = document.createElement("p");
+        answer.className = "mt-1 text-sm";
+        answer.textContent = item.answer;
+        row.append(question, answer);
+        outer.append(row);
+      });
+    } else {
+      const reviews = document.createElement("div");
+      reviews.className = "mt-4 grid gap-3";
+      data.reviews.forEach((review) => {
+        const card = document.createElement("article");
+        card.className = "rounded border border-border p-3";
+        const score = document.createElement("p");
+        score.className = "text-xs font-medium";
+        score.textContent = `${review.rating}/5${config.showVerified && review.verifiedPurchase ? " · Verified purchase" : ""}`;
+        score.style.color = config.accentColor;
+        card.append(score);
+        if (review.title) {
+          const heading = document.createElement("h4");
+          heading.className = "mt-1 font-medium";
+          heading.textContent = review.title;
+          card.append(heading);
+        }
+        const body = document.createElement("p");
+        body.className = "mt-1 whitespace-pre-wrap text-sm";
+        body.textContent = review.body;
+        card.append(body);
+        if (config.showResponses && review.businessResponse) {
+          const response = document.createElement("p");
+          response.className = "mt-2 border-l-2 border-primary pl-2 text-xs";
+          response.textContent = `Business response: ${review.businessResponse}`;
+          card.append(response);
+        }
+        if (config.showMedia && review.media?.length) {
+          const mediaLabel = document.createElement("p");
+          mediaLabel.className = "mt-2 text-xs text-secondary-text";
+          mediaLabel.textContent = `${review.media.length} public customer media item${review.media.length === 1 ? "" : "s"}`;
+          card.append(mediaLabel);
+        }
+        reviews.append(card);
+      });
+      outer.append(reviews);
+    }
+    const powered = document.createElement("p");
+    powered.className = "mt-4 text-right text-xs text-secondary-text";
+    powered.textContent = "View VERITY review source · Powered by VERITY";
+    outer.append(powered);
+    container.append(outer);
+  }
+
+  async function refreshWidgetBuilderPreview() {
+    clearTimeout(widgetPreviewTimer);
+    const sequence = ++widgetPreviewSequence;
+    widgetPreviewTimer = setTimeout(async () => {
+      const type = document.getElementById("widget-type").value;
+      const config = widgetConfigFromForm();
+      const status = document.getElementById("widget-status");
+      try {
+        const result = await apiRequest(`/api/workspaces/${encodeURIComponent(widgetBuilderState.workspaceId)}/widgets/preview`, {
+          method: "POST",
+          body: JSON.stringify({ widgetType: type, configuration: config }),
+        });
+        if (sequence !== widgetPreviewSequence) return;
+        renderWidgetBuilderPreview(result.preview);
+        if (status && !widgetBuilderState.widget) status.textContent = "Previewing actual published reviews. Save this configuration to keep it.";
+      } catch (error) {
+        if (sequence !== widgetPreviewSequence) return;
+        if (status) status.textContent = `Preview unavailable: ${error.message}`;
+      }
+    }, 140);
+  }
+
+  function renderWidgetInstallations() {
+    const list = document.getElementById("widget-installations");
+    if (!list) return;
+    list.replaceChildren();
+    const items = widgetBuilderState.installations.filter((item) =>
+      !widgetBuilderState.widget || String(item.widget_id) === String(widgetBuilderState.widget.id));
+    if (!items.length) {
+      const empty = document.createElement("li");
+      empty.className = "text-secondary-text";
+      empty.textContent = "No registered websites for this widget.";
+      list.append(empty);
+      return;
+    }
+    items.forEach((installation) => {
+      const row = document.createElement("li");
+      row.className = "flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3";
+      const detail = document.createElement("span");
+      detail.textContent = `${installation.domain} · ${installation.status} · ${Number(installation.impressions_30d || 0)} impressions / ${Number(installation.interactions_30d || 0)} interactions (30d)`;
+      const actions = document.createElement("span");
+      actions.className = "flex gap-2";
+      const rotate = document.createElement("button");
+      rotate.type = "button";
+      rotate.dataset.widgetAction = "rotate-token";
+      rotate.dataset.installationId = installation.id;
+      rotate.className = "text-primary underline";
+      rotate.textContent = "New embed code";
+      const analytics = document.createElement("button");
+      analytics.type = "button";
+      analytics.dataset.widgetAction = "analytics";
+      analytics.dataset.widgetId = installation.widget_id;
+      analytics.className = "text-primary underline";
+      analytics.textContent = "Usage";
+      const disable = document.createElement("button");
+      disable.type = "button";
+      disable.dataset.widgetAction = "disable-installation";
+      disable.dataset.installationId = installation.id;
+      disable.className = "text-negative-text underline";
+      disable.textContent = "Disable";
+      actions.append(rotate, analytics, disable);
+      if (installation.last_activity_at) {
+        detail.textContent += ` · Last activity ${new Date(installation.last_activity_at).toLocaleString()}`;
+      }
+      row.append(detail, actions);
+      list.append(row);
+    });
+  }
+
+  async function loadWidgetBuilder(workspaceId) {
+    widgetBuilderState = { workspaceId, options: null, widget: null, installations: [], embedCode: "" };
+    const status = document.getElementById("widget-status");
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}/widgets`;
+    try {
+      const [{ types, products, services, locations, metrics, workspace, signingConfigured }, { definitions }, { installations }] =
+        await Promise.all([
+          apiRequest(`${root}/options`),
+          apiRequest(`${root}/definitions`),
+          apiRequest(`${root}/installations`),
+        ]);
+      widgetBuilderState.options = { types, products, services, locations, metrics, workspace, signingConfigured };
+      widgetBuilderState.installations = installations;
+      const typeSelect = document.getElementById("widget-type");
+      const availability = new Map(types.map((item) => [item.type, item]));
+      Array.from(typeSelect.options).forEach((option) => {
+        const item = availability.get(option.value);
+        option.disabled = !item?.available;
+        if (item && !item.available) option.textContent = `${widgetTypeLabels[option.value]} — unavailable`;
+      });
+      document.getElementById("widget-availability").textContent = types
+        .filter((item) => !item.available)
+        .map((item) => `${widgetTypeLabels[item.type]}: ${item.reason}`)
+        .join(" ");
+      const params = new URLSearchParams(location.search);
+      const selectedWidget = definitions.find((item) => String(item.id) === params.get("widgetId"));
+      if (selectedWidget) {
+        applyWidgetConfiguration(selectedWidget);
+        document.getElementById("disable-widget-btn").disabled = selectedWidget.status !== "published";
+      } else {
+        document.getElementById("widget-name").value = `${workspace.business_name || workspace.name} review widget`;
+        populateWidgetEntities();
+      }
+      if (status) {
+        status.textContent = signingConfigured
+          ? "Widget data is ready. Published widgets require a registered domain to render."
+          : "Widget preview and draft saving are available. Publishing requires WIDGET_SIGNING_SECRET (at least 32 characters) on the server.";
+      }
+      renderWidgetInstallations();
+      document.querySelectorAll("#widget-name, #widget-type, #widget-scope-type, #widget-scope-id, #widget-filter, #widget-layout, #widget-theme, #widget-font, #widget-accent, #widget-background, #widget-text-color, #widget-width, #widget-max-reviews, #widget-spacing, #widget-radius, #widget-review-url, #widget-show-date, #widget-show-verified, #widget-show-responses, #widget-show-media")
+        .forEach((field) => {
+          if (field.dataset.widgetConnected) return;
+          field.dataset.widgetConnected = "true";
+          field.addEventListener("input", () => void refreshWidgetBuilderPreview());
+          field.addEventListener("change", () => {
+            if (field.id === "widget-scope-type") populateWidgetEntities();
+            if (field.id === "widget-type") {
+              const desiredScope = field.value === "product_reviews" ? "product"
+                : field.value === "service_reviews" ? "service" : "";
+              if (desiredScope) {
+                document.getElementById("widget-scope-type").value = desiredScope;
+                populateWidgetEntities();
+              }
+            }
+            void refreshWidgetBuilderPreview();
+          });
+        });
+      document.querySelectorAll("[data-widget-preview-size]").forEach((button) => {
+        if (button.dataset.widgetConnected) return;
+        button.dataset.widgetConnected = "true";
+        button.addEventListener("click", () => {
+          const width = { desktop: "100%", tablet: "768px", mobile: "375px" }[button.dataset.widgetPreviewSize];
+          document.getElementById("widget-preview-content").style.maxWidth = width;
+        });
+      });
+      document.getElementById("register-widget-domain-btn").disabled = !selectedWidget || selectedWidget.status !== "published";
+      renderWidgetInstallations();
+      await refreshWidgetBuilderPreview();
+    } catch (error) {
+      if (status) status.textContent = `Widget management could not be loaded: ${error.message}`;
+      throw error;
+    }
+  }
+
+  async function handleWidgetAction(action, button) {
+    const { workspaceId, widget } = widgetBuilderState;
+    const status = document.getElementById("widget-status");
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}/widgets`;
+    const setStatus = (message) => { if (status) status.textContent = message; };
+    try {
+      if (action === "save") {
+        const widgetType = document.getElementById("widget-type").value;
+        const configuration = widgetConfigFromForm();
+        if (!configuration.name || configuration.name.length < 2) throw new Error("Enter a widget name of at least two characters.");
+        const result = await apiRequest(widget
+          ? `${root}/definitions/${encodeURIComponent(widget.id)}`
+          : `${root}/definitions`, {
+          method: widget ? "PATCH" : "POST",
+          body: JSON.stringify({ name: configuration.name, widgetType, configuration }),
+        });
+        applyWidgetConfiguration(result.widget);
+        document.getElementById("disable-widget-btn").disabled = true;
+        document.getElementById("register-widget-domain-btn").disabled = true;
+        setStatus("Widget draft saved to this workspace.");
+        showToast("Widget saved.");
+        await refreshWidgetBuilderPreview();
+        return;
+      }
+      if (action === "publish") {
+        if (!widget) await handleWidgetAction("save");
+        const current = widgetBuilderState.widget;
+        if (!current) return;
+        const result = await apiRequest(`${root}/definitions/${encodeURIComponent(current.id)}/publish`, { method: "POST" });
+        applyWidgetConfiguration(result.widget);
+        document.getElementById("disable-widget-btn").disabled = false;
+        document.getElementById("register-widget-domain-btn").disabled = false;
+        setStatus("Widget published. Register an exact website domain and add its embed code.");
+        await loadWidgetBuilder(workspaceId);
+        showToast("Widget published.");
+        return;
+      }
+      if (action === "duplicate") {
+        if (!widget) throw new Error("Save a widget before duplicating it.");
+        const result = await apiRequest(`${root}/definitions/${encodeURIComponent(widget.id)}/duplicate`, { method: "POST" });
+        applyWidgetConfiguration(result.widget);
+        document.getElementById("disable-widget-btn").disabled = true;
+        document.getElementById("register-widget-domain-btn").disabled = true;
+        setStatus("A new draft copy was created.");
+        showToast("Widget duplicated.");
+        await refreshWidgetBuilderPreview();
+        return;
+      }
+      if (action === "disable") {
+        if (!widget) throw new Error("Save a widget before disabling it.");
+        if (!window.confirm("Disable this widget on all registered websites?")) return;
+        const result = await apiRequest(`${root}/definitions/${encodeURIComponent(widget.id)}`, {
+          method: "PATCH", body: JSON.stringify({ status: "disabled" }),
+        });
+        applyWidgetConfiguration(result.widget);
+        setStatus("Widget disabled. Existing embeds will stop serving public review data.");
+        showToast("Widget disabled.");
+        return;
+      }
+      if (action === "archive") {
+        if (!widget) throw new Error("Save a widget before archiving it.");
+        if (!window.confirm("Archive this widget? Its event history will be retained.")) return;
+        await apiRequest(`${root}/definitions/${encodeURIComponent(widget.id)}`, { method: "DELETE" });
+        widgetBuilderState.widget = null;
+        const url = new URL(location.href);
+        url.searchParams.delete("widgetId");
+        history.replaceState(null, "", url);
+        setStatus("Widget archived. Its event history is retained.");
+        showToast("Widget archived.");
+        await loadWidgetBuilder(workspaceId);
+        return;
+      }
+      if (action === "copy") {
+        if (!widgetBuilderState.embedCode) throw new Error("Register or rotate a website installation to generate its embed code.");
+        await navigator.clipboard.writeText(widgetBuilderState.embedCode);
+        showToast("Embed code copied.");
+        return;
+      }
+      if (action === "analytics") {
+        const widgetId = button.dataset.widgetId || widget?.id;
+        if (!widgetId) throw new Error("Choose a widget to view usage.");
+        const result = await apiRequest(`${root}/definitions/${encodeURIComponent(widgetId)}/analytics`);
+        const labels = {
+          impression: "Impressions",
+          review_interaction: "Review interactions",
+          profile_click: "Public profile clicks",
+          write_review_click: "Write-a-Review clicks",
+        };
+        const list = document.createElement("ul");
+        list.className = "grid gap-2";
+        for (const [type, label] of Object.entries(labels)) {
+          const item = document.createElement("li");
+          const count = result.events.find((event) => event.event_type === type)?.count || 0;
+          item.textContent = `${label}: ${Number(count).toLocaleString()}`;
+          list.append(item);
+        }
+        const note = document.createElement("p");
+        note.className = "mt-3 text-secondary-text";
+        note.textContent = "Attributed review submissions are not counted until a trusted review-submission integration is configured.";
+        list.append(note);
+        showDialog("Widget usage · last 30 days", list);
+        return;
+      }
+      if (action === "register") {
+        if (!widget?.id || widget.status !== "published") throw new Error("Publish this widget before registering a website.");
+        const domain = document.getElementById("widget-install-domain").value.trim();
+        const result = await apiRequest(`${root}/installations`, {
+          method: "POST",
+          body: JSON.stringify({ widgetId: widget.id, domain }),
+        });
+        const embedCode = result.embedCode;
+        widgetBuilderState.embedCode = embedCode;
+        const code = document.getElementById("widget-embed-code");
+        code.textContent = embedCode;
+        code.classList.remove("hidden");
+        document.getElementById("widget-install-result").textContent = result.instructions;
+        document.getElementById("widget-install-domain").value = "";
+        showToast("Website registered. Copy the one-time embed code.");
+        await loadWidgetBuilder(workspaceId);
+        widgetBuilderState.embedCode = embedCode;
+        document.getElementById("widget-embed-code").textContent = embedCode;
+        document.getElementById("widget-embed-code").classList.remove("hidden");
+        return;
+      }
+      if (action === "rotate-token") {
+        const result = await apiRequest(`${root}/installations/${encodeURIComponent(button.dataset.installationId)}/rotate-token`, {
+          method: "POST",
+        });
+        widgetBuilderState.embedCode = result.embedCode;
+        const code = document.getElementById("widget-embed-code");
+        code.textContent = result.embedCode;
+        code.classList.remove("hidden");
+        document.getElementById("widget-install-result").textContent = "A new embed token was issued. The previous token is no longer valid.";
+        await loadWidgetBuilder(workspaceId);
+        return;
+      }
+      if (action === "disable-installation") {
+        if (!window.confirm("Disable this website installation?")) return;
+        await apiRequest(`${root}/installations/${encodeURIComponent(button.dataset.installationId)}`, { method: "DELETE" });
+        await loadWidgetBuilder(workspaceId);
+        showToast("Website installation disabled.");
+      }
+    } catch (error) {
+      setStatus(error.message);
+      showToast(error.message);
+    }
   }
 
   function renderMonthlyCharts(result) {
@@ -3407,6 +3927,7 @@
       if (page === "customer_feedback_issue_tracking") await loadCustomerIssues(workspaceId);
       if (page === "issue_resolution_details") await loadIssueDetail(workspaceId);
       if (page === "reputation_tools_overview") await loadReputationTools(workspaceId);
+      if (page === "website_widget_customisation") await loadWidgetBuilder(workspaceId);
       if (page === "review_collection_overview") {
         await loadCollectionOverview(workspaceId);
       }
@@ -4943,12 +5464,21 @@
     } else if (id === "confirm-verify-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       void saveWithToast("verification", { type: "business-ownership", status: "Submitted for manual review" }, "Verification request saved for review.");
-    } else if (id === "copy-embed-btn") {
-      void saveWithToast("widgets", {
-        layout: document.getElementById("widget-layout")?.value,
-        theme: document.getElementById("widget-theme")?.value,
-        verifiedBadge: document.getElementById("toggle-verified-badge")?.checked,
-      }, "Widget configuration saved.");
+    } else if (["save-widget-btn", "publish-widget-btn", "duplicate-widget-btn", "disable-widget-btn", "archive-widget-btn", "copy-embed-btn", "register-widget-domain-btn"].includes(id)) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const actions = {
+        "save-widget-btn": "save",
+        "publish-widget-btn": "publish",
+        "duplicate-widget-btn": "duplicate",
+        "disable-widget-btn": "disable",
+        "archive-widget-btn": "archive",
+        "copy-embed-btn": "copy",
+        "register-widget-domain-btn": "register",
+      };
+      void handleWidgetAction(actions[id], button);
+    } else if (button.dataset.widgetAction) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      void handleWidgetAction(button.dataset.widgetAction, button);
     } else if (button.textContent.toLowerCase().includes("update card")) {
       event.preventDefault(); event.stopImmediatePropagation();
       showDialog("Payment provider not configured", document.createTextNode("Card updates and subscription payments require a configured billing provider, such as Stripe. No payment has been attempted."));
