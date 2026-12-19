@@ -162,6 +162,33 @@ async function handleAuthProxy(request, response, pathname, search) {
   }
 }
 
+function slugifyWorkspaceName(name) {
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80);
+  return slug || "business";
+}
+
+async function requireWorkspaceAccess(database, userId, workspaceId, allowedRoles = null) {
+  const result = await database.query(
+    `SELECT w.id, w.owner_user_id, w.name, w.slug, w.status,
+            m.role, m.status AS membership_status
+     FROM business_workspaces w
+     JOIN workspace_memberships m ON m.workspace_id = w.id
+     WHERE w.id = $1 AND m.user_id = $2
+     LIMIT 1`,
+    [workspaceId, userId],
+  );
+  const workspace = result.rows[0];
+  if (!workspace || workspace.membership_status !== "active" || workspace.status === "deleted") return null;
+  if (allowedRoles && !allowedRoles.includes(workspace.role)) return null;
+  return workspace;
+}
+
 async function handleApi(request, response, pathname, search) {
   if (pathname.startsWith("/api/auth/")) {
     await handleAuthProxy(request, response, pathname, search);
@@ -179,6 +206,1086 @@ async function handleApi(request, response, pathname, search) {
     } catch (error) {
       console.error("Session lookup failed:", error.message);
       sendJson(response, 503, { error: "Could not verify the current session." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/workspaces" && ["GET", "POST"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to access workspaces." });
+        return;
+      }
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT w.id, w.name, w.slug, w.status, w.created_at, w.updated_at,
+                  m.role, m.status AS membership_status
+           FROM business_workspaces w
+           JOIN workspace_memberships m ON m.workspace_id = w.id
+           WHERE m.user_id = $1 AND m.status = 'active' AND w.status <> 'deleted'
+           ORDER BY w.updated_at DESC`,
+          [session.user.id],
+        );
+        sendJson(response, 200, { workspaces: result.rows });
+        return;
+      }
+
+      const body = await readJson(request);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (name.length < 2 || name.length > 160) {
+        sendJson(response, 400, { error: "Workspace name must be between 2 and 160 characters." });
+        return;
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        let slug = slugifyWorkspaceName(name);
+        const existing = await client.query("SELECT 1 FROM business_workspaces WHERE slug = $1", [slug]);
+        if (existing.rowCount) slug = `${slug}-${crypto.randomBytes(3).toString("hex")}`;
+        const created = await client.query(
+          `INSERT INTO business_workspaces (owner_user_id, name, slug)
+           VALUES ($1, $2, $3)
+           RETURNING id, owner_user_id, name, slug, status, created_at, updated_at`,
+          [session.user.id, name, slug],
+        );
+        const workspace = created.rows[0];
+        await client.query(
+          `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+           VALUES ($1, $2, 'owner')`,
+          [workspace.id, session.user.id],
+        );
+        await client.query(
+          `INSERT INTO workspace_onboarding (workspace_id)
+           VALUES ($1)`,
+          [workspace.id],
+        );
+        await client.query("COMMIT");
+        sendJson(response, 201, { workspace: { ...workspace, role: "owner" } });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Workspace request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Workspace data could not be loaded or saved." });
+    }
+    return;
+  }
+
+  const workspaceMatch = pathname.match(/^\/api\/workspaces\/(\d+)(?:\/(members|onboarding))?$/);
+  if (workspaceMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to access workspaces." });
+        return;
+      }
+      const [, workspaceId, subresource] = workspaceMatch;
+      const allowedRoles = subresource === "members" ? ["owner", "admin"] : null;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId, allowedRoles);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+
+      if (subresource === "members") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT id, user_id, role, status, created_at, updated_at
+             FROM workspace_memberships
+             WHERE workspace_id = $1
+             ORDER BY created_at`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { members: result.rows });
+          return;
+        }
+        if (request.method !== "POST") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+        const role = typeof body.role === "string" ? body.role : "member";
+        if (!userId || !["admin", "member", "viewer"].includes(role)) {
+          sendJson(response, 400, { error: "Provide a valid user ID and role." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO workspace_memberships (workspace_id, user_id, role, status)
+           VALUES ($1, $2, $3, 'active')
+           ON CONFLICT (workspace_id, user_id)
+           DO UPDATE SET role = EXCLUDED.role, status = 'active', updated_at = now()
+           RETURNING id, user_id, role, status, created_at, updated_at`,
+          [workspaceId, userId, role],
+        );
+        sendJson(response, 200, { member: result.rows[0] });
+        return;
+      }
+
+      if (subresource === "onboarding") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT workspace_id, steps, completed_at, updated_at
+             FROM workspace_onboarding WHERE workspace_id = $1`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { onboarding: result.rows[0] || null });
+          return;
+        }
+        if (request.method !== "PATCH") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        if (!body.steps || typeof body.steps !== "object" || Array.isArray(body.steps)) {
+          sendJson(response, 400, { error: "Onboarding steps must be an object." });
+          return;
+        }
+        const allComplete = Object.values(body.steps).every((step) => step === true);
+        const result = await pool.query(
+          `UPDATE workspace_onboarding
+           SET steps = $1::jsonb, completed_at = CASE WHEN $2 THEN now() ELSE NULL END, updated_at = now()
+           WHERE workspace_id = $3
+           RETURNING workspace_id, steps, completed_at, updated_at`,
+          [JSON.stringify(body.steps), allComplete, workspaceId],
+        );
+        sendJson(response, 200, { onboarding: result.rows[0] });
+        return;
+      }
+
+      if (request.method !== "GET" && request.method !== "PATCH") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (request.method === "PATCH") {
+        if (!["owner", "admin"].includes(workspace.role)) {
+          sendJson(response, 403, { error: "Only workspace owners and admins may update workspace settings." });
+          return;
+        }
+        const body = await readJson(request);
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (name && (name.length < 2 || name.length > 160)) {
+          sendJson(response, 400, { error: "Workspace name must be between 2 and 160 characters." });
+          return;
+        }
+        const status = typeof body.status === "string" ? body.status : "active";
+        if (!["active", "suspended"].includes(status)) {
+          sendJson(response, 400, { error: "Invalid workspace status." });
+          return;
+        }
+        const result = await pool.query(
+          `UPDATE business_workspaces
+           SET name = COALESCE(NULLIF($1, ''), name), status = $2, updated_at = now()
+           WHERE id = $3
+           RETURNING id, name, slug, status, created_at, updated_at`,
+          [name, status, workspaceId],
+        );
+        sendJson(response, 200, { workspace: result.rows[0] });
+        return;
+      }
+      sendJson(response, 200, { workspace });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Workspace detail request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Workspace request could not be completed." });
+    }
+    return;
+  }
+
+  const reviewResponsesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/reviews\/(\d+)\/responses$/);
+  if (reviewResponsesMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage review responses." });
+        return;
+      }
+      const [, workspaceId, reviewId] = reviewResponsesMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const review = await pool.query(
+        `SELECT pr.id
+         FROM portal_records pr
+         JOIN business_workspaces w ON w.owner_user_id = pr.owner_user_id
+         WHERE pr.id = $1 AND pr.resource = 'reviews' AND w.id = $2
+         LIMIT 1`,
+        [reviewId, workspaceId],
+      );
+      if (!review.rowCount) {
+        sendJson(response, 404, { error: "Review not found in this workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT id, body, status, published_at, created_at, updated_at
+           FROM review_responses
+           WHERE workspace_id = $1 AND review_record_id = $2
+           ORDER BY created_at DESC`,
+          [workspaceId, reviewId],
+        );
+        sendJson(response, 200, { responses: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const text = typeof body.body === "string" ? body.body.trim() : "";
+      const status = typeof body.status === "string" ? body.status : "draft";
+      if (!text || text.length > 5000) {
+        sendJson(response, 400, { error: "Response text must be between 1 and 5,000 characters." });
+        return;
+      }
+      if (!["draft", "published"].includes(status)) {
+        sendJson(response, 400, { error: "A response can only be saved as draft or published." });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO review_responses
+           (workspace_id, review_record_id, author_user_id, body, status,
+            published_at)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'published' THEN now() ELSE NULL END)
+         RETURNING id, body, status, published_at, created_at, updated_at`,
+        [workspaceId, reviewId, session.user.id, text, status],
+      );
+      sendJson(response, 201, { response: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Review response request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Review response could not be saved." });
+    }
+    return;
+  }
+
+  const issuesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/issues(?:\/(\d+)\/(events))?$/);
+  if (issuesMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage customer issues." });
+        return;
+      }
+      const [, workspaceId, issueId, subresource] = issuesMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+
+      if (subresource === "events") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT e.id, e.actor_user_id, e.event_type, e.message, e.created_at
+             FROM customer_issue_events e
+             JOIN customer_issues i ON i.id = e.issue_id
+             WHERE i.workspace_id = $1 AND e.issue_id = $2
+             ORDER BY e.created_at DESC`,
+            [workspaceId, issueId],
+          );
+          sendJson(response, 200, { events: result.rows });
+          return;
+        }
+        if (request.method !== "POST") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const eventType = typeof body.eventType === "string" ? body.eventType.trim() : "";
+        const message = typeof body.message === "string" ? body.message.trim() : "";
+        if (!eventType || eventType.length > 80 || !message || message.length > 5000) {
+          sendJson(response, 400, { error: "Provide a valid event type and message." });
+          return;
+        }
+        const issue = await pool.query(
+          "SELECT id FROM customer_issues WHERE id = $1 AND workspace_id = $2",
+          [issueId, workspaceId],
+        );
+        if (!issue.rowCount) {
+          sendJson(response, 404, { error: "Customer issue not found." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO customer_issue_events (issue_id, actor_user_id, event_type, message)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, actor_user_id, event_type, message, created_at`,
+          [issueId, session.user.id, eventType, message],
+        );
+        sendJson(response, 201, { event: result.rows[0] });
+        return;
+      }
+
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT id, review_record_id, reporter_name, summary, category, priority, status,
+                  assigned_user_id, due_at, customer_confirmed_at, reopened_at, created_at, updated_at
+           FROM customer_issues
+           WHERE workspace_id = $1
+           ORDER BY updated_at DESC
+           LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { issues: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const summary = typeof body.summary === "string" ? body.summary.trim() : "";
+      const category = typeof body.category === "string" ? body.category.trim() : "";
+      const priority = typeof body.priority === "string" ? body.priority : "medium";
+      if (summary.length < 3 || summary.length > 5000 || category.length < 2 || category.length > 80) {
+        sendJson(response, 400, { error: "Provide a valid issue summary and category." });
+        return;
+      }
+      if (!["low", "medium", "high", "urgent"].includes(priority)) {
+        sendJson(response, 400, { error: "Invalid issue priority." });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO customer_issues
+           (workspace_id, review_record_id, reporter_name, summary, category, priority, assigned_user_id, due_at)
+         VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''), $4, $5, $6, NULLIF($7, ''), NULLIF($8, '')::timestamptz)
+         RETURNING id, review_record_id, reporter_name, summary, category, priority, status,
+                   assigned_user_id, due_at, created_at, updated_at`,
+        [
+          workspaceId,
+          body.reviewRecordId ?? "",
+          typeof body.reporterName === "string" ? body.reporterName.trim() : "",
+          summary,
+          category,
+          priority,
+          typeof body.assignedUserId === "string" ? body.assignedUserId.trim() : "",
+          typeof body.dueAt === "string" ? body.dueAt.trim() : "",
+        ],
+      );
+      sendJson(response, 201, { issue: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Customer issue request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Customer issue could not be saved." });
+    }
+    return;
+  }
+
+  const collectionMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/collection\/(campaigns|invitations|templates|automations)$/);
+  if (collectionMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage review collection." });
+        return;
+      }
+      const [, workspaceId, resource] = collectionMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+
+      if (request.method === "GET") {
+        const queries = {
+          campaigns: `SELECT * FROM review_campaigns WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          invitations: `SELECT * FROM review_invitations WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          templates: `SELECT * FROM message_templates WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          automations: `SELECT * FROM review_automations WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+        };
+        const result = await pool.query(queries[resource], [workspaceId]);
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+
+      const body = await readJson(request);
+      let result;
+      if (resource === "campaigns") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (name.length < 2 || name.length > 160) {
+          sendJson(response, 400, { error: "Campaign name must be between 2 and 160 characters." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO review_campaigns (workspace_id, name, status, starts_at, ends_at, settings)
+           VALUES ($1, $2, 'draft', NULLIF($3, '')::timestamptz, NULLIF($4, '')::timestamptz, $5::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            name,
+            typeof body.startsAt === "string" ? body.startsAt : "",
+            typeof body.endsAt === "string" ? body.endsAt : "",
+            JSON.stringify(body.settings && typeof body.settings === "object" ? body.settings : {}),
+          ],
+        );
+      } else if (resource === "invitations") {
+        const email = typeof body.email === "string" ? body.email.trim() : "";
+        const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+        if (!email && !phone) {
+          sendJson(response, 400, { error: "Provide an email address or phone number." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO review_invitations
+             (workspace_id, campaign_id, customer_name, email, phone, status, scheduled_at)
+           VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''),
+                   NULLIF($4, ''), NULLIF($5, ''), 'draft', NULLIF($6, '')::timestamptz)
+           RETURNING *`,
+          [
+            workspaceId,
+            body.campaignId ?? "",
+            typeof body.customerName === "string" ? body.customerName.trim() : "",
+            email,
+            phone,
+            typeof body.scheduledAt === "string" ? body.scheduledAt : "",
+          ],
+        );
+      } else if (resource === "templates") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const channel = typeof body.channel === "string" ? body.channel : "";
+        const templateBody = typeof body.body === "string" ? body.body.trim() : "";
+        if (name.length < 2 || name.length > 160 || !["email", "sms", "whatsapp"].includes(channel) || !templateBody || templateBody.length > 10000) {
+          sendJson(response, 400, { error: "Provide a valid template name, channel and body." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO message_templates (workspace_id, name, channel, subject, body)
+           VALUES ($1, $2, $3, NULLIF($4, ''), $5)
+           RETURNING *`,
+          [
+            workspaceId,
+            name,
+            channel,
+            typeof body.subject === "string" ? body.subject.trim() : "",
+            templateBody,
+          ],
+        );
+      } else {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const triggerType = typeof body.triggerType === "string" ? body.triggerType.trim() : "";
+        const actionType = typeof body.actionType === "string" ? body.actionType.trim() : "";
+        if (name.length < 2 || name.length > 160 || !triggerType || triggerType.length > 80 || !actionType || actionType.length > 80) {
+          sendJson(response, 400, { error: "Provide a valid automation name, trigger and action." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO review_automations (workspace_id, name, trigger_type, action_type, config)
+           VALUES ($1, $2, $3, $4, $5::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            name,
+            triggerType,
+            actionType,
+            JSON.stringify(body.config && typeof body.config === "object" ? body.config : {}),
+          ],
+        );
+      }
+      sendJson(response, 201, { [resource]: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Review collection request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Review collection data could not be saved." });
+    }
+    return;
+  }
+
+  const catalogMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/catalog\/(locations|products|services|orders)$/);
+  if (catalogMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage catalog data." });
+        return;
+      }
+      const [, workspaceId, resource] = catalogMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const tables = {
+        locations: "business_locations_phase4",
+        products: "business_products",
+        services: "business_services",
+        orders: "business_orders",
+      };
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT * FROM ${tables[resource]} WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      let result;
+      if (resource === "locations") {
+        if (name.length < 2 || name.length > 160) {
+          sendJson(response, 400, { error: "Location name must be between 2 and 160 characters." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO business_locations_phase4 (workspace_id, name, address)
+           VALUES ($1, $2, $3::jsonb) RETURNING *`,
+          [workspaceId, name, JSON.stringify(body.address && typeof body.address === "object" ? body.address : {})],
+        );
+      } else if (resource === "products" || resource === "services") {
+        if (name.length < 2 || name.length > 160) {
+          sendJson(response, 400, { error: "Catalog item name must be between 2 and 160 characters." });
+          return;
+        }
+        const table = tables[resource];
+        if (resource === "services") {
+          result = await pool.query(
+            `INSERT INTO business_services (workspace_id, name, description, location_id, metadata)
+             VALUES ($1, $2, NULLIF($3, ''), NULLIF($4::text, '')::bigint, $5::jsonb) RETURNING *`,
+            [
+              workspaceId,
+              name,
+              typeof body.description === "string" ? body.description.trim() : "",
+              body.locationId ?? "",
+              JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+            ],
+          );
+        } else {
+          result = await pool.query(
+            `INSERT INTO business_products (workspace_id, name, description, metadata)
+             VALUES ($1, $2, NULLIF($3, ''), $4::jsonb) RETURNING *`,
+            [
+              workspaceId,
+              name,
+              typeof body.description === "string" ? body.description.trim() : "",
+              JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+            ],
+          );
+        }
+      } else {
+        result = await pool.query(
+          `INSERT INTO business_orders
+             (workspace_id, customer_id, external_reference, status, metadata)
+           VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''),
+                   COALESCE(NULLIF($4, ''), 'pending'), $5::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            body.customerId ?? "",
+            typeof body.externalReference === "string" ? body.externalReference.trim() : "",
+            typeof body.status === "string" ? body.status : "",
+            JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+          ],
+        );
+      }
+      sendJson(response, 201, { [resource]: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Catalog request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Catalog data could not be saved." });
+    }
+    return;
+  }
+
+  const intelligenceMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/intelligence\/(snapshots|reports|ai)$/);
+  if (intelligenceMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to access business intelligence." });
+        return;
+      }
+      const [, workspaceId, resource] = intelligenceMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        if (resource === "ai") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const table = resource === "snapshots" ? "analytics_snapshots" : "business_reports";
+        const order = resource === "snapshots" ? "period_start DESC" : "updated_at DESC";
+        const result = await pool.query(
+          `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      if (resource === "snapshots") {
+        const metricKey = typeof body.metricKey === "string" ? body.metricKey.trim() : "";
+        if (!metricKey || metricKey.length > 120 || !body.periodStart || !body.periodEnd || body.value === undefined) {
+          sendJson(response, 400, { error: "Provide metric, period and value." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO analytics_snapshots
+             (workspace_id, metric_key, period_start, period_end, value, source)
+           VALUES ($1, $2, $3::timestamptz, $4::timestamptz, $5::jsonb, COALESCE(NULLIF($6, ''), 'import'))
+           RETURNING *`,
+          [
+            workspaceId,
+            metricKey,
+            body.periodStart,
+            body.periodEnd,
+            JSON.stringify(body.value),
+            typeof body.source === "string" ? body.source : "",
+          ],
+        );
+        sendJson(response, 201, { snapshot: result.rows[0] });
+        return;
+      }
+      if (resource === "reports") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const reportType = typeof body.reportType === "string" ? body.reportType.trim() : "";
+        if (name.length < 2 || name.length > 160 || !reportType || reportType.length > 80) {
+          sendJson(response, 400, { error: "Provide a valid report name and type." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO business_reports (workspace_id, name, report_type, parameters)
+           VALUES ($1, $2, $3, $4::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            name,
+            reportType,
+            JSON.stringify(body.parameters && typeof body.parameters === "object" ? body.parameters : {}),
+          ],
+        );
+        sendJson(response, 201, { report: result.rows[0] });
+        return;
+      }
+      const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt || prompt.length > 10000) {
+        sendJson(response, 400, { error: "Prompt must be between 1 and 10,000 characters." });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO ai_assistant_requests
+           (workspace_id, actor_user_id, prompt, status)
+         VALUES ($1, $2, $3, 'not_configured')
+         RETURNING id, prompt, status, created_at`,
+        [workspaceId, session.user.id, prompt],
+      );
+      sendJson(response, 503, { request: result.rows[0], error: "AI assistant provider is not configured." });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business intelligence request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business intelligence request could not be saved." });
+    }
+    return;
+  }
+
+  const integrationsMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/integrations\/(connections|webhooks)$/);
+  if (integrationsMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage integrations." });
+        return;
+      }
+      const [, workspaceId, resource] = integrationsMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        const table = resource === "connections" ? "integration_connections" : "webhook_endpoints";
+        const result = await pool.query(
+          `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      if (resource === "connections") {
+        const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+        if (!provider || provider.length > 80) {
+          sendJson(response, 400, { error: "Provide a valid integration provider." });
+          return;
+        }
+        if (["secret", "token", "password", "apiKey", "api_key"].some((key) => key in body)) {
+          sendJson(response, 400, { error: "Credentials must be stored in the secret manager, not in integration configuration." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO integration_connections
+             (workspace_id, provider, status, config, credential_secret_ref)
+           VALUES ($1, $2, 'configured', $3::jsonb, NULLIF($4, ''))
+           RETURNING *`,
+          [
+            workspaceId,
+            provider,
+            JSON.stringify(body.config && typeof body.config === "object" ? body.config : {}),
+            typeof body.credentialSecretRef === "string" ? body.credentialSecretRef.trim() : "",
+          ],
+        );
+        sendJson(response, 201, { connection: result.rows[0] });
+        return;
+      }
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const url = typeof body.url === "string" ? body.url.trim() : "";
+      if (name.length < 2 || name.length > 160 || url.length < 8 || url.length > 2048) {
+        sendJson(response, 400, { error: "Provide a valid webhook name and URL." });
+        return;
+      }
+      const events = Array.isArray(body.events) ? body.events : [];
+      const result = await pool.query(
+        `INSERT INTO webhook_endpoints
+           (workspace_id, name, url, events, signing_secret_ref)
+         VALUES ($1, $2, $3, $4::jsonb, NULLIF($5, ''))
+         RETURNING *`,
+        [
+          workspaceId,
+          name,
+          url,
+          JSON.stringify(events),
+          typeof body.signingSecretRef === "string" ? body.signingSecretRef.trim() : "",
+        ],
+      );
+      sendJson(response, 201, { webhook: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Integration request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Integration data could not be saved." });
+    }
+    return;
+  }
+
+  const widgetsMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/widgets\/(definitions|installations)$/);
+  if (widgetsMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage widgets." });
+        return;
+      }
+      const [, workspaceId, resource] = widgetsMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        const table = resource === "definitions" ? "business_widgets" : "widget_installations";
+        const result = await pool.query(
+          `SELECT * FROM ${table} WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      if (resource === "definitions") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const widgetType = typeof body.widgetType === "string" ? body.widgetType.trim() : "";
+        if (name.length < 2 || name.length > 160 || !widgetType || widgetType.length > 80) {
+          sendJson(response, 400, { error: "Provide a valid widget name and type." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO business_widgets (workspace_id, name, widget_type, configuration)
+           VALUES ($1, $2, $3, $4::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            name,
+            widgetType,
+            JSON.stringify(body.configuration && typeof body.configuration === "object" ? body.configuration : {}),
+          ],
+        );
+        sendJson(response, 201, { widget: result.rows[0] });
+        return;
+      }
+      const domain = typeof body.domain === "string" ? body.domain.trim().toLowerCase() : "";
+      const widgetId = body.widgetId;
+      if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain) || !widgetId) {
+        sendJson(response, 400, { error: "Provide a valid widget ID and website domain." });
+        return;
+      }
+      const ownedWidget = await pool.query(
+        "SELECT id FROM business_widgets WHERE id = $1 AND workspace_id = $2",
+        [widgetId, workspaceId],
+      );
+      if (!ownedWidget.rowCount) {
+        sendJson(response, 404, { error: "Widget not found in this workspace." });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO widget_installations
+           (widget_id, workspace_id, domain, install_token_ref)
+         VALUES ($1, $2, $3, NULLIF($4, ''))
+         RETURNING *`,
+        [
+          widgetId,
+          workspaceId,
+          domain,
+          typeof body.installTokenRef === "string" ? body.installTokenRef.trim() : "",
+        ],
+      );
+      sendJson(response, 201, { installation: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Widget request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Widget data could not be saved." });
+    }
+    return;
+  }
+
+  const governanceMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/governance\/(subscriptions|notifications|consent|audit)$/);
+  if (governanceMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to access workspace governance." });
+        return;
+      }
+      const [, workspaceId, resource] = governanceMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        const tables = {
+          subscriptions: "workspace_subscriptions",
+          notifications: "workspace_notifications",
+          consent: "consent_records",
+          audit: "audit_logs",
+        };
+        const order =
+          resource === "audit" || resource === "notifications"
+            ? "created_at DESC"
+            : resource === "consent"
+              ? "recorded_at DESC"
+              : "updated_at DESC";
+        const result = await pool.query(
+          `SELECT * FROM ${tables[resource]} WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { [resource]: result.rows });
+        return;
+      }
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      let result;
+      if (resource === "subscriptions") {
+        const planCode = typeof body.planCode === "string" ? body.planCode.trim() : "";
+        if (!planCode || planCode.length > 80) {
+          sendJson(response, 400, { error: "Provide a valid plan code." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO workspace_subscriptions (workspace_id, plan_code, status)
+           VALUES ($1, $2, 'inactive')
+           RETURNING *`,
+          [workspaceId, planCode],
+        );
+      } else if (resource === "notifications") {
+        const category = typeof body.category === "string" ? body.category.trim() : "";
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        if (!category || category.length > 80 || title.length < 2 || title.length > 160) {
+          sendJson(response, 400, { error: "Provide a valid notification category and title." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO workspace_notifications
+             (workspace_id, recipient_user_id, category, title, body)
+           VALUES ($1, NULLIF($2, ''), $3, $4, NULLIF($5, ''))
+           RETURNING *`,
+          [
+            workspaceId,
+            typeof body.recipientUserId === "string" ? body.recipientUserId : "",
+            category,
+            title,
+            typeof body.body === "string" ? body.body : "",
+          ],
+        );
+      } else if (resource === "consent") {
+        const subjectRef = typeof body.subjectRef === "string" ? body.subjectRef.trim() : "";
+        const purpose = typeof body.purpose === "string" ? body.purpose.trim() : "";
+        if (!subjectRef || purpose.length < 2 || purpose.length > 160 || typeof body.granted !== "boolean") {
+          sendJson(response, 400, { error: "Provide subject, purpose and granted status." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO consent_records (workspace_id, subject_ref, purpose, granted, expires_at)
+           VALUES ($1, $2, $3, $4, NULLIF($5, '')::timestamptz)
+           RETURNING *`,
+          [workspaceId, subjectRef, purpose, body.granted, typeof body.expiresAt === "string" ? body.expiresAt : ""],
+        );
+      } else {
+        const action = typeof body.action === "string" ? body.action.trim() : "";
+        if (action.length < 2 || action.length > 160) {
+          sendJson(response, 400, { error: "Provide a valid audit action." });
+          return;
+        }
+        result = await pool.query(
+          `INSERT INTO audit_logs
+             (workspace_id, actor_user_id, action, resource, resource_id, metadata)
+           VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6::jsonb)
+           RETURNING *`,
+          [
+            workspaceId,
+            session.user.id,
+            action,
+            typeof body.resource === "string" ? body.resource : "",
+            typeof body.resourceId === "string" ? body.resourceId : "",
+            JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+          ],
+        );
+      }
+      sendJson(response, 201, { [resource]: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Governance request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Governance data could not be saved." });
     }
     return;
   }
