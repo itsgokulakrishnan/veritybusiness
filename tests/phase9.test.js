@@ -20,6 +20,8 @@ test("migrations cover phases 1 through 8 and contain no malformed NOT NOT SQL",
 
   assert.ok(migrations.some((file) => file.includes("003_phase1")));
   assert.ok(migrations.some((file) => file.includes("010_phase8")));
+  assert.ok(migrations.some((file) => file.includes("024_phase09")));
+  assert.ok(migrations.some((file) => file.includes("025_phase10")));
 
   for (const file of migrations) {
     const sql = fs.readFileSync(path.join(root, "migrations", file), "utf8");

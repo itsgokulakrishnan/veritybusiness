@@ -256,7 +256,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Workspace Settings</h2>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Configure security policies, API credentials, and notification rules for UrbanNest Interiors.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Configure workspace security, regional preferences, notifications and privacy controls.</p>
           </div>
           <button id="save-settings-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change self-start">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
@@ -266,7 +266,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <div id="settings-saved-banner" hidden class="rounded border border-positive/30 bg-positive-light px-4 py-3 flex items-center gap-2">
           <span class="material-symbols-outlined text-[18px] text-on-positive-light shrink-0" aria-hidden="true">check_circle</span>
-          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Workspace settings updated and synced across 3 locations.</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Workspace settings updated and persisted.</span>
         </div>
 
         <!-- General & Regional -->
@@ -278,7 +278,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="flex flex-col gap-1.5">
               <label for="ws-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Workspace Name</label>
-              <input id="ws-name" type="text" value="UrbanNest Interiors" class="rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              <input id="ws-name" type="text" value="" placeholder="Workspace name" class="rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="ws-tz" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Timezone</label>
@@ -311,7 +311,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Require Two-Factor Authentication (2FA)</span>
                 <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">All team members must verify sign-in via authenticator app or passkey.</span>
               </div>
-              <input type="checkbox" checked class="rounded border-border-strong text-primary focus:ring-primary">
+              <input type="checkbox" disabled class="rounded border-border-strong text-primary focus:ring-primary">
             </label>
             <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
               <div class="flex flex-col gap-0.5">
@@ -334,26 +334,31 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex flex-col gap-0.5">
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">API Keys &amp; Webhooks</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Connect Shopify, ERP order dispatch, or CRM systems to trigger verified review invitations.</p>
+              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">External Integrations</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Third-party integrations are not enabled until provider credentials and webhook verification are configured.</p>
             </div>
-            <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface self-start">
-              <span class="material-symbols-outlined text-[17px]" aria-hidden="true">add</span>
-              <span data-design-text-token="label-md" class="font-label text-label-md">Generate Key</span>
-            </button>
           </div>
+          <p class="rounded border border-border bg-surface-subtle p-4 text-sm text-secondary-text">No live API key or webhook is provisioned by this dashboard. Shopify, WooCommerce, CRM, custom store and payment integrations remain disabled.</p>
+        </section>
 
-          <div class="rounded border border-border bg-surface-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Production Order Sync</span>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-positive-light text-on-positive-light">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Active</span>
-                </span>
-              </div>
-              <code data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">vrty_live_941284_••••••••••••8a3f</code>
-            </div>
-            <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Last used: Dec 15, 2026</span>
+        <!-- Privacy and closure -->
+        <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
+          <div>
+            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Privacy and account closure</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Submit reviewable privacy requests. Export and deletion completion is subject to authorized processing and legal review.</p>
+          </div>
+          <label class="grid gap-1.5 text-sm">Deletion or export details
+            <textarea id="privacy-request-details" rows="3" maxlength="5000" class="rounded border border-border p-3" placeholder="Describe the requested data scope or correction"></textarea>
+          </label>
+          <label class="grid gap-1.5 text-sm">Data retention (days)
+            <input id="privacy-retention-days" type="number" min="30" max="3650" value="2555" class="h-9 rounded border border-border px-3">
+          </label>
+          <label class="flex items-center gap-2 text-sm"><input id="privacy-legal-hold" type="checkbox"> Legal hold</label>
+          <div class="flex flex-wrap gap-2">
+            <button id="privacy-export-btn" type="button" class="h-9 px-3.5 rounded border border-border bg-surface">Request export</button>
+            <button id="privacy-delete-btn" type="button" class="h-9 px-3.5 rounded border border-border bg-surface text-negative-text">Request deletion</button>
+            <button id="privacy-retention-btn" type="button" class="h-9 px-3.5 rounded border border-border bg-surface">Save retention policy</button>
+            <button id="workspace-close-btn" type="button" class="h-9 px-3.5 rounded border border-border bg-surface text-negative-text">Request workspace closure</button>
           </div>
         </section>
 

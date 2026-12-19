@@ -29,6 +29,16 @@ const {
   verifyInstallationToken,
   verifyWidgetSignature,
 } = require("./lib/website-widgets");
+const {
+  BILLING_FEATURES,
+  assertEntitlement,
+  ensureSubscription,
+  getUsage,
+  invoiceReference,
+  normalizeCycle,
+  recordUsage,
+  verifyRazorpayWebhook,
+} = require("./lib/billing");
 
 const publicRoot = path.resolve(__dirname, "public");
 const mimeTypes = {
@@ -67,6 +77,8 @@ const recordResources = new Set([
 const publicReviewAttempts = new Map();
 const publicQuestionAttempts = new Map();
 const publicWidgetAttempts = new Map();
+const authAttempts = new Map();
+const apiMutationAttempts = new Map();
 const reviewAutomationTriggers = new Set(["order_fulfilled", "product_delivered", "service_completed"]);
 const reviewAutomationActions = new Set(["send_review_invitation"]);
 const databaseUrl = databaseUrlFromEnv("DATABASE_URL");
@@ -142,9 +154,20 @@ async function getUserSession(request) {
 }
 
 function isSameOriginMutation(request) {
-  if (!request.headers.origin) return true;
+  if (!request.headers.origin) return false;
   try {
-    return new URL(request.headers.origin).host === request.headers.host;
+    const origin = new URL(request.headers.origin);
+    if (origin.protocol !== "https:" && origin.hostname !== "localhost" && origin.hostname !== "127.0.0.1") {
+      return false;
+    }
+    const configured = process.env.PUBLIC_APP_URL;
+    if (configured) {
+      const canonical = new URL(configured);
+      return origin.origin === canonical.origin;
+    }
+    const fallbackProtocol = request.socket.encrypted ? "https:" : "http:";
+    const fallback = new URL(`${fallbackProtocol}//${request.headers.host}`);
+    return origin.origin === fallback.origin;
   } catch {
     return false;
   }
@@ -161,6 +184,20 @@ async function handleAuthProxy(request, response, pathname, search) {
   }
 
   const upstreamPath = pathname.slice("/api/auth".length);
+  if (request.method !== "GET") {
+    const ip = request.socket.remoteAddress || "unknown";
+    const key = `${ip}:${upstreamPath}`;
+    const now = Date.now();
+    const recent = (authAttempts.get(key) || []).filter((timestamp) => now - timestamp < 60000);
+    const sensitivePath = /sign-in|login|password|reset|sign-up|signup|verify/i.test(upstreamPath);
+    const limit = sensitivePath ? 10 : 30;
+    if (recent.length >= limit) {
+      sendJson(response, 429, { error: "Too many authentication requests. Try again later." });
+      return;
+    }
+    recent.push(now);
+    authAttempts.set(key, recent);
+  }
   const headers = new Headers();
   for (const name of ["accept", "content-type", "cookie", "user-agent"]) {
     if (request.headers[name]) headers.set(name, request.headers[name]);
@@ -489,6 +526,214 @@ async function handlePublicWidgetRequest(request, response, pathname, search) {
 }
 
 async function handleApi(request, response, pathname, search) {
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) &&
+      pathname !== "/api/public/billing/webhooks/razorpay") {
+    const ip = request.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const recent = (apiMutationAttempts.get(ip) || []).filter((timestamp) => now - timestamp < 60000);
+    if (recent.length >= 120) {
+      sendJson(response, 429, { error: "Too many API mutations. Try again later." });
+      return;
+    }
+    recent.push(now);
+    apiMutationAttempts.set(ip, recent);
+  }
+  if (pathname === "/api/public/billing/webhooks/razorpay" && request.method === "POST") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Billing database is temporarily unavailable." });
+      return;
+    }
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!secret) {
+      sendJson(response, 503, { error: "Razorpay webhook secret is not configured." });
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 1024 * 1024) {
+        sendJson(response, 413, { error: "Webhook payload is too large." });
+        return;
+      }
+      chunks.push(chunk);
+    }
+    const rawBody = Buffer.concat(chunks).toString("utf8");
+    const signature = request.headers["x-razorpay-signature"] || "";
+    if (!verifyRazorpayWebhook(rawBody, signature, secret)) {
+      sendJson(response, 401, { error: "Invalid Razorpay webhook signature." });
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      sendJson(response, 400, { error: "Webhook payload must be valid JSON." });
+      return;
+    }
+    const eventId = typeof payload.event_id === "string" && payload.event_id
+      ? payload.event_id
+      : typeof payload.id === "string" && payload.id
+        ? payload.id
+        : "";
+    if (!eventId) {
+      sendJson(response, 400, { error: "Razorpay webhook event ID is missing." });
+      return;
+    }
+    const digest = crypto.createHash("sha256").update(rawBody).digest("hex");
+    try {
+      const eventType = typeof payload.event === "string" ? payload.event : "unknown";
+      const subscriptionEntity =
+        payload.payload?.subscription?.entity ||
+        payload.payload?.subscription ||
+        {};
+      const providerSubscriptionRef =
+        typeof subscriptionEntity.id === "string" ? subscriptionEntity.id : "";
+      const notes =
+        subscriptionEntity.notes && typeof subscriptionEntity.notes === "object"
+          ? subscriptionEntity.notes
+          : {};
+      const noteWorkspaceId = notes.workspaceId;
+      let workspaceId = null;
+      if (/^\d+$/.test(String(noteWorkspaceId || ""))) {
+        workspaceId = Number(noteWorkspaceId);
+        const owned = await pool.query(
+          "SELECT id FROM business_workspaces WHERE id=$1 AND status<> 'deleted'",
+          [workspaceId],
+        );
+        if (!owned.rowCount) workspaceId = null;
+      }
+      if (!workspaceId && providerSubscriptionRef) {
+        const matched = await pool.query(
+          "SELECT workspace_id FROM workspace_subscriptions WHERE provider_subscription_ref=$1 LIMIT 1",
+          [providerSubscriptionRef],
+        );
+        if (matched.rowCount) workspaceId = matched.rows[0].workspace_id;
+      }
+
+      await withDatabaseTransaction(pool, async (client) => {
+        const inserted = await client.query(
+          `INSERT INTO billing_webhook_events
+             (provider, provider_event_id, workspace_id, event_type, payload_digest)
+           VALUES ('razorpay',$1,NULLIF($2,0),$3,$4)
+           ON CONFLICT (provider, provider_event_id) DO NOTHING
+           RETURNING id`,
+          [eventId, workspaceId, eventType, digest],
+        );
+        if (!inserted.rowCount) return;
+        if (!workspaceId) {
+          await client.query(
+            `UPDATE billing_webhook_events
+             SET processing_error='No tenant could be safely associated with the event.',
+                 processed=false
+             WHERE id=$1`,
+            [inserted.rows[0].id],
+          );
+          return;
+        }
+
+        if (eventType === "subscription.activated" ||
+            eventType === "subscription.charged" ||
+            eventType === "subscription.completed") {
+          await client.query(
+            `UPDATE workspace_subscriptions
+             SET status='active',
+                 provider_subscription_ref=COALESCE(NULLIF($3,''),provider_subscription_ref),
+                 current_period_end=CASE
+                   WHEN $4::timestamptz IS NOT NULL THEN $4::timestamptz
+                   ELSE current_period_end END,
+                 grace_ends_at=NULL,
+                 cancel_at_period_end=false,
+                 cancellation_effective_at=NULL,
+                 updated_at=now()
+             WHERE workspace_id=$1`,
+            [
+              workspaceId,
+              null,
+              providerSubscriptionRef,
+              subscriptionEntity.current_end ? new Date(subscriptionEntity.current_end * 1000) : null,
+            ],
+          );
+        } else if (eventType === "subscription.cancelled" ||
+                   eventType === "subscription.halted") {
+          await client.query(
+            `UPDATE workspace_subscriptions
+             SET status=$2,
+                 cancel_at_period_end=CASE WHEN $3=true THEN true ELSE cancel_at_period_end END,
+                 cancellation_effective_at=COALESCE(cancellation_effective_at,now()),
+                 updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId, eventType === "subscription.halted" ? "past_due" : "cancelled", eventType === "subscription.cancelled"],
+          );
+        } else if (eventType === "payment.failed") {
+          await client.query(
+            `UPDATE workspace_subscriptions
+             SET status='past_due',
+                 grace_ends_at=COALESCE(grace_ends_at,now() + interval '7 days'),
+                 updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId],
+          );
+        }
+
+        const paymentEntity = payload.payload?.payment?.entity;
+        if (paymentEntity?.id && ["payment.captured", "payment.authorized", "subscription.charged"].includes(eventType)) {
+          const amountMinor = Number(paymentEntity.amount);
+          await client.query(
+            `INSERT INTO billing_records_phase8
+               (workspace_id, kind, amount_minor, currency, status, provider_reference,
+                provider_event_id, idempotency_key, metadata)
+             VALUES ($1,'payment',$2,COALESCE(NULLIF($3,''),'INR'),
+                     'completed',$4,$5,$5,$6::jsonb)
+             ON CONFLICT (workspace_id, provider_event_id) WHERE provider_event_id IS NOT NULL DO NOTHING`,
+            [
+              workspaceId,
+              Number.isFinite(amountMinor) && amountMinor >= 0 ? amountMinor : 0,
+              typeof paymentEntity.currency === "string" ? paymentEntity.currency : "INR",
+              String(paymentEntity.id),
+              eventId,
+              JSON.stringify({ source: "razorpay_webhook", eventType }),
+            ],
+          );
+        }
+
+        if (eventType === "refund.processed" || eventType === "refund.created") {
+          const refund = payload.payload?.refund?.entity;
+          if (refund?.id) {
+            await client.query(
+              `INSERT INTO billing_records_phase8
+                 (workspace_id, kind, amount_minor, currency, status, provider_reference,
+                  provider_event_id, refund_minor, idempotency_key, metadata)
+               VALUES ($1,'refund',$2,COALESCE(NULLIF($3,''),'INR'),
+                       'completed',$4,$5,$2,$5,$6::jsonb)
+               ON CONFLICT (workspace_id, provider_event_id) WHERE provider_event_id IS NOT NULL DO NOTHING`,
+              [
+                workspaceId,
+                Number(refund.amount) || 0,
+                typeof refund.currency === "string" ? refund.currency : "INR",
+                String(refund.id),
+                eventId,
+                JSON.stringify({ source: "razorpay_webhook", eventType }),
+              ],
+            );
+          }
+        }
+
+        await client.query(
+          `UPDATE billing_webhook_events
+           SET processed=true, processed_at=now(), workspace_id=$2
+           WHERE id=$1`,
+          [inserted.rows[0].id, workspaceId],
+        );
+      });
+      sendJson(response, 200, { received: true });
+    } catch (error) {
+      console.error("Razorpay billing webhook failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Billing webhook could not be processed." });
+    }
+    return;
+  }
+
   if (await handlePublicWidgetRequest(request, response, pathname, search)) return;
   if (pathname.startsWith("/api/auth/")) {
     await handleAuthProxy(request, response, pathname, search);
@@ -1857,6 +2102,13 @@ async function handleApi(request, response, pathname, search) {
           sendJson(response, 400, { error: "Provide a valid user ID and role." });
           return;
         }
+        const existing = await pool.query(
+          "SELECT id FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2",
+          [workspaceId, userId],
+        );
+        if (!existing.rowCount) {
+          await assertEntitlement(pool, workspaceId, "team_members", 1);
+        }
         const result = await pool.query(
           `INSERT INTO workspace_memberships (workspace_id, user_id, role, status)
            VALUES ($1, $2, $3, 'active')
@@ -1910,6 +2162,59 @@ async function handleApi(request, response, pathname, search) {
           return;
         }
         const body = await readJson(request);
+        if (body.transferOwnerTo !== undefined) {
+          if (workspace.role !== "owner") {
+            sendJson(response, 403, { error: "Only the current workspace owner can transfer ownership." });
+            return;
+          }
+          const targetUserId = typeof body.transferOwnerTo === "string"
+            ? body.transferOwnerTo.trim()
+            : "";
+          if (!targetUserId || targetUserId === session.user.id) {
+            sendJson(response, 400, { error: "Choose a different active workspace member as the new owner." });
+            return;
+          }
+          const target = await pool.query(
+            `SELECT id, user_id, status
+             FROM workspace_memberships
+             WHERE workspace_id=$1 AND user_id=$2 AND status='active'`,
+            [workspaceId, targetUserId],
+          );
+          if (!target.rowCount) {
+            sendJson(response, 404, { error: "Target member is not active in this workspace." });
+            return;
+          }
+          await withDatabaseTransaction(pool, async (client) => {
+            await client.query(
+              `UPDATE workspace_memberships
+               SET role='admin', updated_at=now()
+               WHERE workspace_id=$1 AND user_id=$2`,
+              [workspaceId, session.user.id],
+            );
+            await client.query(
+              `UPDATE workspace_memberships
+               SET role='owner', updated_at=now()
+               WHERE workspace_id=$1 AND user_id=$2`,
+              [workspaceId, targetUserId],
+            );
+            await client.query(
+              `UPDATE business_workspaces
+               SET owner_user_id=$2, updated_at=now()
+               WHERE id=$1`,
+              [workspaceId, targetUserId],
+            );
+          });
+          await writeAudit(pool, {
+            workspaceId,
+            actorUserId: session.user.id,
+            action: "workspace.owner.transfer",
+            resource: "business_workspace",
+            resourceId: workspaceId,
+            metadata: { previousOwnerUserId: session.user.id, newOwnerUserId: targetUserId },
+          });
+          sendJson(response, 200, { transferred: true, ownerUserId: targetUserId });
+          return;
+        }
         const name = typeof body.name === "string" ? body.name.trim() : "";
         if (name && (name.length < 2 || name.length > 160)) {
           sendJson(response, 400, { error: "Workspace name must be between 2 and 160 characters." });
@@ -2951,6 +3256,12 @@ async function handleApi(request, response, pathname, search) {
               return;
             }
           }
+          if (resource === "campaigns" && body.status === "active") {
+            await assertEntitlement(pool, workspaceId, "campaigns", 1);
+          }
+          if (resource === "automations" && body.status === "active") {
+            await assertEntitlement(pool, workspaceId, "automations", 1);
+          }
         }
         const update = {
           campaigns: `UPDATE review_campaigns SET name = COALESCE($3, name), status = COALESCE($4, status), channel = COALESCE($5, channel), audience = COALESCE($6::jsonb, audience), starts_at = COALESCE($7::timestamptz, starts_at), updated_at = now() WHERE id = $1 AND workspace_id = $2 RETURNING *`,
@@ -3007,6 +3318,7 @@ async function handleApi(request, response, pathname, search) {
           sendJson(response, 400, { error: "Provide a valid campaign name, channel, audience and schedule." });
           return;
         }
+        await assertEntitlement(pool, workspaceId, "campaigns", 1);
         result = await pool.query(
           `INSERT INTO review_campaigns
             (workspace_id, name, status, channel, starts_at, ends_at, settings, audience)
@@ -3024,6 +3336,7 @@ async function handleApi(request, response, pathname, search) {
           ],
         );
       } else if (resource === "invitations") {
+        await assertEntitlement(pool, workspaceId, "monthly_review_invitations", 1);
         const channel = typeof body.channel === "string" ? body.channel : "";
         if (!["email", "whatsapp", "sms"].includes(channel)) {
           sendJson(response, 400, { error: "Choose email, WhatsApp or SMS." });
@@ -3211,6 +3524,15 @@ async function handleApi(request, response, pathname, search) {
           });
           return invitation;
         });
+        await recordUsage(pool, {
+          workspaceId,
+          featureKey: "monthly_review_invitations",
+          quantity: 1,
+          idempotencyKey: `invitation:${result.id}`,
+          resourceType: "review_invitation",
+          resourceId: String(result.id),
+          actorUserId: session.user.id,
+        });
         sendJson(response, 201, {
           invitation: result,
           reviewUrl: reviewUrl.toString(),
@@ -3272,6 +3594,7 @@ async function handleApi(request, response, pathname, search) {
             return;
           }
         }
+        await assertEntitlement(pool, workspaceId, "automations", 1);
         result = await pool.query(
           `INSERT INTO review_automations (workspace_id, name, trigger_type, action_type, config)
            VALUES ($1, $2, $3, $4, $5::jsonb)
@@ -3300,6 +3623,7 @@ async function handleApi(request, response, pathname, search) {
   if (await handleCatalogRequest(request, response, {
     pool, getUserSession, requireWorkspaceAccess, requireWorkspacePermission,
     writeAudit, writeWorkspaceNotification, isSameOriginMutation, readJson,
+    assertEntitlement,
     logger: console.error,
   })) return;
 
@@ -3337,6 +3661,15 @@ async function handleApi(request, response, pathname, search) {
           const url = new URL(request.url, "http://localhost");
           const analytics = await getAnalyticsData(pool, workspaceId, url.searchParams);
           if (url.searchParams.get("format") === "csv") {
+            await assertEntitlement(pool, workspaceId, "report_exports", 1);
+            await recordUsage(pool, {
+              workspaceId,
+              featureKey: "report_exports",
+              quantity: 1,
+              idempotencyKey: `analytics-export:${workspaceId}:${url.searchParams.toString()}:${new Date().toISOString().slice(0,13)}`,
+              resourceType: "analytics_export",
+              actorUserId: session.user.id,
+            });
             const name = `verity-analytics-${analytics.period.from.slice(0, 10)}-${analytics.period.to.slice(0, 10)}.csv`;
             response.writeHead(200, {
               "Content-Type": "text/csv; charset=utf-8",
@@ -3359,6 +3692,7 @@ async function handleApi(request, response, pathname, search) {
           return;
         }
         if (resource === "reports" && reportId && exportFormat) {
+          await assertEntitlement(pool, workspaceId, "report_exports", 1);
           const found = await pool.query(
             "SELECT id, name, report_type, status, output, created_at FROM business_reports WHERE workspace_id=$1 AND id=$2",
             [workspaceId, reportId],
@@ -3369,6 +3703,15 @@ async function handleApi(request, response, pathname, search) {
           }
           const report = { ...found.rows[0], ...(found.rows[0].output || {}) };
           const body = exportFormat === "pdf" ? toPdf(report) : toCsv(report);
+          await recordUsage(pool, {
+            workspaceId,
+            featureKey: "report_exports",
+            quantity: 1,
+            idempotencyKey: `report-export:${reportId}:${exportFormat}`,
+            resourceType: "business_report",
+            resourceId: String(reportId),
+            actorUserId: session.user.id,
+          });
           const contentType = exportFormat === "pdf" ? "application/pdf" : "text/csv; charset=utf-8";
           const extension = exportFormat;
           const safeName = report.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "report";
@@ -3745,6 +4088,7 @@ async function handleApi(request, response, pathname, search) {
           return;
         }
         const configuration = normalizeWidgetConfiguration(widgetType, { ...configurationInput, name });
+        await assertEntitlement(pool, workspaceId, "widgets", 1);
         const result = await pool.query(
           `INSERT INTO business_widgets
              (workspace_id, name, widget_type, configuration, created_by, updated_by)
@@ -4065,6 +4409,769 @@ async function handleApi(request, response, pathname, search) {
       }
       console.error("Widget request failed:", error.code || error.message);
       sendJson(response, 503, { error: "Widget data could not be saved." });
+    }
+    return;
+  }
+
+  const privacyMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/privacy\/(requests|export|deletion|retention|close)(?:\/(\d+))?$/,
+  );
+  if (privacyMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Privacy and account controls are temporarily unavailable." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage privacy requests." });
+        return;
+      }
+      const [, workspaceId, resource, recordId] = privacyMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const readPermission = await requireWorkspacePermission(pool, session.user.id, workspaceId, "records.read");
+      if (request.method === "GET" && !readPermission) {
+        sendJson(response, 403, { error: "You do not have permission to view privacy requests." });
+        return;
+      }
+      if (request.method !== "GET") {
+        const managePermission = await requireWorkspacePermission(pool, session.user.id, workspaceId, "workspace.manage");
+        if (!managePermission) {
+          sendJson(response, 403, { error: "You do not have permission to manage privacy requests." });
+          return;
+        }
+      }
+
+      if (request.method === "GET" && resource === "requests") {
+        const result = await pool.query(
+          `SELECT id, request_type, status, details, completed_at, created_at, updated_at
+           FROM data_subject_requests
+           WHERE workspace_id=$1
+           ORDER BY created_at DESC LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { requests: result.rows });
+        return;
+      }
+      if (request.method === "GET" && resource === "retention") {
+        const result = await pool.query(
+          "SELECT retention_days, legal_hold, updated_at FROM data_retention_policies WHERE workspace_id=$1",
+          [workspaceId],
+        );
+        sendJson(response, 200, {
+          retention: result.rows[0] || {
+            retention_days: 2555,
+            legal_hold: false,
+            updated_at: null,
+          },
+          policyStatus: "default_not_verified",
+        });
+        return;
+      }
+      if (request.method === "POST" && ["export", "deletion", "correction"].includes(resource)) {
+        const body = await readJson(request);
+        const requestType = resource === "export" ? "export" : resource === "deletion" ? "erasure" : "correction";
+        const details = typeof body.details === "string" ? body.details.trim().slice(0, 5000) : "";
+        if (requestType === "erasure" && details.length < 10) {
+          sendJson(response, 400, { error: "Describe the deletion scope before submitting the request." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO data_subject_requests
+             (workspace_id, requester_user_id, request_type, details)
+           VALUES ($1,$2,$3,$4)
+           RETURNING id, request_type, status, details, created_at, updated_at`,
+          [workspaceId, session.user.id, requestType, details],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: `privacy.${requestType}.request`,
+          resource: "data_subject_request",
+          resourceId: result.rows[0].id,
+        });
+        sendJson(response, 202, {
+          request: result.rows[0],
+          message: "Privacy request submitted for review. VERITY must not treat it as completed until authorized staff process it.",
+        });
+        return;
+      }
+      if (request.method === "POST" && resource === "retention") {
+        const body = await readJson(request);
+        const retentionDays = Number(body.retentionDays);
+        if (!Number.isInteger(retentionDays) || retentionDays < 30 || retentionDays > 3650) {
+          sendJson(response, 400, { error: "Retention days must be an integer from 30 to 3650." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO data_retention_policies
+             (workspace_id, retention_days, legal_hold, updated_by)
+           VALUES ($1,$2,$3,$4)
+           ON CONFLICT (workspace_id)
+           DO UPDATE SET retention_days=EXCLUDED.retention_days,
+                         legal_hold=EXCLUDED.legal_hold,
+                         updated_by=EXCLUDED.updated_by,
+                         updated_at=now()
+           RETURNING *`,
+          [workspaceId, retentionDays, body.legalHold === true, session.user.id],
+        );
+        sendJson(response, 200, { retention: result.rows[0] });
+        return;
+      }
+      if (request.method === "POST" && resource === "close") {
+        const body = await readJson(request);
+        if (workspace.role !== "owner") {
+          sendJson(response, 403, { error: "Only the workspace owner can request closure." });
+          return;
+        }
+        const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 5000) : "";
+        if (reason.length < 10) {
+          sendJson(response, 400, { error: "Provide at least 10 characters describing the closure reason." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO workspace_closure_requests
+             (workspace_id, requester_user_id, reason)
+           VALUES ($1,$2,$3)
+           RETURNING id, status, reason, effective_at, created_at, updated_at`,
+          [workspaceId, session.user.id, reason],
+        );
+        await writeAudit(pool, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "workspace.closure.request",
+          resource: "workspace_closure_request",
+          resourceId: result.rows[0].id,
+        });
+        sendJson(response, 202, {
+          request: result.rows[0],
+          message: "Closure request submitted. The workspace remains active until authorized completion.",
+        });
+        return;
+      }
+      sendJson(response, 405, { error: "Method not allowed." });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Privacy request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Privacy request could not be processed." });
+    }
+    return;
+  }
+
+  const billingMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/billing\/(overview|plans|subscription|usage|invoices|billing-profile|checkout)(?:\/([^/]+))?$/,
+  );
+  if (billingMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Billing database is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage billing." });
+        return;
+      }
+      const [, workspaceId, resource, resourceId] = billingMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const readOnly = request.method === "GET";
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        workspaceId,
+        readOnly ? "records.read" : "workspace.manage",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have billing permission." });
+        return;
+      }
+
+      if (request.method === "GET" && resource === "plans") {
+        const result = await pool.query(
+          `SELECT id, code, name, description, status, billing_cycles, currency,
+                  monthly_amount_minor, annual_amount_minor, trial_days, entitlements,
+                  created_at, updated_at
+           FROM subscription_plans
+           WHERE status='active'
+           ORDER BY monthly_amount_minor, annual_amount_minor, id`,
+        );
+        sendJson(response, 200, { plans: result.rows });
+        return;
+      }
+      if (request.method === "GET" && resource === "subscription") {
+        const subscription = await ensureSubscription(pool, workspaceId);
+        const usage = await getUsage(pool, workspaceId, subscription);
+        sendJson(response, 200, { subscription, usage });
+        return;
+      }
+      if (request.method === "GET" && resource === "usage") {
+        const subscription = await ensureSubscription(pool, workspaceId);
+        const usage = await getUsage(pool, workspaceId, subscription);
+        const limits = subscription.entitlements || {};
+        const configuredUsage = {};
+        for (const [featureKey, label] of Object.entries(BILLING_FEATURES)) {
+          const limit = Object.prototype.hasOwnProperty.call(limits, featureKey)
+            ? limits[featureKey]
+            : (featureKey === "advanced_analytics" || featureKey === "integrations" ? false : -1);
+          configuredUsage[featureKey] = {
+            label,
+            used: usage.usage[featureKey] || 0,
+            limit,
+          };
+        }
+        sendJson(response, 200, {
+          periodStart: usage.periodStart,
+          periodEnd: usage.periodEnd,
+          usage: configuredUsage,
+        });
+        return;
+      }
+      if (request.method === "GET" && resource === "invoices") {
+        if (resourceId) {
+          const found = await pool.query(
+            `SELECT id, kind, invoice_reference, amount_minor, currency, status,
+                    subtotal_minor, tax_minor, tax_details, refund_minor,
+                    billing_period_start, billing_period_end, provider_reference,
+                    created_at
+             FROM billing_records_phase8
+             WHERE workspace_id=$1 AND id=$2`,
+            [workspaceId, resourceId],
+          );
+          if (!found.rowCount) {
+            sendJson(response, 404, { error: "Invoice or transaction not found in this workspace." });
+            return;
+          }
+          const record = found.rows[0];
+          const pdf = toPdf({
+            name: record.invoice_reference || `VERITY billing record ${record.id}`,
+            reportType: "billing",
+            generatedAt: record.created_at,
+            data: {
+              invoiceReference: record.invoice_reference || record.provider_reference || String(record.id),
+              kind: record.kind,
+              status: record.status,
+              currency: record.currency || "INR",
+              amountMinor: record.amount_minor || 0,
+              subtotalMinor: record.subtotal_minor,
+              taxMinor: record.tax_minor,
+              taxDetails: record.tax_details,
+              refundMinor: record.refund_minor,
+              billingPeriodStart: record.billing_period_start,
+              billingPeriodEnd: record.billing_period_end,
+            },
+          });
+          const safeName = (record.invoice_reference || `billing-record-${record.id}`)
+            .replace(/[^a-z0-9_-]+/gi, "-")
+            .replace(/^-|-$/g, "")
+            .slice(0, 80);
+          response.writeHead(200, {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="${safeName}.pdf"`,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          });
+          response.end(pdf);
+          return;
+        }
+        const result = await pool.query(
+          `SELECT id, kind, invoice_reference, amount_minor, currency, status,
+                  subtotal_minor, tax_minor, tax_details, refund_minor,
+                  billing_period_start, billing_period_end, provider_reference,
+                  created_at, updated_at
+           FROM billing_records_phase8
+           WHERE workspace_id=$1 AND kind IN ('invoice','payment','refund','credit')
+           ORDER BY created_at DESC, id DESC LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { invoices: result.rows, records: result.rows });
+        return;
+      }
+      if (request.method === "GET" && resource === "billing-profile") {
+        const result = await pool.query(
+          "SELECT * FROM billing_profiles WHERE workspace_id=$1",
+          [workspaceId],
+        );
+        sendJson(response, 200, { billingProfile: result.rows[0] || null });
+        return;
+      }
+      if (request.method === "GET" && resource === "overview") {
+        const [subscriptionRow, usage, profile, invoices, planRows] = await Promise.all([
+          ensureSubscription(pool, workspaceId).then((value) => value),
+          pool.query(
+            "SELECT feature_key, used FROM subscription_usage WHERE workspace_id=$1 ORDER BY period_start DESC, feature_key LIMIT 200",
+            [workspaceId],
+          ),
+          pool.query("SELECT * FROM billing_profiles WHERE workspace_id=$1", [workspaceId]),
+          pool.query(
+            `SELECT id, kind, invoice_reference, amount_minor, currency, status,
+                    subtotal_minor, tax_minor, tax_details, refund_minor,
+                    provider_reference, created_at
+             FROM billing_records_phase8
+             WHERE workspace_id=$1
+             ORDER BY created_at DESC, id DESC LIMIT 20`,
+            [workspaceId],
+          ),
+          pool.query(
+            `SELECT id, code, name, description, billing_cycles, currency,
+                    monthly_amount_minor, annual_amount_minor, trial_days, entitlements
+             FROM subscription_plans WHERE status='active'
+             ORDER BY monthly_amount_minor, annual_amount_minor, id`,
+          ),
+        ]);
+        sendJson(response, 200, {
+          subscription: subscriptionRow,
+          usage: usage.rows,
+          billingProfile: profile.rows[0] || null,
+          invoices: invoices.rows,
+          plans: planRows.rows,
+          provider: {
+            name: "razorpay",
+            configured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+            testMode: process.env.RAZORPAY_TEST_MODE !== "false",
+            recurringPrepared: true,
+          },
+          deferred: {
+            analytics: true,
+            ai: true,
+            storeIntegrations: true,
+          },
+        });
+        return;
+      }
+
+      if (request.method === "POST" && resource === "billing-profile") {
+        const body = await readJson(request);
+        const billingName = typeof body.billingName === "string" ? body.billingName.trim().slice(0, 160) : "";
+        const billingEmail = typeof body.billingEmail === "string" ? body.billingEmail.trim().slice(0, 254) : "";
+        const billingPhone = typeof body.billingPhone === "string" ? body.billingPhone.trim().slice(0, 40) : "";
+        const gstin = typeof body.gstin === "string" ? body.gstin.trim().toUpperCase().slice(0, 15) : null;
+        if (billingEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(billingEmail)) {
+          sendJson(response, 400, { error: "Enter a valid billing email." });
+          return;
+        }
+        if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+          sendJson(response, 400, { error: "Enter a valid GSTIN or leave it blank." });
+          return;
+        }
+        const address = body.address && typeof body.address === "object" && !Array.isArray(body.address)
+          ? body.address
+          : {};
+        const result = await pool.query(
+          `INSERT INTO billing_profiles
+             (workspace_id,billing_name,billing_email,billing_phone,address,gstin,tax_exempt,updated_by)
+           VALUES ($1,$2,$3,$4,$5::jsonb,NULLIF($6,''),COALESCE($7,false),$8)
+           ON CONFLICT (workspace_id)
+           DO UPDATE SET billing_name=EXCLUDED.billing_name,
+                         billing_email=EXCLUDED.billing_email,
+                         billing_phone=EXCLUDED.billing_phone,
+                         address=EXCLUDED.address,
+                         gstin=EXCLUDED.gstin,
+                         tax_exempt=EXCLUDED.tax_exempt,
+                         updated_by=EXCLUDED.updated_by,
+                         updated_at=now()
+           RETURNING *`,
+          [
+            workspaceId,
+            billingName,
+            billingEmail,
+            billingPhone,
+            JSON.stringify(address),
+            gstin || "",
+            body.taxExempt === true,
+            session.user.id,
+          ],
+        );
+        await pool.query(
+          `INSERT INTO billing_audit_logs
+             (workspace_id,actor_user_id,action,metadata)
+           VALUES ($1,$2,'billing_profile.update',$3::jsonb)`,
+          [workspaceId, session.user.id, JSON.stringify({ gstinPresent: Boolean(gstin) })],
+        );
+        sendJson(response, 200, { billingProfile: result.rows[0] });
+        return;
+      }
+
+      if (request.method === "POST" && resource === "plans" && resourceId) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (request.method === "POST" && resource === "plans") {
+        const body = await readJson(request);
+        const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!/^[a-z0-9_-]{2,80}$/.test(code) || name.length < 2 || name.length > 160) {
+          sendJson(response, 400, { error: "Provide a valid plan code and name." });
+          return;
+        }
+        const cycles = Array.isArray(body.billingCycles)
+          ? body.billingCycles.filter((value) => value === "monthly" || value === "annual")
+          : ["monthly"];
+        if (!cycles.length) {
+          sendJson(response, 400, { error: "Select at least one billing cycle." });
+          return;
+        }
+        const entitlements = body.entitlements && typeof body.entitlements === "object" && !Array.isArray(body.entitlements)
+          ? body.entitlements
+          : {};
+        for (const [key, value] of Object.entries(entitlements)) {
+          if (!BILLING_FEATURES[key]) {
+            sendJson(response, 400, { error: `Unsupported entitlement key: ${key}` });
+            return;
+          }
+          if (typeof value !== "boolean" && !(Number.isInteger(value) && value >= -1)) {
+            sendJson(response, 400, { error: `Entitlement ${key} must be -1, zero or a positive integer, or a boolean.` });
+            return;
+          }
+        }
+        const monthlyAmount = Number(body.monthlyAmountMinor);
+        const annualAmount = Number(body.annualAmountMinor);
+        if (!Number.isInteger(monthlyAmount) || monthlyAmount < 0 ||
+            !Number.isInteger(annualAmount) || annualAmount < 0) {
+          sendJson(response, 400, { error: "Plan prices must be non-negative integer minor units." });
+          return;
+        }
+        const currency = typeof body.currency === "string" ? body.currency.trim().toUpperCase() : "INR";
+        if (!/^[A-Z]{3}$/.test(currency)) {
+          sendJson(response, 400, { error: "Currency must be a three-letter code." });
+          return;
+        }
+        const providerRefs = body.providerPlanRefs && typeof body.providerPlanRefs === "object" && !Array.isArray(body.providerPlanRefs)
+          ? body.providerPlanRefs
+          : {};
+        const trialDays = Number(body.trialDays);
+        if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365) {
+          sendJson(response, 400, { error: "Trial days must be an integer from 0 to 365." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO subscription_plans
+             (code,name,description,status,billing_cycles,currency,monthly_amount_minor,
+              annual_amount_minor,trial_days,entitlements,provider_plan_refs)
+           VALUES ($1,$2,$3,'active',$4::jsonb,$5,$6,$7,$8,$9::jsonb,$10::jsonb)
+           ON CONFLICT (code) DO UPDATE SET
+             name=EXCLUDED.name, description=EXCLUDED.description,
+             billing_cycles=EXCLUDED.billing_cycles, currency=EXCLUDED.currency,
+             monthly_amount_minor=EXCLUDED.monthly_amount_minor,
+             annual_amount_minor=EXCLUDED.annual_amount_minor,
+             trial_days=EXCLUDED.trial_days, entitlements=EXCLUDED.entitlements,
+             provider_plan_refs=EXCLUDED.provider_plan_refs, updated_at=now()
+           RETURNING *`,
+          [
+            code, name,
+            typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "",
+            JSON.stringify(cycles), currency, monthlyAmount, annualAmount, trialDays,
+            JSON.stringify(entitlements), JSON.stringify(providerRefs),
+          ],
+        );
+        await pool.query(
+          `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,metadata)
+           VALUES ($1,$2,'subscription_plan.configure',$3::jsonb)`,
+          [workspaceId, session.user.id, JSON.stringify({ planCode: code })],
+        );
+        sendJson(response, 200, { plan: result.rows[0] });
+        return;
+      }
+
+      if (request.method === "POST" && resource === "subscription") {
+        const body = await readJson(request);
+        const planCode = typeof body.planCode === "string" ? body.planCode.trim() : "";
+        const cycle = normalizeCycle(body.billingCycle);
+        const plan = await pool.query(
+          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active'",
+          [planCode],
+        );
+        if (!plan.rowCount) {
+          sendJson(response, 404, { error: "Subscription plan not found." });
+          return;
+        }
+        if (!Array.isArray(plan.rows[0].billing_cycles) || !plan.rows[0].billing_cycles.includes(cycle)) {
+          sendJson(response, 400, { error: "The selected billing cycle is not available for this plan." });
+          return;
+        }
+        const current = await ensureSubscription(pool, workspaceId);
+        if (plan.rows[0].code === "free") {
+          await withDatabaseTransaction(pool, async (client) => {
+            await client.query(
+              `UPDATE workspace_subscriptions
+               SET plan_id=$2, plan_code=$3, status='active', billing_cycle=$4,
+                   scheduled_plan_id=NULL, scheduled_billing_cycle=NULL,
+                   scheduled_effective_at=NULL, cancel_at_period_end=false,
+                   cancellation_effective_at=NULL, grace_ends_at=NULL,
+                   updated_by=$5, updated_at=now()
+               WHERE workspace_id=$1`,
+              [workspaceId, plan.rows[0].id, plan.rows[0].code, cycle, session.user.id],
+            );
+            await client.query(
+              `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,subscription_id,metadata)
+               VALUES ($1,$2,'subscription.change',$3,$4::jsonb)`,
+              [
+                workspaceId,
+                session.user.id,
+                current.id,
+                JSON.stringify({ fromPlanCode: current.plan_code, toPlanCode: plan.rows[0].code, cycle }),
+              ],
+            );
+          });
+          const updated = await ensureSubscription(pool, workspaceId);
+          sendJson(response, 200, { subscription: updated, scheduled: false, message: "Subscription changed to the free plan." });
+          return;
+        }
+        if (body.scheduleAtPeriodEnd === true && current.current_period_end) {
+          await pool.query(
+            `UPDATE workspace_subscriptions
+             SET scheduled_plan_id=$2, scheduled_billing_cycle=$3,
+                 scheduled_effective_at=$4, updated_by=$5, updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId, plan.rows[0].id, cycle, current.current_period_end, session.user.id],
+          );
+          await pool.query(
+            `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,subscription_id,metadata)
+             VALUES ($1,$2,'subscription.schedule_change',$3,$4::jsonb)`,
+            [
+              workspaceId,
+              session.user.id,
+              current.id,
+              JSON.stringify({ toPlanCode: plan.rows[0].code, cycle, effectiveAt: current.current_period_end }),
+            ],
+          );
+          sendJson(response, 200, {
+            scheduled: true,
+            effectiveAt: current.current_period_end,
+            message: "Plan change is scheduled for the end of the current billing period.",
+          });
+          return;
+        }
+        sendJson(response, 409, {
+          scheduled: false,
+          message: "Paid plan changes require an authorized Razorpay checkout or configured scheduled migration.",
+          provider: "razorpay",
+          configured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+        });
+        return;
+      }
+
+      if (request.method === "PATCH" && resource === "subscription") {
+        const body = await readJson(request);
+        const action = typeof body.action === "string" ? body.action : "";
+        const current = await ensureSubscription(pool, workspaceId);
+        if (action === "cancel") {
+          await pool.query(
+            `UPDATE workspace_subscriptions
+             SET cancel_at_period_end=true,
+                 cancellation_effective_at=COALESCE(current_period_end,now() + interval '1 month'),
+                 updated_by=$2, updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId, session.user.id],
+          );
+          await pool.query(
+            `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,subscription_id,metadata)
+             VALUES ($1,$2,'subscription.cancel_requested',$3,$4::jsonb)`,
+            [workspaceId, session.user.id, current.id, JSON.stringify({ providerCancellation: Boolean(current.provider_subscription_ref) })],
+          );
+          sendJson(response, 200, { message: "Cancellation is scheduled at the end of the paid period.", scheduled: true });
+          return;
+        }
+        if (action === "reactivate") {
+          if (current.plan_code !== "free" && current.provider_subscription_ref) {
+            await pool.query(
+              `UPDATE workspace_subscriptions
+               SET cancel_at_period_end=false,
+                   cancellation_effective_at=NULL,
+                   updated_by=$2,
+                   updated_at=now()
+               WHERE workspace_id=$1`,
+              [workspaceId, session.user.id],
+            );
+            await pool.query(
+              `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,subscription_id,metadata)
+               VALUES ($1,$2,'subscription.reactivate_requested',$3,'{"provider_authoritative":true}'::jsonb)`,
+              [workspaceId, session.user.id, current.id],
+            );
+            sendJson(response, 409, {
+              error: "Paid subscriptions cannot be locally activated. Reactivation requires a verified Razorpay provider event.",
+              providerAuthoritative: true,
+            });
+            return;
+          }
+          if (current.status === "cancelled" && current.plan_code !== "free") {
+            sendJson(response, 409, {
+              error: "Paid subscription reactivation is not available until the provider confirms the subscription.",
+            });
+            return;
+          }
+          await pool.query(
+            `UPDATE workspace_subscriptions
+             SET cancel_at_period_end=false, cancellation_effective_at=NULL,
+                 status=CASE WHEN status='cancelled' THEN 'active' ELSE status END,
+                 updated_by=$2, updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId, session.user.id],
+          );
+          await pool.query(
+            `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,subscription_id,metadata)
+             VALUES ($1,$2,'subscription.reactivate',$3,'{}'::jsonb)`,
+            [workspaceId, session.user.id, current.id],
+          );
+          sendJson(response, 200, { message: "Scheduled cancellation was reversed where possible." });
+          return;
+        }
+        sendJson(response, 400, { error: "Choose cancel or reactivate." });
+        return;
+      }
+
+      if (request.method === "POST" && resource === "checkout") {
+        const body = await readJson(request);
+        const planCode = typeof body.planCode === "string" ? body.planCode.trim() : "";
+        const cycle = normalizeCycle(body.billingCycle);
+        const plan = await pool.query(
+          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active'",
+          [planCode],
+        );
+        if (!plan.rowCount) {
+          sendJson(response, 404, { error: "Subscription plan not found." });
+          return;
+        }
+        if (plan.rows[0].code === "free") {
+          sendJson(response, 400, { error: "Free plans do not require checkout." });
+          return;
+        }
+        const keyId = process.env.RAZORPAY_KEY_ID;
+        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+        if (!keyId || !keySecret) {
+          sendJson(response, 503, {
+            error: "Razorpay is not configured.",
+            missing: [
+              !keyId ? "RAZORPAY_KEY_ID" : null,
+              !keySecret ? "RAZORPAY_KEY_SECRET" : null,
+              !process.env.RAZORPAY_WEBHOOK_SECRET ? "RAZORPAY_WEBHOOK_SECRET" : null,
+            ].filter(Boolean),
+            testMode: process.env.RAZORPAY_TEST_MODE !== "false",
+          });
+          return;
+        }
+        const providerPlanId =
+          plan.rows[0].provider_plan_refs?.[cycle] ||
+          plan.rows[0].provider_plan_refs?.[`razorpay_${cycle}`] ||
+          plan.rows[0].provider_plan_refs?.razorpay;
+        if (typeof providerPlanId !== "string" || !providerPlanId) {
+          sendJson(response, 409, { error: "This plan has no configured Razorpay plan ID for the selected cycle." });
+          return;
+        }
+        const subscription = await ensureSubscription(pool, workspaceId);
+        const checkoutReference = `VRT_${workspaceId}_${crypto.randomUUID()}`;
+        const totalCount = cycle === "annual" ? 10 : 120;
+        const razorpayResponse = await fetch("https://api.razorpay.com/v1/subscriptions", {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            plan_id: providerPlanId,
+            total_count: totalCount,
+            customer_notify: 1,
+            quantity: 1,
+            notes: {
+              workspaceId: String(workspaceId),
+              planCode: plan.rows[0].code,
+              billingCycle: cycle,
+              checkoutReference,
+            },
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const checkoutPayload = await razorpayResponse.json().catch(() => ({}));
+        if (!razorpayResponse.ok) {
+          console.error("Razorpay subscription creation failed:", checkoutPayload.error?.description || razorpayResponse.status);
+          sendJson(response, 502, { error: "Razorpay could not create the checkout subscription." });
+          return;
+        }
+        const providerRef = typeof checkoutPayload.id === "string" ? checkoutPayload.id : "";
+        if (!providerRef) {
+          sendJson(response, 502, { error: "Razorpay returned no subscription reference." });
+          return;
+        }
+        await withDatabaseTransaction(pool, async (client) => {
+          await client.query(
+            `UPDATE workspace_subscriptions
+             SET status='inactive',
+                 scheduled_plan_id=$2,
+                 scheduled_billing_cycle=$3,
+                 provider_subscription_ref=$4,
+                 payment_provider='razorpay',
+                 updated_by=$5,
+                 updated_at=now()
+             WHERE workspace_id=$1`,
+            [workspaceId, plan.rows[0].id, cycle, providerRef, session.user.id],
+          );
+          await client.query(
+            `INSERT INTO billing_records_phase8
+               (workspace_id,kind,amount_minor,currency,status,provider_reference,idempotency_key,metadata)
+             VALUES ($1,'payment',0,$2,'pending',$3,$3,$4::jsonb)
+             ON CONFLICT (workspace_id, provider_reference) WHERE provider_reference IS NOT NULL DO NOTHING`,
+            [
+              workspaceId,
+              plan.rows[0].currency,
+              providerRef,
+              JSON.stringify({
+                source: "razorpay_checkout",
+                planCode,
+                billingCycle: cycle,
+                checkoutReference,
+                simulated: false,
+              }),
+            ],
+          );
+          await client.query(
+            `INSERT INTO billing_audit_logs
+               (workspace_id,actor_user_id,action,subscription_id,metadata)
+             VALUES ($1,$2,'subscription.checkout_created',$3,$4::jsonb)`,
+            [
+              workspaceId,
+              session.user.id,
+              subscription.id,
+              JSON.stringify({ provider: "razorpay", providerReference: providerRef, planCode, billingCycle: cycle }),
+            ],
+          );
+        });
+        sendJson(response, 201, {
+          provider: "razorpay",
+          testMode: process.env.RAZORPAY_TEST_MODE !== "false",
+          subscriptionId: providerRef,
+          keyId,
+          checkoutReference,
+          status: "pending",
+          message: "Checkout subscription created. Paid status is activated only by a verified Razorpay webhook.",
+        });
+        return;
+      }
+      sendJson(response, 405, { error: "Method not allowed." });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Billing request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Billing data could not be loaded or saved." });
     }
     return;
   }

@@ -2140,6 +2140,187 @@
       const value = settings.security?.[securityKeys[index]];
       if (typeof value === "boolean") field.checked = value;
     });
+    try {
+      const privacy = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/privacy/retention`);
+      const retention = privacy.retention || {};
+      const retentionField = document.getElementById("privacy-retention-days");
+      const legalHoldField = document.getElementById("privacy-legal-hold");
+      if (retentionField) retentionField.value = Number(retention.retention_days || 2555);
+      if (legalHoldField) legalHoldField.checked = retention.legal_hold === true;
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+
+  async function loadSubscriptionBilling(workspaceId) {
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}/billing`;
+    const status = document.getElementById("billing-status");
+    try {
+      const result = await apiRequest(`${root}/overview`);
+      const subscription = result.subscription || {};
+      const planName = subscription.plan_name || "Free";
+      setText("#billing-plan-name", planName);
+      setText("#billing-plan-status", (subscription.status || "inactive").replaceAll("_", " "));
+      const cycle = subscription.billing_cycle || "monthly";
+      const cycleLabel = cycle === "annual" ? "annual" : "monthly";
+      const renewal = subscription.current_period_end
+        ? `Billed ${cycleLabel} · Next renewal ${new Date(subscription.current_period_end).toLocaleDateString()}`
+        : `Billed ${cycleLabel} · Renewal date not reported`;
+      setText("#billing-renewal", renewal);
+      const amount = cycle === "annual"
+        ? subscription.annual_amount_minor
+        : subscription.monthly_amount_minor;
+      setText("#billing-plan-price", amount === null || amount === undefined
+        ? "Price not configured"
+        : `${subscription.plan_currency === "INR" ? "₹" : `${subscription.plan_currency || "—"} `}${(Number(amount) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2})} / ${cycle === "annual" ? "year" : "month"}`);
+
+      const usageContainer = document.getElementById("billing-usage");
+      usageContainer.replaceChildren();
+      const usageMap = new Map((result.usage || []).map((item) => [item.feature_key, Number(item.used)]));
+      const entitlements = subscription.entitlements || {};
+      const priority = ["monthly_review_invitations", "locations", "team_members", "products", "widgets"];
+      priority.forEach((key) => {
+        if (!(key in entitlements) && key !== "monthly_review_invitations") return;
+        const limit = entitlements[key];
+        const used = usageMap.get(key) || 0;
+        const label = {
+          monthly_review_invitations: "Monthly invitations",
+          locations: "Locations",
+          team_members: "Team members",
+          products: "Products",
+          widgets: "Website widgets",
+        }[key];
+        const item = document.createElement("div");
+        item.className = "flex flex-col gap-1.5";
+        const limitText = limit === -1 ? "Unlimited" : String(limit);
+        const text = document.createElement("div");
+        text.className = "flex items-center justify-between gap-2";
+        const name = document.createElement("span");
+        name.className = "text-sm text-secondary-text";
+        name.textContent = label;
+        const value = document.createElement("span");
+        value.className = "text-sm tabular-nums";
+        value.textContent = `${used} / ${limitText}`;
+        text.append(name, value);
+        const track = document.createElement("div");
+        track.className = "h-2 w-full overflow-hidden rounded-full bg-surface-hover";
+        const bar = document.createElement("div");
+        bar.className = "h-full rounded-full bg-primary";
+        const percentage = typeof limit === "number" && limit > 0
+          ? Math.min(100, Math.max(0, used / limit * 100))
+          : 0;
+        bar.style.width = `${percentage}%`;
+        track.append(bar);
+        item.append(text, track);
+        usageContainer.append(item);
+      });
+
+      const providerStatus = document.getElementById("billing-provider-status");
+      if (providerStatus) {
+        providerStatus.textContent = result.provider.configured
+          ? `Razorpay is configured in ${result.provider.testMode ? "test" : "live"} mode. Activation requires a verified webhook.`
+          : "Razorpay is not configured. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. No payment is attempted.";
+      }
+
+      const planSelect = document.getElementById("billing-plan-select");
+      planSelect.replaceChildren();
+      (result.plans || []).forEach((plan) => {
+        const option = document.createElement("option");
+        option.value = plan.code;
+        const amountMinor = cycle === "annual" ? plan.annual_amount_minor : plan.monthly_amount_minor;
+        const priceText = amountMinor === 0
+          ? "₹0"
+          : amountMinor === null
+            ? "Price not configured"
+            : `${plan.currency === "INR" ? "₹" : `${plan.currency} `}${(Number(amountMinor) / 100).toFixed(2)}`;
+        option.textContent = `${plan.name} · ${priceText} / ${cycle === "annual" ? "year" : "month"}`;
+        option.selected = plan.code === (subscription.plan_code || "");
+        planSelect.append(option);
+      });
+
+      const comparison = document.getElementById("billing-plan-comparison");
+      comparison.replaceChildren();
+      (result.plans || []).forEach((plan) => {
+        const card = document.createElement("article");
+        card.className = "rounded border border-border p-4";
+        const title = document.createElement("h4");
+        title.className = "font-semibold";
+        title.textContent = plan.name;
+        const description = document.createElement("p");
+        description.className = "mt-1 text-sm text-secondary-text";
+        description.textContent = plan.description || "No plan description configured.";
+        const limits = document.createElement("ul");
+        limits.className = "mt-3 grid gap-1 text-sm";
+        Object.entries(plan.entitlements || {}).forEach(([key, value]) => {
+          if (!Object.prototype.hasOwnProperty.call({
+            monthly_review_invitations: true,
+            locations: true,
+            team_members: true,
+            widgets: true,
+            campaigns: true,
+            automations: true,
+            report_exports: true,
+          }, key)) return;
+          const line = document.createElement("li");
+          const label = key.replaceAll("_", " ");
+          line.textContent = `${label}: ${value === -1 ? "Unlimited" : value === true ? "Included" : value === false ? "Not included" : value}`;
+          limits.append(line);
+        });
+        card.append(title, description, limits);
+        comparison.append(card);
+      });
+
+      const profile = result.billingProfile;
+      if (profile) {
+        document.getElementById("billing-name").value = profile.billing_name || "";
+        document.getElementById("billing-email").value = profile.billing_email || "";
+        document.getElementById("billing-phone").value = profile.billing_phone || "";
+        document.getElementById("billing-gstin").value = profile.gstin || "";
+        document.getElementById("billing-address").value = profile.address
+          ? Object.values(profile.address).filter(Boolean).join(", ")
+          : "";
+        document.getElementById("billing-tax-exempt").checked = profile.tax_exempt === true;
+      }
+
+      const tbody = document.getElementById("billing-invoice-tbody");
+      tbody.replaceChildren();
+      if (!(result.invoices || []).length) {
+        appendEmptyRow(tbody, 5, "No transactions or invoices have been recorded.");
+      } else {
+        result.invoices.forEach((invoice) => {
+          const row = document.createElement("tr");
+          row.className = "hover:bg-surface-hover";
+          const reference = invoice.invoice_reference || invoice.provider_reference || `#${invoice.id}`;
+          const date = invoice.created_at ? new Date(invoice.created_at).toLocaleDateString() : "—";
+          const amount = Number(invoice.amount_minor || 0);
+          const amountText = `${invoice.currency === "INR" ? "₹" : `${invoice.currency || "—"} `}${(amount / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          [reference, date, amountText, invoice.status || "pending"].forEach((value, index) => {
+            const cell = document.createElement("td");
+            cell.className = `px-4 py-3.5 ${index >= 2 ? "text-right tabular-nums" : ""}`;
+            cell.textContent = value;
+            row.append(cell);
+          });
+          const downloadCell = document.createElement("td");
+          downloadCell.className = "px-4 py-3.5 text-right";
+          const download = document.createElement("a");
+          download.className = "text-primary hover:text-primary-hover";
+          download.textContent = "PDF";
+          download.href = `/api/workspaces/${encodeURIComponent(workspaceId)}/billing/invoices/${encodeURIComponent(invoice.id)}`;
+          download.setAttribute("download", "");
+          downloadCell.append(download);
+          row.append(downloadCell);
+          tbody.append(row);
+        });
+      }
+      document.getElementById("billing-reactivate-btn").classList.toggle(
+        "hidden",
+        !subscription.cancel_at_period_end,
+      );
+      if (status) status.textContent = `Current plan: ${planName}. Public review rankings and moderation rights are independent of subscription status.`;
+    } catch (error) {
+      if (status) status.textContent = `Billing data could not be loaded: ${error.message}`;
+      throw error;
+    }
   }
 
   async function loadReputationTools(workspaceId) {
@@ -3928,6 +4109,7 @@
       if (page === "issue_resolution_details") await loadIssueDetail(workspaceId);
       if (page === "reputation_tools_overview") await loadReputationTools(workspaceId);
       if (page === "website_widget_customisation") await loadWidgetBuilder(workspaceId);
+      if (page === "subscription_billing") await loadSubscriptionBilling(workspaceId);
       if (page === "review_collection_overview") {
         await loadCollectionOverview(workspaceId);
       }
@@ -5296,6 +5478,46 @@
       event.preventDefault(); event.stopImmediatePropagation();
       const main = document.querySelector("main");
       void saveWithToast("workspace_settings", getFormValues(main), "Workspace settings saved.");
+    } else if (id === "privacy-export-btn" || id === "privacy-delete-btn" || id === "workspace-close-btn" || id === "privacy-retention-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      if (!workspaceId) return showToast("Select a business workspace first.");
+      void (async () => {
+        try {
+          if (id === "privacy-retention-btn") {
+            await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/privacy/retention`, {
+              method: "POST",
+              body: JSON.stringify({
+                retentionDays: Number(document.getElementById("privacy-retention-days").value),
+                legalHold: document.getElementById("privacy-legal-hold").checked,
+              }),
+            });
+            showToast("Retention policy saved.");
+            return;
+          }
+          if (id === "workspace-close-btn") {
+            if (!window.confirm("Submit a workspace closure request? The workspace will remain active until authorized completion.")) return;
+            const details = document.getElementById("privacy-request-details").value.trim();
+            await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/privacy/close`, {
+              method: "POST",
+              body: JSON.stringify({ reason: details }),
+            });
+            showToast("Workspace closure request submitted.");
+            return;
+          }
+          const resource = id === "privacy-export-btn" ? "export" : "deletion";
+          const details = document.getElementById("privacy-request-details").value.trim();
+          await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/privacy/${resource}`, {
+            method: "POST",
+            body: JSON.stringify({ details }),
+          });
+          showToast(resource === "export"
+            ? "Personal data export request submitted for review."
+            : "Deletion request submitted for review.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
     } else if (id === "save-loc-modal") {
       event.preventDefault(); event.stopImmediatePropagation();
       const name = document.getElementById("new-loc-name").value.trim();
@@ -5479,9 +5701,76 @@
     } else if (button.dataset.widgetAction) {
       event.preventDefault(); event.stopImmediatePropagation();
       void handleWidgetAction(button.dataset.widgetAction, button);
+    } else if (id === "billing-save-profile-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      void apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/billing/billing-profile`, {
+        method: "POST",
+        body: JSON.stringify({
+          billingName: document.getElementById("billing-name").value.trim(),
+          billingEmail: document.getElementById("billing-email").value.trim(),
+          billingPhone: document.getElementById("billing-phone").value.trim(),
+          gstin: document.getElementById("billing-gstin").value.trim(),
+          taxExempt: document.getElementById("billing-tax-exempt").checked,
+          address: {
+            formatted: document.getElementById("billing-address").value.trim(),
+          },
+        }),
+      }).then(() => {
+        showToast("Billing information saved.");
+      }).catch((error) => showToast(error.message));
+    } else if (id === "billing-cancel-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!window.confirm("Schedule cancellation at the end of the current billing period? Existing data will remain available during the period.")) return;
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      void apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/billing/subscription`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "cancel" }),
+      }).then((result) => {
+        showToast(result.message);
+        return loadSubscriptionBilling(workspaceId);
+      }).catch((error) => showToast(error.message));
+    } else if (id === "billing-reactivate-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      void apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/billing/subscription`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "reactivate" }),
+      }).then((result) => {
+        showToast(result.message);
+        return loadSubscriptionBilling(workspaceId);
+      }).catch((error) => showToast(error.message));
+    } else if (id === "billing-change-plan-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      const planCode = document.getElementById("billing-plan-select").value;
+      const billingCycle = document.getElementById("billing-cycle").value;
+      if (!planCode) return showToast("Select a subscription plan.");
+      void apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/billing/subscription`, {
+        method: "POST",
+        body: JSON.stringify({ planCode, billingCycle, scheduleAtPeriodEnd: true }),
+      }).then(async (result) => {
+        if (result.scheduled) {
+          showToast(result.message);
+          await loadSubscriptionBilling(workspaceId);
+        } else if (result.provider) {
+          showToast(result.message);
+          if (planCode !== "free") {
+            const checkout = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/billing/checkout`, {
+              method: "POST",
+              body: JSON.stringify({ planCode, billingCycle }),
+            });
+            showDialog("Razorpay checkout prepared", document.createTextNode(
+              `${checkout.message} Subscription reference: ${checkout.subscriptionId}. No paid status has been activated.`,
+            ));
+          }
+        } else {
+          showToast(result.message);
+        }
+      }).catch((error) => showToast(error.message));
     } else if (button.textContent.toLowerCase().includes("update card")) {
       event.preventDefault(); event.stopImmediatePropagation();
-      showDialog("Payment provider not configured", document.createTextNode("Card updates and subscription payments require a configured billing provider, such as Stripe. No payment has been attempted."));
+      showDialog("Razorpay payment method", document.createTextNode("Card and mandate updates are handled only through a configured Razorpay checkout. No card details are stored by VERITY and no payment has been attempted."));
     } else if (button.textContent.toLowerCase().includes("sso") || button.textContent.toLowerCase().includes("passkey")) {
       event.preventDefault(); event.stopImmediatePropagation();
       showDialog("Sign-in method unavailable", document.createTextNode("This workspace currently supports email and password sign-in. An SSO or passkey provider has not been configured."));

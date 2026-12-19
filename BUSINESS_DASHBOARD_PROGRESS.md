@@ -192,6 +192,101 @@ Repository: `/Users/gokul/Documents/VerityBusiness`
 - No iframe-only embed, CDN deployment, origin-independent caching layer, production rate-limit service, or authenticated cross-tenant browser test was added. The endpoint uses in-process request throttling and a 30-second browser cache interval.
 - Public source links point to the existing public profile data endpoint. A consumer-facing HTML profile experience and cross-repository synchronization were not added here.
 
+## Phase 09 subscriptions & billing — current implementation
+
+**Status: Core Phase 09 infrastructure is implemented in source. Production migration and Razorpay credentials remain deployment-dependent. Analytics, AI and third-party store integrations remain deferred.**
+
+| Area | Implementation status |
+|---|---|
+| Subscription plans | Configurable normalized plans support monthly/annual cycles, minor-unit INR/future-currency prices, descriptions, trial days, entitlements and provider plan references. The migration seeds only a configurable `free` plan; no paid price is invented. Plan create/update, comparison and subscription actions are workspace/Billing APIs. |
+| Entitlements | Backend checks cover monthly invitations, locations, team members, products, services, widgets, campaigns, automations and report exports. Boolean entitlements cover future advanced analytics/integrations. Direct API mutations call the entitlement service, not only the UI. |
+| Usage | Billing-cycle usage events and idempotency keys are normalized. Invitation and report-export usage is counted once. Resource limits are recalculated from actual active records. Downgrades do not delete existing records; existing usage remains visible and new usage is blocked when allowed limits are exceeded. |
+| Subscription lifecycle | Active/trial/past-due/cancelled states, renewal periods, cancellation-at-period-end, reactivation, scheduled plan changes and grace-period fields are modeled. Past-due work blocks billable actions after a seven-day grace period. |
+| Razorpay preparation | Provider-independent payment records and a Razorpay subscription checkout call are prepared. Credentials are server-only. Checkout returns a pending provider reference and does not activate a paid plan. Native payment success is accepted only by a valid HMAC webhook. |
+| Webhooks and idempotency | Razorpay `x-razorpay-signature` verification, payload SHA-256 digest, provider event idempotency, payment/refund records and processed-event audit status are implemented. Tenant association is accepted only from signed workspace notes or an existing provider subscription reference. |
+| Billing profile and tax | Workspace billing name, email, phone, address, GSTIN validation and tax-exempt status persist. Invoice/payment/refund records support invoice references, tax breakdown fields and PDF download. A platform tax-rule table is included for future legal-rule configuration. |
+| Fair policy | Public ratings, ranking and moderation rights are independent of subscription state. Paid plans cannot remove negative reviews or purchase verified badges. The UI and progress record identify this explicitly. |
+| Deferred modules | Advanced analytics, AI and Shopify/WooCommerce/custom-store integrations remain disabled and are not activated by billing. |
+
+### Phase 09 database changes
+
+- Added forward-only `024_phase09_billing_subscriptions.sql` for configurable plans, entitlements, usage events, billing profiles, idempotent payment records, signed webhook events, billing audit logs and tax-rule readiness.
+- The migration was prepared on an isolated Neon temporary branch and the core tables, free plan row, usage tables and webhook tables were verified. The temporary branch was discarded without production application.
+- Production migration application is not performed until explicitly approved by the deployment process.
+
+### Phase 09 required configuration
+
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+- Optional `RAZORPAY_TEST_MODE=true|false`
+- Configure provider plan IDs in each plan's `provider_plan_refs` JSON (for example `{"monthly":"plan_x","annual":"plan_y"}`). The application does not infer or invent final prices.
+- Configure Razorpay's webhook to `/api/public/billing/webhooks/razorpay`.
+
+### Phase 09 validation
+
+- `npm run build`: passed.
+- `npm test`: 19 passed, 0 failed, 2 live database tests skipped by default.
+- Billing helper tests passed for cycle periods, invoice references, entitlements and HMAC-SHA256 signature validation.
+- JavaScript syntax and `git diff --check`: passed.
+- Neon temporary-branch migration core schema was created and verified. Temporary branch was discarded; production database remains unchanged.
+- Authenticated browser subscription creation, plan changes, Razorpay live/test checkout, direct API cross-tenant limits and real payment webhook browser workflows require a configured Neon Auth test account and real Razorpay sandbox credentials.
+
+### Phase 09 remaining limitations
+
+- No paid price or tax rule is final; tax and invoice calculations require local tax/legal review and configuration.
+- Razorpay recurring subscriptions require provider plan IDs and sandbox/live credentials.
+- PDF invoices use the existing text-PDF exporter and are transaction/invoice records, not a complete Indian GST e-invoice implementation.
+- Trial, grace and scheduled-change execution requires an authenticated billing worker or scheduled provider reconciliation.
+- Advanced analytics, AI and store integrations remain deferred.
+- The migration is prepared but not applied to production.
+
+## Phase 10 production readiness audit — 2026-12-20
+
+**Status: Audit complete; critical billing/security fixes were applied in source. The platform is not declared production-ready because live authenticated browser testing, external provider verification, database migration rollout and independent penetration/deployment validation remain incomplete.**
+
+### Security fixes applied
+
+- Restricted workspace/API mutations to an exact canonical or local application origin. Mutations without an `Origin` header are rejected rather than implicitly trusted.
+- Removed locally authoritative paid-subscription reactivation. Reactivation of a provider-managed paid plan requires provider confirmation; free-plan reactivation remains local.
+- Added database-row locking and atomic usage reservation for monthly invitation/report-export limits. Idempotent usage events prevent duplicate increments.
+- Added authenticated-mutation and authentication-proxy rate-limit counters. Public review/question/widget limits remain in place.
+- Added privacy request, retention, closure request, security-event and session-metadata schemas for future account/security workflows.
+- Retained server-side tenant membership and permission checks across private APIs.
+
+### Audit status
+
+| Area | Status |
+|---|---|
+| Authentication | Partial — Neon Auth proxy/session guard exists; live registration/login/logout/reset/2FA/session revocation not browser-verified. |
+| Workspace security | Partial — membership/role and selected cross-workspace isolation exist. Route-by-route and two-workspace authenticated testing remain incomplete. |
+| Account settings | Partial — workspace profile/preferences, privacy requests and closure requests exist; personal profile, owner transfer UI, session revocation UI and MFA UI are incomplete. |
+| Privacy protection | Partial — consent, masked PII, private evidence access boundaries and privacy request/retention/closure models exist. Actual erasure/export processing and DPDP legal review are not complete. |
+| Notifications/support | Partial — normalized notifications and support submission exist; ticket history, preferences and complete lifecycle require more work. |
+| Audit logs | Partial — existing audit logs cover many important writes; authentication/session and security-event metadata schemas are prepared but provider audit integration is unverified. |
+| Database/API security | Partial — input checks, parameterized queries, membership checks, origin checks, idempotency and basic rate limits exist. RLS, advanced threat-model validation and live load testing are not demonstrated. |
+| UI/experience | Partial — many normalized pages exist, but static sample/UrbanNest values remain on the original mock-heavy screens and several buttons/dialogs remain UI-only or provider-dependent. |
+| Performance/deployment | Partial — build, syntax and migration review pass. Production environment/worker/cache/reverse-proxy/load testing is not complete. |
+| External integrations | Deferred/unconfigured — Neon Auth is configured for this environment, but live auth browser acceptance and most provider/webhook credentials remain unverified. |
+
+### Phase 10 database changes
+
+- Added `025_phase10_privacy_account_security.sql` for privacy requests, retention policies, closure requests, security events and session metadata.
+- Migrations `024` and `025` were prepared on temporary Neon branches and core tables/constraints were verified. Temporary branches were discarded; neither migration was applied to production.
+
+### Remaining launch blockers
+
+1. Apply and independently test migrations `023`, `024` and `025` in staging, then production.
+2. Configure and verify Neon Auth production trusted origins, session cookie/security flags and test-account workflows.
+3. Configure Razorpay sandbox/live credentials and provider plan IDs; verify signed webhooks and recurring lifecycle events.
+4. Configure provider credentials for email/SMS/WhatsApp, or clearly keep those channels disabled.
+5. Complete authenticated two-workspace browser testing for direct URL/API cross-tenant access.
+6. Implement live 2FA/passkey/session revocation and account ownership transfer UI backed by the identity provider.
+7. Complete secure upload/storage or clearly keep private evidence/photo/video unavailable.
+8. Complete privacy export/erasure execution and legal review for Indian DPDP obligations.
+9. Remove remaining static sample names/values and UI-only actions from every public/dashboard screen.
+10. Verify Vercel production environment variables, TLS, worker execution, caching, backup/restore and monitoring.
+
 ## Foundation phase status — 2026-12-19
 
 The critical architectural foundation phase is in progress/completed to the extent supportable by the configured environment. Forward-only migrations 003–012 were applied to the configured Neon database without reset or destructive operations.

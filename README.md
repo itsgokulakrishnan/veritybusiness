@@ -70,19 +70,20 @@ Phase 08 — Website widgets:
 - [rollout pending] Apply `023_phase08_website_widgets.sql` to the production database and configure `WIDGET_SIGNING_SECRET` (32+ characters) and canonical HTTPS `PUBLIC_APP_URL`.
 - [limitation] Secure review-submission attribution, iframe-only embedding and a separate CDN are not implemented.
 
-Phase 09 — Team permissions, subscriptions, billing, notifications, security and support:
+Phase 09 — Subscriptions and billing:
 
-- [implemented] Role-backed workspace memberships and normalized governance tables/APIs
-- [implemented] Consent and audit-log foundations
-- [external configuration] Payment processor, tax invoicing and provider billing webhooks
-- [security review] Production auth, RLS/equivalent isolation, secret storage and legal review remain required
+- [implemented in source] Configurable plans, monthly/annual cycles, entitlements, usage tracking, plan changes, cancellation/reactivation, billing profiles and invoice/transaction records
+- [prepared] Razorpay checkout and signed webhook architecture; no paid state is activated without a verified provider event
+- [external configuration] `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional test mode and Razorpay plan IDs
+- [rollout pending] Apply `024_phase09_billing_subscriptions.sql`; configure tax rules and complete GST/invoice legal review
+- [deferred] Advanced analytics, AI and store integrations remain disabled
 
 Phase 10 — Integration testing and production readiness:
 
-- [implemented] Focused Node test suite for build, syntax and migration completeness
-- [known limitation] Database-backed auth, tenant isolation and provider integration tests require deployed Neon configuration
-- [known limitation] Responsive/accessibility, load/performance and security testing require a running configured environment
-- [external configuration] Production secrets, payment and communication providers, AI gateway, CDN/embed signing and monitoring
+- [audited] Security review, migration preview, origin validation and billing reactivation/usage fixes
+- [known limitation] Authenticated two-workspace browser testing, live provider webhooks and private evidence uploads are incomplete
+- [report] `PRODUCTION_READINESS_REPORT.md` records launch blockers and external configuration
+- [external configuration] Production secrets, payment and communication providers, CDN/embed signing and monitoring
 - [legal review] Indian DPDP and consumer communication requirements require professional legal review
 
 ## Phase 08 widget setup
