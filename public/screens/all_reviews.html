@@ -140,8 +140,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] text-primary shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-light tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-light tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -259,9 +259,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div>
             <div class="flex items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Customer Reviews</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Demo Data</span>
+              <span id="reviews-live-badge" data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Workspace Reviews</span>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Inspect, respond to, and manage moderation requests across all UrbanNest Interiors reviews.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Inspect and respond to reviews for the selected workspace.</p>
           </div>
           <button id="export-csv-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg self-start">
             <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">download</span>
@@ -273,19 +273,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-1.5 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Total Reviews</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">2,450</p>
+            <p id="reviews-stat-total" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-1.5 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Average Rating</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4.6 / 5</p>
+            <p id="reviews-stat-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-1.5 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Unanswered Reviews</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-medium-text tabular-nums">18</p>
+            <p id="reviews-stat-awaiting" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-medium-text tabular-nums">—</p>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-1.5 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Verified Reviews</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">1,984 (81%)</p>
+            <p id="reviews-stat-verified" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">—</p>
           </article>
         </section>
 
@@ -298,8 +298,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <button type="button" data-tab="unverified" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Unverified</button>
             <button type="button" data-tab="positive" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Positive (4–5★)</button>
             <button type="button" data-tab="critical" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Critical (1–2★)</button>
-            <button type="button" data-tab="unanswered" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Unanswered (18)</button>
-            <button type="button" data-tab="reported" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Reported (2)</button>
+            <button type="button" data-tab="unanswered" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Awaiting response (<span id="reviews-tab-unanswered-count">0</span>)</button>
+            <button type="button" data-tab="reported" class="rev-tab pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Reported (<span id="reviews-tab-reported-count">0</span>)</button>
           </div>
 
           <!-- Search & Filter Controls -->
@@ -323,8 +323,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </select>
             <select id="filter-status" aria-label="Filter by response status" class="rounded border border-border bg-surface text-body-sm text-on-surface px-3 py-1.5 focus:border-primary">
               <option value="all">All Response Status</option>
-              <option value="Pending">Pending Reply</option>
-              <option value="Responded">Responded</option>
+              <option value="awaiting_response">Awaiting response</option>
+              <option value="responded">Responded</option>
+              <option value="unread">Unread</option>
+              <option value="reported">Reported</option>
             </select>
           </div>
 
@@ -333,16 +335,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="bg-surface-subtle border-b border-border">
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Customer</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Rating</span></th>
+                  <th scope="col" data-review-sort="customer" class="px-4 py-3 text-secondary-text cursor-pointer"><span data-design-text-token="label-md" class="font-label text-label-md">Customer ↕</span></th>
+                  <th scope="col" data-review-sort="rating" class="px-4 py-3 text-secondary-text cursor-pointer"><span data-design-text-token="label-md" class="font-label text-label-md">Rating ↕</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Review Title &amp; Excerpt</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Verification</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Date</span></th>
+                  <th scope="col" data-review-sort="date" class="px-4 py-3 text-secondary-text cursor-pointer"><span data-design-text-token="label-md" class="font-label text-label-md">Date ↕</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Status</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Actions</span></th>
                 </tr>
               </thead>
-              <tbody id="reviews-tbody" class="divide-y divide-border">
+              <tbody id="reviews-tbody" hidden class="divide-y divide-border">
                 <tr class="review-row hover:bg-surface-hover" data-verified="true" data-rating="5" data-status="Responded" data-category="Delivery" data-reported="false">
                   <td class="px-4 py-3.5 align-top">
                     <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena Vance</p>
@@ -456,6 +458,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <section id="questions" class="bg-surface border border-border rounded-md shadow-sm p-5 flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-headline text-headline-md text-on-surface">Customer Questions</h2>
+              <p class="mt-1 text-sm text-secondary-text">Answer incoming business, product and service questions. Published answers are exposed through the public profile API.</p>
+            </div>
+            <input id="question-search" type="search" aria-label="Search customer questions" placeholder="Search questions…" class="rounded border border-border px-3 py-2 text-sm">
+          </div>
+          <div id="review-questions-list" class="flex flex-col gap-3" aria-live="polite">
+            <p class="rounded border border-border bg-surface p-5 text-sm text-secondary-text">Loading customer questions…</p>
           </div>
         </section>
       </main>

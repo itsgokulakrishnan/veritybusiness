@@ -146,7 +146,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
               </div>
               <div class="min-w-0">
-                <p id="workspace-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
+                <p id="workspace-name" data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
                 <p id="workspace-branch" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
               </div>
             </div>
@@ -198,7 +198,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
 
           <a href="/screens/review_detail_response.html" data-nav-item="Responses" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
@@ -207,7 +207,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
 
@@ -225,7 +225,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </span>
           </a>
 
-          <a href="/screens/customer_feedback_issue_tracking.html" data-nav-item="Customers" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
+          <a href="/screens/catalog_management.html" data-nav-item="Products &amp; Orders" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">inventory_2</span>
+              <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Products &amp; Orders</span>
+            </span>
+          </a>
+
+          <a href="/screens/customer_management.html" data-nav-item="Customers" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
             <span class="flex items-center gap-2.5 min-w-0">
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">group</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Customers</span>
@@ -325,15 +332,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Notifications</span>
                 <button type="button" id="mark-read-btn" class="font-label text-label-md text-primary hover:text-primary-hover">Mark all read</button>
               </div>
-              <div class="divide-y divide-border">
-                <div class="px-4 py-3 hover:bg-surface-hover">
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">New 2-star critical review from <span class="font-medium">Devon Patel</span> requires response.</p>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text mt-1 tabular-nums">18 minutes ago</p>
-                </div>
-                <div class="px-4 py-3 hover:bg-surface-hover">
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Q4 Post-Delivery invite batch reached <span class="font-medium tabular-nums">34.8%</span> conversion.</p>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text mt-1 tabular-nums">2 hours ago</p>
-                </div>
+              <div id="dashboard-notification-list" class="divide-y divide-border">
+                <p class="px-4 py-3 text-sm text-secondary-text">Loading notifications…</p>
               </div>
             </div>
           </div>
@@ -416,9 +416,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </header>
             <div class="flex items-baseline justify-between gap-2">
-              <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4.6<span class="text-body-md text-secondary-text font-normal"> / 5</span></p>
+              <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span id="kpi-rating-delta" data-design-text-token="label-sm" class="inline-flex items-center gap-0.5 font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded tabular-nums">
-                <span class="material-symbols-outlined text-[13px]" aria-hidden="true">arrow_upward</span>+0.2
+                Current period
               </span>
             </div>
           </article>
@@ -432,9 +432,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </header>
             <div class="flex items-baseline justify-between gap-2">
-              <p id="kpi-total" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">2,450</p>
+              <p id="kpi-total" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span data-design-text-token="label-sm" class="inline-flex items-center gap-0.5 font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded tabular-nums">
-                <span class="material-symbols-outlined text-[13px]" aria-hidden="true">arrow_upward</span>+8.1%
+                Workspace total
               </span>
             </div>
           </article>
@@ -448,9 +448,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </header>
             <div class="flex items-baseline justify-between gap-2">
-              <p id="kpi-new" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">184</p>
+              <p id="kpi-new" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span id="kpi-new-delta" data-design-text-token="label-sm" class="inline-flex items-center gap-0.5 font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded tabular-nums">
-                <span class="material-symbols-outlined text-[13px]" aria-hidden="true">arrow_upward</span>+14.2%
+                Selected period
               </span>
             </div>
           </article>
@@ -464,9 +464,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </header>
             <div class="flex items-baseline justify-between gap-2">
-              <p id="kpi-rate" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">92%</p>
+              <p id="kpi-rate" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span data-design-text-token="label-sm" class="inline-flex items-center gap-0.5 font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded tabular-nums">
-                <span class="material-symbols-outlined text-[13px]" aria-hidden="true">arrow_upward</span>+3.5%
+                Workspace total
               </span>
             </div>
           </article>
@@ -480,9 +480,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </header>
             <div class="flex items-baseline justify-between gap-2">
-              <p id="kpi-pending" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">18</p>
+              <p id="kpi-pending" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span data-design-text-token="label-sm" class="inline-flex items-center gap-0.5 font-label text-label-sm text-on-medium-light bg-medium-light px-1.5 py-0.5 rounded tabular-nums">
-                3 critical
+                Current period
               </span>
             </div>
           </article>
@@ -505,7 +505,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </header>
 
             <!-- Rating Trend SVG View -->
-            <div id="chart-rating-view" class="flex flex-col gap-3">
+            <div id="chart-rating-view" hidden class="flex flex-col gap-3">
               <div class="w-full overflow-x-auto">
                 <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly rating trend from 4.3 to 4.6">
                   <!-- Horizontal Gridlines -->
@@ -550,7 +550,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <!-- Review Volume SVG View (Hidden by default) -->
-            <div id="chart-volume-view" class="hidden flex-col gap-3">
+            <div id="chart-volume-view" hidden class="hidden flex-col gap-3">
               <div class="w-full overflow-x-auto">
                 <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly review volume bars">
                   <line x1="44" y1="24" x2="660" y2="24" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
@@ -587,33 +587,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <div class="flex flex-col gap-2">
                 <div class="flex items-center justify-between">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Verified vs. Unverified Reviews</span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">81% Verified</span>
+                  <span id="verified-summary-percent" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
                 </div>
                 <div class="w-full h-2.5 rounded-full bg-surface-hover overflow-hidden flex">
-                  <div class="h-full bg-primary" style="width: 81%;" title="Verified: 1,984"></div>
-                  <div class="h-full bg-border-strong" style="width: 19%;" title="Unverified: 466"></div>
+                  <div id="verified-summary-bar" class="h-full bg-primary" style="width: 0%;"></div>
+                  <div id="unverified-summary-bar" class="h-full bg-border-strong" style="width: 0%;"></div>
                 </div>
                 <div class="flex items-center justify-between text-secondary-text">
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Verified: 1,984 (4.7 avg)</span>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Unverified: 466 (4.2 avg)</span>
+                  <span id="verified-summary-count" data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Verified: —</span>
+                  <span id="unverified-summary-count" data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Unverified: —</span>
                 </div>
               </div>
 
               <div class="flex flex-col gap-2">
-                <div class="flex items-center justify-between">
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Review Sentiment Breakdown</span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light tabular-nums">84% Positive</span>
-                </div>
-                <div class="w-full h-2.5 rounded-full bg-surface-hover overflow-hidden flex">
-                  <div class="h-full bg-positive" style="width: 84%;" title="Positive: 84%"></div>
-                  <div class="h-full bg-medium" style="width: 10%;" title="Neutral: 10%"></div>
-                  <div class="h-full bg-negative" style="width: 6%;" title="Critical: 6%"></div>
-                </div>
-                <div class="flex items-center justify-between text-secondary-text">
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Pos: 2,058</span>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Neu: 245</span>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm tabular-nums">Crit: 147</span>
-                </div>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Review Sentiment Breakdown</span>
+                <p class="text-sm text-secondary-text">Sentiment analysis is not configured; no sentiment data is available.</p>
               </div>
             </div>
           </article>
@@ -624,33 +612,33 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
               <header class="flex items-center justify-between">
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Rating Distribution</h3>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">2,450 total</span>
+                <span id="rating-distribution-total" data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">— reviews in selected period</span>
               </header>
               <div class="flex flex-col gap-2.5">
                 <div class="flex items-center gap-3">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface w-10 tabular-nums">5 star</span>
-                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div class="h-full bg-positive rounded-full" style="width: 68%;"></div></div>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">1,666</span>
+                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div data-rating-bar="5" class="h-full bg-positive rounded-full" style="width: 0%;"></div></div>
+                  <span data-rating-count="5" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">—</span>
                 </div>
                 <div class="flex items-center gap-3">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface w-10 tabular-nums">4 star</span>
-                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div class="h-full bg-positive rounded-full" style="width: 16%;"></div></div>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">392</span>
+                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div data-rating-bar="4" class="h-full bg-positive rounded-full" style="width: 0%;"></div></div>
+                  <span data-rating-count="4" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">—</span>
                 </div>
                 <div class="flex items-center gap-3">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface w-10 tabular-nums">3 star</span>
-                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div class="h-full bg-medium rounded-full" style="width: 10%;"></div></div>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">245</span>
+                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div data-rating-bar="3" class="h-full bg-medium rounded-full" style="width: 0%;"></div></div>
+                  <span data-rating-count="3" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">—</span>
                 </div>
                 <div class="flex items-center gap-3">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface w-10 tabular-nums">2 star</span>
-                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div class="h-full bg-negative rounded-full" style="width: 4%;"></div></div>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">98</span>
+                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div data-rating-bar="2" class="h-full bg-negative rounded-full" style="width: 0%;"></div></div>
+                  <span data-rating-count="2" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">—</span>
                 </div>
                 <div class="flex items-center gap-3">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface w-10 tabular-nums">1 star</span>
-                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div class="h-full bg-negative rounded-full" style="width: 2%;"></div></div>
-                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">49</span>
+                  <div class="flex-1 h-2 rounded-full bg-background overflow-hidden"><div data-rating-bar="1" class="h-full bg-negative rounded-full" style="width: 0%;"></div></div>
+                  <span data-rating-count="1" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text w-12 text-right tabular-nums">—</span>
                 </div>
               </div>
             </article>
@@ -688,10 +676,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <header class="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Recent Reviews</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Latest verified and organic feedback across UrbanNest Interiors</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Latest feedback from the selected workspace</p>
               </div>
               <a href="/screens/all_reviews.html" class="inline-flex items-center gap-1 font-label text-label-md text-primary hover:text-primary-hover">
-                <span data-design-text-token="label-md">View all 2,450 reviews</span>
+                <span data-design-text-token="label-md">View all reviews</span>
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
               </a>
             </header>
@@ -707,7 +695,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                     <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Action</span></th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-border">
+                <tbody id="dashboard-reviews-tbody" hidden class="divide-y divide-border">
                   <tr class="hover:bg-surface-hover transition-colors duration-state-change">
                     <td class="px-4 py-3.5 align-top">
                       <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena Vance</p>
@@ -812,10 +800,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
             <header class="flex items-center justify-between border-b border-border pb-3">
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Action Centre</h3>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-light bg-primary-light px-2 py-0.5 rounded tabular-nums">4 items</span>
+              <span id="action-items-count" data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-light bg-primary-light px-2 py-0.5 rounded tabular-nums">—</span>
             </header>
 
-            <div class="flex flex-col gap-3">
+            <div id="dashboard-action-items" hidden class="flex flex-col gap-3">
               <div class="p-3.5 rounded border border-border bg-surface-subtle flex items-start justify-between gap-3">
                 <div>
                   <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">18 Unanswered Reviews</p>
@@ -966,12 +954,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
       });
 
-      // Date Range Switcher
-      const rangeData = {
-        '30d': { rating: '4.6', total: '2,450', newRev: '184', rate: '92%', pending: '18' },
-        '90d': { rating: '4.5', total: '2,450', newRev: '512', rate: '90%', pending: '18' },
-        'ytd': { rating: '4.6', total: '2,450', newRev: '1,420', rate: '91%', pending: '18' }
-      };
+      // Date range styling; workspace metrics are loaded by the shared runtime.
       document.querySelectorAll('.range-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
           document.querySelectorAll('.range-btn').forEach(function (b) {
@@ -980,11 +963,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           });
           btn.classList.add('bg-primary-light', 'text-on-primary-light');
           btn.classList.remove('text-secondary-text');
-          const d = rangeData[btn.getAttribute('data-range')];
-          document.getElementById('kpi-rating').innerHTML = d.rating + '<span class="text-body-md text-secondary-text font-normal"> / 5</span>';
-          document.getElementById('kpi-new').textContent = d.newRev;
-          document.getElementById('kpi-rate').textContent = d.rate;
-          showToast('Updated metrics for ' + btn.textContent);
         });
       });
 
@@ -1035,7 +1013,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       ['qa-respond-btn', 'ac-reply-btn'].forEach(function (id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', function () {
-          openReviewDrawer('Devon Patel|2.0|Verified|Dec 15, 2026|Linen sectional delivery was delayed by nine days without proactive tracking updates from support. The sofa itself is well built, but communication needs work.|');
+          location.assign('/screens/all_reviews.html');
         });
       });
 

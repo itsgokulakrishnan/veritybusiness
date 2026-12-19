@@ -39,13 +39,30 @@
       <section class="w-full rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8">
         <div class="mb-6">
           <p class="text-xs font-semibold uppercase tracking-wider text-primary">Your experience matters</p>
-          <h1 class="mt-2 text-2xl font-semibold">Write a review</h1>
-          <p class="mt-2 text-sm leading-6 text-secondary-text">Share honest feedback about your experience. Your review will be sent to the business for review.</p>
+          <h1 id="review-page-heading" class="mt-2 text-2xl font-semibold">Write a review</h1>
+          <p id="review-page-subheading" class="mt-2 text-sm leading-6 text-secondary-text">Share honest feedback about your experience. Your review will be sent to the business for review.</p>
         </div>
+        <p id="review-link-error" hidden role="alert" class="mb-4 text-sm text-red-700"></p>
         <form id="write-review-form" class="grid gap-5">
+          <p id="review-target-name" hidden class="rounded border border-border bg-background px-3 py-2 text-sm text-secondary-text"></p>
           <label class="grid gap-1.5 text-sm font-medium" for="review-customer-name">
             Your name
             <input id="review-customer-name" name="customerName" maxlength="100" autocomplete="name" required class="rounded border border-border-strong px-3 py-2 font-normal">
+          </label>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid gap-1.5 text-sm font-medium" for="review-customer-email">
+              Email (optional)
+              <input id="review-customer-email" name="email" type="email" maxlength="254" autocomplete="email" class="rounded border border-border-strong px-3 py-2 font-normal">
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium" for="review-customer-phone">
+              Phone (optional)
+              <input id="review-customer-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" class="rounded border border-border-strong px-3 py-2 font-normal">
+            </label>
+          </div>
+          <label class="grid gap-1.5 text-sm font-medium" for="review-order-reference">
+            Order reference (optional)
+            <input id="review-order-reference" name="orderReference" maxlength="160" autocomplete="off" class="rounded border border-border-strong px-3 py-2 font-normal">
+            <span class="text-xs font-normal text-secondary-text">If supplied with the same contact details used for the order, VERITY checks the business order record. The reference is not included in your public review.</span>
           </label>
           <fieldset>
             <legend class="mb-2 text-sm font-medium">Your rating</legend>
@@ -61,13 +78,17 @@
             Your review
             <textarea id="review-text" name="reviewText" rows="5" minlength="10" maxlength="5000" required placeholder="What went well? What could be improved?" class="rounded border border-border-strong px-3 py-2 font-normal"></textarea>
           </label>
+          <div id="review-custom-fields" class="grid gap-4"></div>
+          <section class="grid gap-2 rounded border border-border bg-background p-3 text-sm text-secondary-text">
+            <p>Photo, video and purchase-evidence uploads are temporarily unavailable because private file storage is not configured.</p>
+          </section>
           <p id="review-submission-error" hidden role="alert" class="text-sm text-red-700"></p>
           <div id="review-submission-success" hidden role="status" class="rounded border border-green-200 bg-green-50 p-4 text-sm text-green-900">
             Thank you. Your review was received and is pending business review.
           </div>
           <button type="submit" class="rounded bg-primary px-4 py-2.5 font-medium text-white hover:bg-primary-hover">Submit review</button>
         </form>
-        <p class="mt-5 text-xs leading-5 text-secondary-text">Please keep your review respectful and based on your genuine experience. Personal information is not required in the review text.</p>
+        <p class="mt-5 text-xs leading-5 text-secondary-text">Please keep your review respectful and based on your genuine experience. Contact details and order references are optional, used only for matching, and never included in the public review.</p>
       </section>
     </main>
     <script src="/app.js" defer></script>

@@ -135,11 +135,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace role</p>
             </div>
           </div>
         </div>
@@ -183,11 +183,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="p-3 border-t border-border flex flex-col gap-0.5">
         <div class="mt-2 pt-2 flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-current-user-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Workspace member</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Business team</p>
           </div>
         </div>
       </div>
@@ -221,37 +221,62 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <section class="bg-surface border border-border rounded-md p-6 shadow-sm flex flex-col gap-5">
             <div>
               <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Create Customer Invitation</h2>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-1">Select a channel and send a verified invitation.</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-1">Invite customers who have consented to receive an unbiased review request. Delivery requires a configured provider.</p>
             </div>
 
             <!-- Channel Selector -->
             <div class="inline-flex items-center bg-background border border-border rounded p-1 self-start">
-              <button type="button" data-channel="Email" class="ch-btn px-3 py-1.5 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md">Email</button>
-              <button type="button" data-channel="WhatsApp" class="ch-btn px-3 py-1.5 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md">WhatsApp</button>
-              <button type="button" data-channel="SMS" class="ch-btn px-3 py-1.5 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md">SMS</button>
+              <button type="button" data-channel="email" class="ch-btn px-3 py-1.5 rounded-sm bg-surface text-on-surface shadow-sm font-label text-label-md">Email</button>
+              <button type="button" data-channel="whatsapp" class="ch-btn px-3 py-1.5 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md">WhatsApp</button>
+              <button type="button" data-channel="sms" class="ch-btn px-3 py-1.5 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md">SMS</button>
             </div>
 
             <div class="flex flex-col gap-4">
               <div>
-                <label for="inv-campaign" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Campaign Name</label>
-                <input id="inv-campaign" type="text" value="December Delivery Follow-Up" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md">
+                <label for="inv-campaign" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Campaign (optional)</label>
+                <select id="inv-campaign" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md"><option value="">No campaign</option></select>
               </div>
               <div>
-                <label id="contact-label" for="inv-contact" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Customer Email</label>
-                <input id="inv-contact" type="text" placeholder="customer@domain.com" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md">
+                <label for="inv-customer" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Existing customer (optional)</label>
+                <select id="inv-customer" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md"><option value="">Enter contact details below</option></select>
               </div>
               <div>
-                <label for="inv-ref" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Transaction Reference (Optional)</label>
-                <input id="inv-ref" type="text" placeholder="ORD-UN-85104" class="mt-1.5 w-full rounded border border-border font-mono text-mono-sm px-3 py-2">
+                <label for="inv-order" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Eligible order (optional)</label>
+                <select id="inv-order" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md"><option value="">No order selected</option></select>
               </div>
               <div>
-                <label for="inv-msg" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Unbiased Invitation Message</label>
-                <textarea id="inv-msg" rows="4" class="mt-1.5 w-full rounded border border-border p-3 text-body-md">Hi there, thank you for choosing UrbanNest Interiors. We value honest feedback from every customer—please take 60 seconds to share your experience with us on Verity.</textarea>
+                <label id="contact-label" for="inv-contact" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Customer email</label>
+                <input id="inv-contact" type="email" maxlength="254" placeholder="customer@example.com" class="mt-1.5 w-full rounded border border-border px-3 py-2 text-body-md">
+              </div>
+              <div>
+                <label for="inv-msg" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Unbiased invitation message</label>
+                <textarea id="inv-msg" rows="4" maxlength="10000" class="mt-1.5 w-full rounded border border-border p-3 text-body-md" placeholder="Write an honest, non-incentivized invitation. Use {{customer_name}} to personalize."></textarea>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1 text-sm text-secondary-text" for="inv-schedule">Schedule (optional)
+                  <input id="inv-schedule" type="datetime-local" class="rounded border border-border px-3 py-2 text-on-surface">
+                </label>
+                <label class="grid gap-1 text-sm text-secondary-text" for="inv-location">Review target
+                  <select id="inv-location" class="rounded border border-border px-3 py-2 text-on-surface"><option value="">Business profile</option></select>
+                </label>
+              </div>
+              <label class="flex items-start gap-2 text-sm text-on-surface">
+                <input id="inv-consent" type="checkbox" class="mt-1 rounded border-border">
+                <span>I confirm this customer explicitly consented to receive review invitations on this channel. I will not target customers based on their likely rating.</span>
+              </label>
+              <p id="inv-provider-status" role="status" class="rounded border border-border bg-background p-3 text-sm text-secondary-text">Checking provider configuration…</p>
+              <p id="inv-result" role="status" class="text-sm text-secondary-text"></p>
+              <div id="invitation-history" class="grid gap-2" aria-live="polite"></div>
+              <div>
+                <label for="inv-csv" class="grid gap-1 text-sm text-secondary-text">Bulk CSV import
+                  <input id="inv-csv" type="file" accept=".csv,text/csv" class="rounded border border-border px-3 py-2 text-on-surface">
+                </label>
+                <p class="mt-1 text-xs text-secondary-text">CSV rows require name, email or phone, and an explicit consent_confirmed=true value. Imported invitations are saved as drafts and are never sent without a configured provider.</p>
               </div>
             </div>
 
             <div class="pt-3 border-t border-border flex items-center justify-end gap-3">
-              <button id="send-inv-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Send Invitation</button>
+              <button id="send-inv-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Save invitation</button>
             </div>
           </section>
 
@@ -264,16 +289,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="p-5 rounded border border-border bg-background flex flex-col gap-4">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm">UN</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">V</span>
                 </div>
                 <div>
-                  <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">UrbanNest Interiors</p>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">via VERITY Verified Invitations</p>
+                  <p id="inv-preview-business-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Business profile</p>
+                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Honest, unbiased customer feedback</p>
                 </div>
               </div>
-              <p id="preview-msg-body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Hi there, thank you for choosing UrbanNest Interiors. We value honest feedback from every customer—please take 60 seconds to share your experience with us on Verity.</p>
+              <p id="preview-msg-body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Your invitation preview will appear here.</p>
               <div class="pt-2">
-                <span class="inline-block px-4 py-2 rounded bg-primary text-on-primary font-label text-label-md">Leave an Honest Review</span>
+                <span class="inline-block px-4 py-2 rounded bg-primary text-on-primary font-label text-label-md">Share your experience</span>
               </div>
             </div>
           </section>
@@ -284,7 +309,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-primary-dark text-on-primary px-4 py-2.5 rounded-md shadow-lg flex items-center gap-2">
     <span class="material-symbols-outlined text-[18px] text-positive" aria-hidden="true">check_circle</span>
-    <span id="toast-msg" data-design-text-token="label-md" class="font-label text-label-md">Invitation sent</span>
+    <span id="toast-msg" data-design-text-token="label-md" class="font-label text-label-md">Invitation status</span>
   </div>
 
   <script>
@@ -316,9 +341,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           btn.classList.add('bg-surface', 'text-on-surface', 'shadow-sm');
           btn.classList.remove('text-secondary-text');
           const ch = btn.getAttribute('data-channel');
-          document.getElementById('preview-channel-badge').textContent = ch;
-          document.getElementById('contact-label').textContent = ch === 'Email' ? 'Customer Email' : 'Customer Phone Number';
-          document.getElementById('inv-contact').placeholder = ch === 'Email' ? 'customer@domain.com' : '+1 (555) 019-2834';
+          document.getElementById('preview-channel-badge').textContent = ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase();
+          document.getElementById('contact-label').textContent = ch === 'email' ? 'Customer email' : 'Customer phone number';
+          const contact = document.getElementById('inv-contact');
+          contact.type = ch === 'email' ? 'email' : 'tel';
+          contact.placeholder = ch === 'email' ? 'customer@example.com' : '+15550192834';
         });
       });
 
@@ -326,13 +353,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         document.getElementById('preview-msg-body').textContent = e.target.value;
       });
 
-      document.getElementById('send-inv-btn').addEventListener('click', function () {
-        const contact = document.getElementById('inv-contact').value.trim();
-        const t = document.getElementById('toast');
-        document.getElementById('toast-msg').textContent = contact ? 'Invitation sent to ' + contact : 'Please enter a customer email or phone number';
-        t.classList.remove('hidden');
-        setTimeout(function () { t.classList.add('hidden'); }, 2600);
-      });
     })();
   </script>
 

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Products, Services &amp; Orders — VERITY</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = { theme: { extend: {
+      colors: { primary: "#2457D6", "primary-hover": "#173EAA", "primary-dark": "#192D59", background: "#F6F8FC", surface: "#FFFFFF", "on-surface": "#19243A", "secondary-text": "#5A657A", border: "#E3E8F2", "negative-text": "#B8322E" },
+      fontFamily: { sans: ["Inter", "sans-serif"] },
+    } } };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="min-h-screen bg-background font-sans text-on-surface">
+  <header class="border-b border-border bg-surface">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <a href="/screens/business_overview_dashboard.html" class="font-bold tracking-tight text-primary-dark">VERITY <span class="font-normal text-secondary-text">/ Business</span></a>
+      <nav class="flex items-center gap-4 text-sm">
+        <a class="text-secondary-text hover:text-primary" href="/screens/business_overview_dashboard.html">Overview</a>
+        <a class="font-semibold text-primary" href="/screens/catalog_management.html">Catalog</a>
+        <a class="text-secondary-text hover:text-primary" href="/screens/customer_management.html">Customers</a>
+        <a class="text-secondary-text hover:text-primary" href="/screens/business_locations_overview.html">Locations</a>
+      </nav>
+    </div>
+  </header>
+  <main class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6">
+    <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-primary">Workspace catalog</p>
+        <h1 class="mt-1 text-2xl font-semibold">Products, services &amp; orders</h1>
+        <p class="mt-1 text-sm text-secondary-text">Manage catalog records and order history. No store connection is active.</p>
+      </div>
+      <a href="/screens/customer_feedback_issue_tracking.html" class="text-sm font-medium text-primary hover:text-primary-hover">Customer issues</a>
+    </section>
+
+    <nav class="flex gap-2 overflow-x-auto border-b border-border" aria-label="Catalog sections">
+      <button type="button" data-catalog-tab="products" class="border-b-2 border-primary px-3 py-2 text-sm font-semibold text-primary">Products</button>
+      <button type="button" data-catalog-tab="services" class="border-b-2 border-transparent px-3 py-2 text-sm text-secondary-text">Services</button>
+      <button type="button" data-catalog-tab="orders" class="border-b-2 border-transparent px-3 py-2 text-sm text-secondary-text">Orders</button>
+    </nav>
+
+    <section data-catalog-panel="products" class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Products</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="cursor-pointer rounded border border-border bg-surface px-3 py-2 text-sm hover:bg-background">Import CSV<input id="products-import" data-csv-import="products" type="file" accept=".csv,text/csv" class="sr-only"></label>
+          <a href="#" id="products-export" class="rounded border border-border bg-surface px-3 py-2 text-sm hover:bg-background">Export CSV</a>
+          <button type="button" id="product-add-toggle" class="rounded bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-hover">Add product</button>
+        </div>
+      </div>
+      <form id="product-form" hidden class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <input name="name" required minlength="2" maxlength="160" placeholder="Product name" class="rounded border-border text-sm">
+        <input name="brand" maxlength="160" placeholder="Brand" class="rounded border-border text-sm">
+        <input name="category" maxlength="120" placeholder="Category" class="rounded border-border text-sm">
+        <input name="sku" maxlength="120" placeholder="SKU" class="rounded border-border text-sm">
+        <input name="model" maxlength="160" placeholder="Model" class="rounded border-border text-sm">
+        <input name="indicativePrice" type="number" min="0" step="0.01" placeholder="Indicative price" class="rounded border-border text-sm">
+        <input name="currency" maxlength="3" value="USD" aria-label="Currency code" class="rounded border-border text-sm">
+        <select name="availability" class="rounded border-border text-sm">
+          <option value="unknown">Availability unknown</option><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option><option value="preorder">Pre-order</option><option value="discontinued">Discontinued</option>
+        </select>
+        <select name="status" class="rounded border-border text-sm"><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>
+        <select name="locationIds" id="product-locations" multiple class="min-h-24 rounded border-border text-sm" aria-label="Available locations"></select>
+        <textarea name="description" rows="3" maxlength="10000" placeholder="Description" class="rounded border-border text-sm sm:col-span-2"></textarea>
+        <textarea name="images" rows="2" placeholder="Public HTTPS image URLs, one per line" class="rounded border-border text-sm sm:col-span-2"></textarea>
+        <textarea name="variants" rows="2" placeholder="Variants, one per line: Name | SKU" class="rounded border-border text-sm"></textarea>
+        <input name="externalId" maxlength="200" placeholder="External product ID (optional)" class="rounded border-border text-sm">
+        <div class="flex gap-2 sm:col-span-2 lg:col-span-3"><button type="submit" class="rounded bg-primary px-4 py-2 text-sm font-medium text-white">Save product</button><button type="button" data-form-cancel class="rounded border border-border px-4 py-2 text-sm">Cancel</button></div>
+        <p class="text-xs text-secondary-text sm:col-span-2 lg:col-span-3">Product images must already be public HTTPS URLs. Private media uploads require configured storage.</p>
+      </form>
+      <div class="grid gap-2 sm:grid-cols-3">
+        <input id="products-search" placeholder="Search products, SKU or category" class="rounded border-border bg-surface text-sm">
+        <select id="products-status" class="rounded border-border bg-surface text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>
+        <input id="products-category" placeholder="Filter category" class="rounded border-border bg-surface text-sm">
+      </div>
+      <div class="overflow-x-auto rounded-lg border border-border bg-surface">
+        <table class="w-full min-w-[920px] text-left text-sm">
+          <thead class="bg-background text-secondary-text"><tr><th class="p-3">Product</th><th class="p-3">SKU / Model</th><th class="p-3">Price / Availability</th><th class="p-3">Locations</th><th class="p-3">Rating</th><th class="p-3 text-right">Actions</th></tr></thead>
+          <tbody id="products-tbody"><tr><td class="p-4 text-center text-secondary-text" colspan="6">Loading products…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between text-sm"><span id="products-page-status" class="text-secondary-text">—</span><div class="flex gap-2"><button type="button" id="products-prev" class="rounded border border-border px-3 py-1.5">Previous</button><button type="button" id="products-next" class="rounded border border-border px-3 py-1.5">Next</button></div></div>
+    </section>
+
+    <section data-catalog-panel="services" hidden class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-lg font-semibold">Services</h2><button type="button" id="service-add-toggle" class="rounded bg-primary px-3 py-2 text-sm font-medium text-white">Add service</button></div>
+      <form id="service-form" hidden class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <input name="name" required minlength="2" maxlength="160" placeholder="Service name" class="rounded border-border text-sm">
+        <input name="category" maxlength="120" placeholder="Category" class="rounded border-border text-sm">
+        <input name="indicativePrice" type="number" min="0" step="0.01" placeholder="Indicative price" class="rounded border-border text-sm">
+        <input name="currency" maxlength="3" value="USD" aria-label="Currency code" class="rounded border-border text-sm">
+        <select name="status" class="rounded border-border text-sm"><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select>
+        <select name="locationIds" id="service-locations" multiple class="min-h-24 rounded border-border text-sm" aria-label="Service locations"></select>
+        <textarea name="description" rows="3" maxlength="10000" placeholder="Description" class="rounded border-border text-sm sm:col-span-2"></textarea>
+        <input name="externalId" maxlength="200" placeholder="External service ID (optional)" class="rounded border-border text-sm">
+        <div class="flex gap-2 sm:col-span-2 lg:col-span-3"><button type="submit" class="rounded bg-primary px-4 py-2 text-sm font-medium text-white">Save service</button><button type="button" data-form-cancel class="rounded border border-border px-4 py-2 text-sm">Cancel</button></div>
+      </form>
+      <div class="grid gap-2 sm:grid-cols-2"><input id="services-search" placeholder="Search services" class="rounded border-border bg-surface text-sm"><select id="services-status" class="rounded border-border bg-surface text-sm"><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select></div>
+      <div class="overflow-x-auto rounded-lg border border-border bg-surface"><table class="w-full min-w-[760px] text-left text-sm"><thead class="bg-background text-secondary-text"><tr><th class="p-3">Service</th><th class="p-3">Category</th><th class="p-3">Indicative price</th><th class="p-3">Locations</th><th class="p-3">Rating</th><th class="p-3 text-right">Actions</th></tr></thead><tbody id="services-tbody"><tr><td class="p-4 text-center text-secondary-text" colspan="6">Loading services…</td></tr></tbody></table></div>
+      <div class="flex items-center justify-between text-sm"><span id="services-page-status" class="text-secondary-text">—</span><div class="flex gap-2"><button type="button" id="services-prev" class="rounded border border-border px-3 py-1.5">Previous</button><button type="button" id="services-next" class="rounded border border-border px-3 py-1.5">Next</button></div></div>
+    </section>
+
+    <section data-catalog-panel="orders" hidden class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-semibold">Orders</h2><p class="text-xs text-secondary-text">Manual and CSV records only; Shopify, WooCommerce and custom sync are not connected.</p></div><div class="flex gap-2"><label class="cursor-pointer rounded border border-border bg-surface px-3 py-2 text-sm">Import CSV<input id="orders-import" data-csv-import="orders" type="file" accept=".csv,text/csv" class="sr-only"></label><a id="orders-export" href="#" class="rounded border border-border bg-surface px-3 py-2 text-sm">Export CSV</a><button type="button" id="order-add-toggle" class="rounded bg-primary px-3 py-2 text-sm font-medium text-white">Record order</button></div></div>
+      <form id="order-form" hidden class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <input name="externalReference" required maxlength="160" placeholder="Order reference" class="rounded border-border text-sm">
+        <select name="customerId" id="order-customer" class="rounded border-border text-sm"><option value="">No linked customer</option></select>
+        <select name="locationId" id="order-location" class="rounded border-border text-sm"><option value="">No location</option></select>
+        <input name="orderDate" type="date" aria-label="Purchase date" class="rounded border-border text-sm">
+        <select name="status" class="rounded border-border text-sm"><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option><option value="refunded">Refunded</option></select>
+        <input name="fulfilledAt" type="date" aria-label="Delivery or service completion date" class="rounded border-border text-sm">
+        <select name="productId" id="order-product" class="rounded border-border text-sm"><option value="">Select product</option></select>
+        <select name="serviceId" id="order-service" class="rounded border-border text-sm"><option value="">Select service (optional)</option></select>
+        <input name="quantity" type="number" min="0.001" step="0.001" value="1" required placeholder="Quantity" class="rounded border-border text-sm">
+        <input name="unitPrice" type="number" min="0" step="0.01" value="0" required placeholder="Unit price" class="rounded border-border text-sm">
+        <input name="currency" maxlength="3" value="USD" placeholder="Currency" class="rounded border-border text-sm">
+        <div class="flex gap-2 sm:col-span-2 lg:col-span-4"><button type="submit" class="rounded bg-primary px-4 py-2 text-sm font-medium text-white">Save order</button><button type="button" data-form-cancel class="rounded border border-border px-4 py-2 text-sm">Cancel</button></div>
+      </form>
+      <div class="grid gap-2 sm:grid-cols-3"><input id="orders-search" placeholder="Search order reference or customer" class="rounded border-border bg-surface text-sm"><select id="orders-status" class="rounded border-border bg-surface text-sm"><option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option><option value="refunded">Refunded</option></select><select id="orders-sort" class="rounded border-border bg-surface text-sm"><option value="order_date">Purchase date</option><option value="created_at">Created</option><option value="status">Status</option></select></div>
+      <div class="overflow-x-auto rounded-lg border border-border bg-surface"><table class="w-full min-w-[800px] text-left text-sm"><thead class="bg-background text-secondary-text"><tr><th class="p-3">Order reference</th><th class="p-3">Customer</th><th class="p-3">Date / Location</th><th class="p-3">Items</th><th class="p-3">Status</th><th class="p-3">Review</th><th class="p-3">Action</th></tr></thead><tbody id="orders-tbody"><tr><td class="p-4 text-center text-secondary-text" colspan="7">Loading orders…</td></tr></tbody></table></div>
+      <div class="flex items-center justify-between text-sm"><span id="orders-page-status" class="text-secondary-text">—</span><div class="flex gap-2"><button type="button" id="orders-prev" class="rounded border border-border px-3 py-1.5">Previous</button><button type="button" id="orders-next" class="rounded border border-border px-3 py-1.5">Next</button></div></div>
+    </section>
+
+    <section class="rounded-lg border border-border bg-surface p-4">
+      <div class="flex items-center justify-between gap-3"><div><h2 class="font-semibold">Review collection links</h2><p class="text-sm text-secondary-text">Tokens are shown only when created. Revoked links stop accepting new submissions.</p></div><button type="button" id="refresh-review-links" class="rounded border border-border px-3 py-2 text-sm">Refresh</button></div>
+      <div id="review-links-list" class="mt-3 divide-y divide-border"><p class="py-3 text-sm text-secondary-text">Loading links…</p></div>
+    </section>
+
+    <div id="catalog-preview" hidden role="dialog" aria-modal="true" aria-labelledby="catalog-preview-title" class="fixed inset-0 z-50 grid place-items-center bg-primary-dark/40 p-4">
+      <section class="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-lg border border-border bg-surface p-6 shadow-xl">
+        <div class="flex items-center justify-between"><h2 id="catalog-preview-title" class="text-lg font-semibold">Public profile preview</h2><button type="button" id="catalog-preview-close" class="rounded border border-border px-3 py-1.5 text-sm">Close</button></div>
+        <div id="catalog-preview-content" class="mt-4"><p class="text-sm text-secondary-text">Loading preview…</p></div>
+      </section>
+    </div>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

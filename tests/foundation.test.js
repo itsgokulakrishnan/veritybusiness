@@ -1,0 +1,463 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { Pool } = require("pg");
+const { databaseUrlFromEnv } = require("../lib/database-url");
+
+const rolePermissions = {
+  owner: new Set(["workspace.manage", "members.manage", "records.read", "records.write", "records.delete"]),
+  admin: new Set(["workspace.manage", "members.manage", "records.read", "records.write", "records.delete"]),
+  review_manager: new Set(["records.read", "records.write"]),
+  customer_support: new Set(["records.read", "records.write"]),
+  marketing_manager: new Set(["records.read", "records.write"]),
+  analyst: new Set(["records.read"]),
+  developer: new Set(["records.read", "records.write"]),
+  member: new Set(["records.read", "records.write"]),
+  viewer: new Set(["records.read"]),
+};
+
+test("role permission matrix denies destructive/view-only cross-role actions", () => {
+  assert.equal(rolePermissions.owner.has("records.delete"), true);
+  assert.equal(rolePermissions.admin.has("members.manage"), true);
+  assert.equal(rolePermissions.viewer.has("records.read"), true);
+  assert.equal(rolePermissions.viewer.has("records.write"), false);
+  assert.equal(rolePermissions.analyst.has("records.delete"), false);
+});
+
+test("workspace and Phase 04/05 tenant isolation integration", { skip: process.env.FOUNDATION_INTEGRATION !== "1" }, async () => {
+  const connectionString = databaseUrlFromEnv("DATABASE_URL");
+  assert.ok(connectionString, "DATABASE_URL is required for foundation integration tests");
+  const pool = new Pool({ connectionString, max: 1 });
+  const client = await pool.connect();
+  const suffix = `${Date.now()}-${process.pid}`;
+  const accountA = `foundation-a-${suffix}`;
+  const accountB = `foundation-b-${suffix}`;
+  let workspaceA;
+  let workspaceB;
+  try {
+    await client.query("BEGIN");
+    const createdA = await client.query(
+      `INSERT INTO business_workspaces (owner_user_id, name, slug)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [accountA, "Foundation Test A", `foundation-a-${suffix}`],
+    );
+    workspaceA = createdA.rows[0].id;
+    const createdB = await client.query(
+      `INSERT INTO business_workspaces (owner_user_id, name, slug)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [accountB, "Foundation Test B", `foundation-b-${suffix}`],
+    );
+    workspaceB = createdB.rows[0].id;
+
+    await client.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role, status)
+       VALUES ($1, $2, 'owner', 'active'), ($3, $4, 'owner', 'active')`,
+      [workspaceA, accountA, workspaceB, accountB],
+    );
+    await client.query(
+      `INSERT INTO account_active_workspaces (user_id, workspace_id)
+       VALUES ($1, $2), ($3, $4)`,
+      [accountA, workspaceA, accountB, workspaceB],
+    );
+    const recordA = await client.query(
+      `INSERT INTO portal_records (owner_user_id, workspace_id, resource, data)
+       VALUES ($1, $2, 'business_profile', '{"private":"A"}')
+       RETURNING id`,
+      [accountA, workspaceA],
+    );
+    await client.query(
+      `INSERT INTO portal_records (owner_user_id, workspace_id, resource, data)
+       VALUES ($1, $2, 'business_profile', '{"private":"B"}')`,
+      [accountB, workspaceB],
+    );
+
+    const accountAView = await client.query(
+      `SELECT pr.id
+       FROM portal_records pr
+       JOIN workspace_memberships wm ON wm.workspace_id = pr.workspace_id
+       WHERE wm.user_id = $1 AND wm.status = 'active' AND pr.workspace_id = $2`,
+      [accountA, workspaceA],
+    );
+    const accountACannotReadB = await client.query(
+      `SELECT pr.id
+       FROM portal_records pr
+       JOIN workspace_memberships wm ON wm.workspace_id = pr.workspace_id
+       WHERE wm.user_id = $1 AND wm.status = 'active' AND pr.workspace_id = $2`,
+      [accountA, workspaceB],
+    );
+    assert.deepEqual(accountAView.rows.map((row) => String(row.id)), [String(recordA.rows[0].id)]);
+    assert.deepEqual(accountACannotReadB.rows, []);
+
+    const unauthorizedUpdate = await client.query(
+      `UPDATE portal_records
+       SET data = '{"private":"tampered"}'
+       WHERE workspace_id = $1
+         AND EXISTS (
+           SELECT 1 FROM workspace_memberships
+           WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'
+         )
+       RETURNING id`,
+      [workspaceB, accountA],
+    );
+    assert.equal(unauthorizedUpdate.rowCount, 0);
+
+    const reviewA = await client.query(
+      `INSERT INTO business_reviews (workspace_id, customer_name, rating, body)
+       VALUES ($1, 'Customer A', 1, 'Private review A')
+       RETURNING id`,
+      [workspaceA],
+    );
+    const reviewB = await client.query(
+      `INSERT INTO business_reviews (workspace_id, customer_name, rating, body)
+       VALUES ($1, 'Customer B', 5, 'Private review B')
+       RETURNING id`,
+      [workspaceB],
+    );
+    await client.query(
+      `INSERT INTO review_internal_notes (workspace_id, review_id, author_user_id, body)
+       VALUES ($1, $2, $3, 'Private note A')`,
+      [workspaceA, reviewA.rows[0].id, accountA],
+    );
+    await client.query(
+      `INSERT INTO review_responses
+         (workspace_id, business_review_id, author_user_id, body, status, published_at)
+       VALUES ($1, $2, $3, 'Official response A', 'published', now())`,
+      [workspaceA, reviewA.rows[0].id, accountA],
+    );
+    const dashboardRange = await client.query(
+      `SELECT count(*) FILTER (
+                WHERE status = 'published' AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+              )::int AS published_reviews,
+              count(*) FILTER (
+                WHERE status = 'published' AND is_verified
+                  AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+              )::int AS verified_reviews,
+              count(*) FILTER (
+                WHERE status = 'published' AND NOT is_verified
+                  AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+              )::int AS unverified_reviews,
+              count(*) FILTER (
+                WHERE status = 'published' AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+                  AND EXISTS (
+                    SELECT 1 FROM review_responses rr
+                    WHERE rr.workspace_id = business_reviews.workspace_id
+                      AND rr.business_review_id = business_reviews.id AND rr.status = 'published'
+                  )
+              )::int AS responded_reviews
+       FROM business_reviews
+       WHERE workspace_id = $1`,
+      [workspaceA, new Date(Date.now() - 86400000).toISOString(), new Date(Date.now() + 86400000).toISOString()],
+    );
+    assert.equal(dashboardRange.rows[0].published_reviews, 1);
+    assert.equal(dashboardRange.rows[0].verified_reviews, 0);
+    assert.equal(dashboardRange.rows[0].unverified_reviews, 1);
+    assert.equal(dashboardRange.rows[0].responded_reviews, 1);
+    const ratingDistribution = await client.query(
+      `SELECT round(rating)::int AS rating, count(*)::int AS count
+       FROM business_reviews
+       WHERE workspace_id = $1 AND status = 'published'
+       GROUP BY round(rating)`,
+      [workspaceA],
+    );
+    assert.deepEqual(ratingDistribution.rows.map((row) => [row.rating, row.count]), [[1, 1]]);
+    const workspaceAReviews = await client.query(
+      `SELECT br.id, rin.body AS private_note, rr.body AS response
+       FROM business_reviews br
+       LEFT JOIN review_internal_notes rin
+         ON rin.workspace_id = br.workspace_id AND rin.review_id = br.id
+       LEFT JOIN review_responses rr
+         ON rr.workspace_id = br.workspace_id AND rr.business_review_id = br.id
+       WHERE br.workspace_id = $1`,
+      [workspaceA],
+    );
+    assert.deepEqual(workspaceAReviews.rows.map((row) => String(row.id)), [String(reviewA.rows[0].id)]);
+    assert.equal(workspaceAReviews.rows[0].private_note, "Private note A");
+    assert.equal(workspaceAReviews.rows[0].response, "Official response A");
+    const workspaceBReview = await client.query(
+      "SELECT id FROM business_reviews WHERE workspace_id = $1",
+      [workspaceB],
+    );
+    assert.deepEqual(workspaceBReview.rows.map((row) => String(row.id)), [String(reviewB.rows[0].id)]);
+
+    const locationA = await client.query(
+      `INSERT INTO business_locations_phase4 (workspace_id, name)
+       VALUES ($1, 'Foundation Location A') RETURNING id`,
+      [workspaceA],
+    );
+    const locationB = await client.query(
+      `INSERT INTO business_locations_phase4 (workspace_id, name)
+       VALUES ($1, 'Foundation Location B') RETURNING id`,
+      [workspaceB],
+    );
+    const productA = await client.query(
+      `INSERT INTO business_products (workspace_id, name, sku, status)
+       VALUES ($1, 'Foundation Product A', $2, 'active') RETURNING id`,
+      [workspaceA, `sku-${suffix}`],
+    );
+    const serviceA = await client.query(
+      `INSERT INTO business_services (workspace_id, name, location_id, status)
+       VALUES ($1, 'Foundation Service A', $2, 'active') RETURNING id`,
+      [workspaceA, locationA.rows[0].id],
+    );
+    const customerA = await client.query(
+      `INSERT INTO business_customers (workspace_id, name, email)
+       VALUES ($1, 'Foundation Customer A', $2) RETURNING id`,
+      [workspaceA, `customer-${suffix}@example.test`],
+    );
+    const customerB = await client.query(
+      `INSERT INTO business_customers (workspace_id, name, email)
+       VALUES ($1, 'Foundation Customer B', $2) RETURNING id`,
+      [workspaceB, `customer-b-${suffix}@example.test`],
+    );
+    const orderB = await client.query(
+      `INSERT INTO business_orders (workspace_id, customer_id, external_reference)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [workspaceB, customerB.rows[0].id, `order-b-${suffix}`],
+    );
+    const orderA = await client.query(
+      `INSERT INTO business_orders (workspace_id, customer_id, external_reference, status, order_date, fulfilled_at, location_id)
+       VALUES ($1, $2, $3, 'fulfilled', now(), now(), $4) RETURNING id`,
+      [workspaceA, customerA.rows[0].id, `order-${suffix}`, locationA.rows[0].id],
+    );
+    await client.query(
+      `INSERT INTO order_items (workspace_id, order_id, product_id, item_name, sku, quantity, unit_price)
+       VALUES ($1, $2, $3, 'Foundation Product A', $4, 1, 25.00)`,
+      [workspaceA, orderA.rows[0].id, productA.rows[0].id, `sku-${suffix}`],
+    );
+    const orderReview = await client.query(
+      `INSERT INTO business_reviews
+         (workspace_id, customer_name, customer_id, order_id, product_id, location_id, rating, body, is_verified)
+       VALUES ($1, 'Foundation Customer A', $2, $3, $4, $5, 5, 'Verified order review', true)
+       RETURNING id`,
+      [workspaceA, customerA.rows[0].id, orderA.rows[0].id, productA.rows[0].id, locationA.rows[0].id],
+    );
+    const verification = await client.query(
+      `INSERT INTO purchase_verifications
+         (workspace_id, order_id, business_review_id, status, verification_method)
+       VALUES ($1, $2, $3, 'verified', 'merchant_order_match') RETURNING id`,
+      [workspaceA, orderA.rows[0].id, orderReview.rows[0].id],
+    );
+    await client.query(
+      `INSERT INTO purchase_verification_history
+         (workspace_id, verification_id, actor_user_id, event_type, detail)
+       VALUES ($1, $2, $3, 'matched_order', 'Matched confirmed order reference and customer contact.')`,
+      [workspaceA, verification.rows[0].id, accountA],
+    );
+    const publicVerification = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM purchase_verifications pv
+         WHERE pv.workspace_id = br.workspace_id AND pv.business_review_id = br.id
+           AND pv.status = 'verified' AND pv.verification_method = 'merchant_order_match'
+       ) AS merchant_confirmed_purchase
+       FROM business_reviews br WHERE br.workspace_id = $1 AND br.id = $2`,
+      [workspaceA, orderReview.rows[0].id],
+    );
+    assert.equal(publicVerification.rows[0].merchant_confirmed_purchase, true);
+
+    await client.query("SAVEPOINT duplicate_product_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO business_products (workspace_id, name, sku)
+         VALUES ($1, 'Duplicate Product', $2)`,
+        [workspaceA, `SKU-${suffix}`],
+      ),
+      (error) => error.code === "23505",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT duplicate_product_check");
+    await client.query("RELEASE SAVEPOINT duplicate_product_check");
+
+    await client.query("SAVEPOINT duplicate_customer_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO business_customers (workspace_id, name, email)
+         VALUES ($1, 'Duplicate Customer', $2)`,
+        [workspaceA, `CUSTOMER-${suffix}@example.test`],
+      ),
+      (error) => error.code === "23505",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT duplicate_customer_check");
+    await client.query("RELEASE SAVEPOINT duplicate_customer_check");
+
+    await client.query("SAVEPOINT cross_tenant_location_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO business_services (workspace_id, name, location_id)
+         VALUES ($1, 'Cross Tenant Service', $2)`,
+        [workspaceA, locationB.rows[0].id],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_location_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_location_check");
+
+    await client.query("SAVEPOINT cross_tenant_customer_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO business_orders (workspace_id, customer_id, external_reference)
+         VALUES ($1, $2, $3)`,
+        [workspaceA, customerB.rows[0].id, `cross-order-${suffix}`],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_customer_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_customer_check");
+
+    await client.query("SAVEPOINT cross_tenant_verification_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO purchase_verifications (workspace_id, order_id, business_review_id, status)
+         VALUES ($1, $2, $3, 'pending')`,
+        [workspaceA, orderB.rows[0].id, orderReview.rows[0].id],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_verification_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_verification_check");
+
+    await client.query("SAVEPOINT tenant_fk_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO review_internal_notes (workspace_id, review_id, author_user_id, body)
+         VALUES ($1, $2, $3, 'Cross-tenant note')`,
+        [workspaceB, reviewA.rows[0].id, accountB],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT tenant_fk_check");
+    await client.query("RELEASE SAVEPOINT tenant_fk_check");
+
+    await client.query("SAVEPOINT dispute_fk_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO review_disputes (workspace_id, review_id, reporter_user_id, reason, details)
+         VALUES ($1, $2, $3, 'spam', 'Supporting details about this policy violation.')`,
+        [workspaceB, reviewA.rows[0].id, accountB],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT dispute_fk_check");
+    await client.query("RELEASE SAVEPOINT dispute_fk_check");
+    await client.query(
+      `INSERT INTO review_disputes (workspace_id, review_id, reporter_user_id, reason, details)
+       VALUES ($1, $2, $3, 'spam', 'Supporting details about this policy violation.')`,
+      [workspaceA, reviewA.rows[0].id, accountA],
+    );
+    await client.query(
+      `INSERT INTO customer_issues (workspace_id, business_review_id, summary, category, priority)
+       VALUES ($1, $2, 'Follow up with customer', 'service', 'high')`,
+      [workspaceA, reviewA.rows[0].id],
+    );
+    await client.query(
+      `INSERT INTO workspace_notifications (workspace_id, category, title, body, href)
+       VALUES ($1, 'new_review', 'New customer review', 'A review needs attention.', '/screens/all_reviews.html')`,
+      [workspaceA],
+    );
+    const workspaceANotifications = await client.query(
+      "SELECT id FROM workspace_notifications WHERE workspace_id = $1",
+      [workspaceA],
+    );
+    const workspaceBNotifications = await client.query(
+      "SELECT id FROM workspace_notifications WHERE workspace_id = $1",
+      [workspaceB],
+    );
+    assert.equal(workspaceANotifications.rowCount, 1);
+    assert.equal(workspaceBNotifications.rowCount, 0);
+
+    const templateA = await client.query(
+      `INSERT INTO message_templates (workspace_id, name, channel, body)
+       VALUES ($1, 'Foundation email template A', 'email', 'Share your honest experience.')
+       RETURNING id`,
+      [workspaceA],
+    );
+    const campaignA = await client.query(
+      `INSERT INTO review_campaigns (workspace_id, name, channel, template_id)
+       VALUES ($1, 'Foundation campaign A', 'email', $2) RETURNING id`,
+      [workspaceA, templateA.rows[0].id],
+    );
+    const campaignB = await client.query(
+      `INSERT INTO review_campaigns (workspace_id, name, channel)
+       VALUES ($1, 'Foundation campaign B', 'email') RETURNING id`,
+      [workspaceB],
+    );
+    const formA = await client.query(
+      `INSERT INTO review_forms (workspace_id, name, status, created_by)
+       VALUES ($1, 'Foundation form A', 'published', $2) RETURNING id`,
+      [workspaceA, accountA],
+    );
+    const qrA = await client.query(
+      `INSERT INTO review_qr_codes
+         (workspace_id, location_id, form_id, label, token_hash, svg, public_url, created_by)
+       VALUES ($1,$2,$3,'Foundation QR A',$4,'<svg></svg>','https://example.test/review','user-a')
+       RETURNING id`,
+      [workspaceA, locationA.rows[0].id, formA.rows[0].id, `qr-token-${suffix}`],
+    );
+    const invitationA = await client.query(
+      `INSERT INTO review_invitations
+         (workspace_id, campaign_id, customer_id, order_id, location_id, channel, email,
+          contact_hash, token_hash, status)
+       VALUES ($1,$2,$3,$4,$5,'email',$6,$7,$8,'queued') RETURNING id`,
+      [workspaceA, campaignA.rows[0].id, customerA.rows[0].id, orderA.rows[0].id,
+        locationA.rows[0].id, `customer-${suffix}@example.test`, `contact-a-${suffix}`, `invite-a-${suffix}`],
+    );
+    const invitationB = await client.query(
+      `INSERT INTO review_invitations
+         (workspace_id, campaign_id, customer_id, order_id, channel, email, token_hash, status)
+       VALUES ($1,$2,$3,$4,'email',$5,$6,'queued') RETURNING id`,
+      [workspaceB, campaignB.rows[0].id, customerB.rows[0].id, orderB.rows[0].id,
+        `customer-b-${suffix}@example.test`, `invite-b-${suffix}`],
+    );
+    await client.query(
+      `INSERT INTO review_message_jobs
+         (workspace_id, invitation_id, job_type, idempotency_key, payload)
+       VALUES ($1,$2,'invitation',$3,'{"subject":"Review","body":"Share feedback"}')`,
+      [workspaceA, invitationA.rows[0].id, `job-a-${suffix}`],
+    );
+    await client.query(
+      `INSERT INTO business_reviews
+         (workspace_id, customer_name, rating, body, campaign_id, invitation_id, form_id, qr_code_id)
+       VALUES ($1,'Foundation invited customer',5,'Attributed review',$2,$3,$4,$5)`,
+      [workspaceA, campaignA.rows[0].id, invitationA.rows[0].id, formA.rows[0].id, qrA.rows[0].id],
+    );
+    await client.query("SAVEPOINT cross_tenant_campaign_invitation_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO review_invitations (workspace_id, campaign_id, email, channel, token_hash)
+         VALUES ($1,$2,'x@example.test','email',$3)`,
+        [workspaceA, campaignB.rows[0].id, `cross-campaign-${suffix}`],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_campaign_invitation_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_campaign_invitation_check");
+    await client.query("SAVEPOINT cross_tenant_review_attribution_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO business_reviews
+           (workspace_id, customer_name, rating, campaign_id, invitation_id)
+         VALUES ($1,'Cross tenant',3,$2,$3)`,
+        [workspaceA, campaignB.rows[0].id, invitationB.rows[0].id],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_review_attribution_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_review_attribution_check");
+    await client.query("SAVEPOINT cross_tenant_qr_form_check");
+    await assert.rejects(
+      client.query(
+        `INSERT INTO review_qr_codes
+           (workspace_id, label, token_hash, svg, public_url, created_by, form_id)
+         VALUES ($1,'Cross tenant QR',$2,'<svg></svg>','https://example.test','user-b',$3)`,
+        [workspaceB, `cross-qr-${suffix}`, formA.rows[0].id],
+      ),
+      (error) => error.code === "23503",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT cross_tenant_qr_form_check");
+    await client.query("RELEASE SAVEPOINT cross_tenant_qr_form_check");
+    await client.query("ROLLBACK");
+  } finally {
+    await client.query("ROLLBACK").catch(() => {});
+    client.release();
+    await pool.end();
+  }
+});

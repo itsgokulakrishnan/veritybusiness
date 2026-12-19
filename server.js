@@ -5,6 +5,16 @@ const crypto = require("node:crypto");
 const { Pool } = require("pg");
 const QRCode = require("qrcode");
 const { databaseUrlFromEnv } = require("./lib/database-url");
+const { handleCollectionApi } = require("./lib/collection-api");
+const { providerStatus } = require("./lib/review-messaging");
+const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
+const { processReviewAutomations } = require("./lib/review-automation-worker");
+const {
+  handleCatalogRequest,
+  normalizeEmail,
+  normalizePhone,
+  upsertCustomerFromSubmission,
+} = require("./lib/catalog-api");
 
 const publicRoot = path.resolve(__dirname, "public");
 const mimeTypes = {
@@ -41,6 +51,9 @@ const recordResources = new Set([
   "onboarding",
 ]);
 const publicReviewAttempts = new Map();
+const publicQuestionAttempts = new Map();
+const reviewAutomationTriggers = new Set(["order_fulfilled", "product_delivered", "service_completed"]);
+const reviewAutomationActions = new Set(["send_review_invitation"]);
 const databaseUrl = databaseUrlFromEnv("DATABASE_URL");
 const authBaseUrl = process.env.NEON_AUTH_BASE_URL?.replace(/\/+$/, "");
 const pool = databaseUrl
@@ -189,6 +202,110 @@ async function requireWorkspaceAccess(database, userId, workspaceId, allowedRole
   return workspace;
 }
 
+async function requireWorkspacePermission(database, userId, workspaceId, permission) {
+  const result = await database.query(
+    `SELECT m.role
+     FROM workspace_memberships m
+     JOIN business_workspaces w ON w.id = m.workspace_id
+     WHERE m.workspace_id = $1
+       AND m.user_id = $2
+       AND m.status = 'active'
+       AND w.status <> 'deleted'
+     LIMIT 1`,
+    [workspaceId, userId],
+  );
+  if (!result.rowCount) return null;
+  const permissionResult = await database.query(
+    `SELECT 1
+     FROM workspace_role_permissions
+     WHERE role = $1 AND permission = $2`,
+    [result.rows[0].role, permission],
+  );
+  return permissionResult.rowCount ? result.rows[0].role : null;
+}
+
+async function resolveActiveWorkspace(database, userId, requestedWorkspaceId) {
+  if (requestedWorkspaceId !== undefined && requestedWorkspaceId !== null && requestedWorkspaceId !== "") {
+    const workspace = await requireWorkspaceAccess(database, userId, requestedWorkspaceId);
+    return workspace ? { workspace, workspaceId: String(workspace.id) } : null;
+  }
+  const active = await database.query(
+    `SELECT a.workspace_id, w.name, w.slug, w.status, m.role
+     FROM account_active_workspaces a
+     JOIN business_workspaces w ON w.id = a.workspace_id
+     JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = $1
+     WHERE a.user_id = $1
+       AND m.status = 'active'
+       AND w.status <> 'deleted'
+     LIMIT 1`,
+    [userId],
+  );
+  if (active.rowCount) return { workspace: active.rows[0], workspaceId: String(active.rows[0].workspace_id) };
+
+  const fallback = await database.query(
+    `SELECT w.id AS workspace_id, w.name, w.slug, w.status, m.role
+     FROM workspace_memberships m
+     JOIN business_workspaces w ON w.id = m.workspace_id
+     WHERE m.user_id = $1
+       AND m.status = 'active'
+       AND w.status <> 'deleted'
+     ORDER BY w.created_at, w.id
+     LIMIT 1`,
+    [userId],
+  );
+  if (!fallback.rowCount) return null;
+  await database.query(
+    `INSERT INTO account_active_workspaces (user_id, workspace_id)
+     VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE
+       SET workspace_id = EXCLUDED.workspace_id, updated_at = now()`,
+    [userId, fallback.rows[0].workspace_id],
+  );
+  return { workspace: fallback.rows[0], workspaceId: String(fallback.rows[0].workspace_id) };
+}
+
+function requestedWorkspaceId(request) {
+  return request.headers["x-workspace-id"] ||
+    new URL(request.url, "http://localhost").searchParams.get("workspaceId");
+}
+
+async function writeAudit(database, { workspaceId, actorUserId, action, resource, resourceId, metadata = {} }) {
+  if (!workspaceId) return;
+  await database.query(
+    `INSERT INTO audit_logs
+       (workspace_id, actor_user_id, action, resource, resource_id, metadata)
+     VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6::jsonb)`,
+    [workspaceId, actorUserId || null, action, resource || "", resourceId ? String(resourceId) : "", JSON.stringify(metadata)],
+  );
+}
+
+async function writeWorkspaceNotification(database, { workspaceId, category, title, body = "", href = "" }) {
+  await database.query(
+    `INSERT INTO workspace_notifications (workspace_id, category, title, body, href)
+     VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))`,
+    [workspaceId, category, title, body, href],
+  );
+}
+
+async function withDatabaseTransaction(database, run) {
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await run(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Database transaction rollback failed:", rollbackError.code || rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function handleApi(request, response, pathname, search) {
   if (pathname.startsWith("/api/auth/")) {
     await handleAuthProxy(request, response, pathname, search);
@@ -198,14 +315,87 @@ async function handleApi(request, response, pathname, search) {
   if (pathname === "/api/session" && request.method === "GET") {
     try {
       const session = await getUserSession(request);
-      sendJson(
-        response,
-        200,
-        session ? { authenticated: true, user: session.user } : { authenticated: false },
+      if (!session) {
+        sendJson(response, 200, { authenticated: false });
+        return;
+      }
+      if (!pool) {
+        sendJson(response, 200, { authenticated: true, user: session.user, workspaces: [], activeWorkspaceId: null });
+        return;
+      }
+      const workspaces = await pool.query(
+        `SELECT w.id, w.name, w.slug, w.status, m.role
+         FROM business_workspaces w
+         JOIN workspace_memberships m ON m.workspace_id = w.id
+         WHERE m.user_id = $1
+           AND m.status = 'active'
+           AND w.status <> 'deleted'
+         ORDER BY w.created_at, w.id`,
+        [session.user.id],
       );
+      const active = await resolveActiveWorkspace(pool, session.user.id);
+      sendJson(response, 200, {
+        authenticated: true,
+        user: session.user,
+        workspaces: workspaces.rows,
+        activeWorkspaceId: active?.workspaceId || null,
+      });
     } catch (error) {
       console.error("Session lookup failed:", error.message);
       sendJson(response, 503, { error: "Could not verify the current session." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/workspaces/active" && ["GET", "PUT"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to select a workspace." });
+        return;
+      }
+      if (request.method === "GET") {
+        const active = await resolveActiveWorkspace(pool, session.user.id);
+        sendJson(response, 200, { activeWorkspaceId: active?.workspaceId || null });
+        return;
+      }
+      const body = await readJson(request);
+      const workspaceId = body.workspaceId;
+      const active = await resolveActiveWorkspace(pool, session.user.id, workspaceId);
+      if (!active) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      await pool.query(
+        `INSERT INTO account_active_workspaces (user_id, workspace_id)
+         VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE
+           SET workspace_id = EXCLUDED.workspace_id, updated_at = now()`,
+        [session.user.id, active.workspaceId],
+      );
+      await writeAudit(pool, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "workspace.switch",
+        resource: "business_workspace",
+        resourceId: active.workspaceId,
+      });
+      sendJson(response, 200, { activeWorkspaceId: active.workspaceId });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Active workspace request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Active workspace could not be changed." });
     }
     return;
   }
@@ -268,7 +458,21 @@ async function handleApi(request, response, pathname, search) {
            VALUES ($1)`,
           [workspace.id],
         );
+        await client.query(
+          `INSERT INTO account_active_workspaces (user_id, workspace_id)
+           VALUES ($1, $2)
+           ON CONFLICT (user_id) DO UPDATE
+             SET workspace_id = EXCLUDED.workspace_id, updated_at = now()`,
+          [session.user.id, workspace.id],
+        );
         await client.query("COMMIT");
+        await writeAudit(pool, {
+          workspaceId: workspace.id,
+          actorUserId: session.user.id,
+          action: "workspace.create",
+          resource: "business_workspace",
+          resourceId: workspace.id,
+        });
         sendJson(response, 201, { workspace: { ...workspace, role: "owner" } });
       } catch (error) {
         await client.query("ROLLBACK");
@@ -282,6 +486,1142 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       console.error("Workspace request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Workspace data could not be loaded or saved." });
+    }
+    return;
+  }
+
+  const publicProfileMatch = pathname.match(/^\/api\/public\/profiles\/([a-z0-9-]+)$/i);
+  if (publicProfileMatch && request.method === "GET") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Public profiles are temporarily unavailable." });
+      return;
+    }
+    try {
+      const workspace = await pool.query(
+        `SELECT w.id, w.slug, w.name, p.description, p.category, p.website, p.address
+         FROM business_workspaces w
+         LEFT JOIN business_profiles p ON p.workspace_id = w.id
+         WHERE w.slug = $1 AND w.status = 'active' LIMIT 1`,
+        [publicProfileMatch[1]],
+      );
+      if (!workspace.rowCount) {
+        sendJson(response, 404, { error: "Public business profile not found." });
+        return;
+      }
+      const workspaceId = workspace.rows[0].id;
+      const [reviews, questions] = await Promise.all([
+        pool.query(
+          `SELECT br.id, br.customer_name, br.rating, br.title, br.body, br.category, br.created_at,
+                  pv.status AS purchase_verification,
+                  pv.verification_method AS purchase_verification_method,
+                  rr.body AS business_response, rr.published_at AS response_published_at,
+                  COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('url', rm.public_url, 'type', rm.media_type)
+                                     ORDER BY rm.created_at)
+                    FROM review_media rm
+                    WHERE rm.workspace_id = br.workspace_id AND rm.review_id = br.id
+                      AND rm.visibility = 'public' AND rm.public_url LIKE 'https://%'
+                  ), '[]'::jsonb) AS media,
+                  COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('body', lu.body, 'createdAt', lu.created_at)
+                                     ORDER BY lu.created_at DESC)
+                    FROM review_living_updates lu
+                    WHERE lu.workspace_id = br.workspace_id AND lu.review_id = br.id
+                  ), '[]'::jsonb) AS updates
+           FROM business_reviews br
+           LEFT JOIN LATERAL (
+             SELECT status, verification_method FROM purchase_verifications
+             WHERE workspace_id = br.workspace_id AND business_review_id = br.id
+             ORDER BY updated_at DESC LIMIT 1
+           ) pv ON true
+           LEFT JOIN LATERAL (
+             SELECT body, published_at FROM review_responses
+             WHERE workspace_id = br.workspace_id AND business_review_id = br.id AND status = 'published'
+             ORDER BY published_at DESC, id DESC LIMIT 1
+           ) rr ON true
+           WHERE br.workspace_id = $1 AND br.status = 'published'
+           ORDER BY br.created_at DESC LIMIT 100`,
+          [workspaceId],
+        ),
+        pool.query(
+          `SELECT q.id, q.customer_name, q.question, q.created_at,
+                  q.product_id, q.service_id, a.body AS answer, a.published_at AS answer_published_at
+           FROM business_questions q
+           JOIN LATERAL (
+             SELECT body, published_at FROM business_question_answers
+             WHERE workspace_id = q.workspace_id AND question_id = q.id AND status = 'published'
+             ORDER BY published_at DESC, id DESC LIMIT 1
+           ) a ON true
+           WHERE q.workspace_id = $1 AND q.status = 'answered'
+           ORDER BY q.created_at DESC LIMIT 100`,
+          [workspaceId],
+        ),
+      ]);
+      sendJson(response, 200, {
+        profile: {
+          slug: workspace.rows[0].slug,
+          name: workspace.rows[0].name,
+          description: workspace.rows[0].description || "",
+          category: workspace.rows[0].category || "",
+          website: workspace.rows[0].website || "",
+          address: workspace.rows[0].address || {},
+        },
+        reviews: reviews.rows,
+        questions: questions.rows,
+      });
+    } catch (error) {
+      console.error("Public profile request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Public business profile could not be loaded." });
+    }
+    return;
+  }
+
+  const publicQuestionMatch = pathname.match(/^\/api\/public\/profiles\/([a-z0-9-]+)\/questions$/i);
+  if (publicQuestionMatch && request.method === "POST") {
+    const now = Date.now();
+    const ip = request.socket.remoteAddress || "unknown";
+    const recent = (publicQuestionAttempts.get(ip) || []).filter((timestamp) => now - timestamp < 60000);
+    if (recent.length >= 5) {
+      sendJson(response, 429, { error: "Too many questions submitted. Try again in a minute." });
+      return;
+    }
+    recent.push(now);
+    publicQuestionAttempts.set(ip, recent);
+    try {
+      if (!pool) {
+        sendJson(response, 503, { error: "Question submission is temporarily unavailable." });
+        return;
+      }
+      const body = await readJson(request);
+      const question = typeof body.question === "string" ? body.question.trim() : "";
+      const customerName = typeof body.customerName === "string" ? body.customerName.trim().slice(0, 100) : "";
+      if (question.length < 5 || question.length > 5000) {
+        sendJson(response, 400, { error: "Question text must be between 5 and 5,000 characters." });
+        return;
+      }
+      const workspace = await pool.query(
+        "SELECT id FROM business_workspaces WHERE slug = $1 AND status = 'active' LIMIT 1",
+        [publicQuestionMatch[1]],
+      );
+      if (!workspace.rowCount) {
+        sendJson(response, 404, { error: "Public business profile not found." });
+        return;
+      }
+      const workspaceId = workspace.rows[0].id;
+      const productId = body.productId ? String(body.productId) : "";
+      const serviceId = body.serviceId ? String(body.serviceId) : "";
+      if (productId && serviceId) {
+        sendJson(response, 400, { error: "A question can reference a product or service, not both." });
+        return;
+      }
+      if (productId) {
+        const product = await pool.query(
+          "SELECT 1 FROM business_products WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+          [workspaceId, productId],
+        );
+        if (!product.rowCount) {
+          sendJson(response, 400, { error: "Product was not found on this profile." });
+          return;
+        }
+      }
+      if (serviceId) {
+        const service = await pool.query(
+          "SELECT 1 FROM business_services WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+          [workspaceId, serviceId],
+        );
+        if (!service.rowCount) {
+          sendJson(response, 400, { error: "Service was not found on this profile." });
+          return;
+        }
+      }
+      const created = await pool.query(
+        `INSERT INTO business_questions (workspace_id, product_id, service_id, customer_name, question)
+         VALUES ($1, NULLIF($2, '')::bigint, NULLIF($3, '')::bigint, $4, $5)
+         RETURNING id, created_at`,
+        [workspaceId, productId, serviceId, customerName, question],
+      );
+      await writeWorkspaceNotification(pool, {
+        workspaceId, category: "customer_question", title: "New customer question",
+        body: question.slice(0, 250),
+        href: "/screens/all_reviews.html#questions",
+      });
+      sendJson(response, 201, { received: true, id: created.rows[0].id });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Public question submission failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Question could not be submitted. Please try again." });
+    }
+    return;
+  }
+
+  const workspaceDataMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/(dashboard|reviews|profile|settings|competitors|customers)(?:\/(\d+))?$/,
+  );
+  const reviewManagementMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/reviews\/(\d+)\/(notes|tags|state|assignment|media|updates|purchase|disputes)(?:\/(\d+)(?:\/(appeal))?)?$/,
+  );
+  if (reviewManagementMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage reviews." });
+        return;
+      }
+      const [, workspaceId, reviewId, resource, subresourceId, action] = reviewManagementMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        workspaceId,
+        request.method === "GET" ? "records.read" : "records.write",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to manage reviews." });
+        return;
+      }
+      const review = await pool.query(
+        "SELECT id, legacy_record_id FROM business_reviews WHERE id = $1 AND workspace_id = $2",
+        [reviewId, workspaceId],
+      );
+      if (!review.rowCount) {
+        sendJson(response, 404, { error: "Review not found in this workspace." });
+        return;
+      }
+
+      if (resource === "notes") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT id, author_user_id, body, created_at
+             FROM review_internal_notes WHERE workspace_id = $1 AND review_id = $2
+             ORDER BY created_at DESC LIMIT 200`,
+            [workspaceId, reviewId],
+          );
+          sendJson(response, 200, { notes: result.rows });
+          return;
+        }
+        if (request.method !== "POST") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const note = typeof body.body === "string" ? body.body.trim() : "";
+        if (!note || note.length > 5000) {
+          sendJson(response, 400, { error: "Internal notes must be between 1 and 5,000 characters." });
+          return;
+        }
+        const result = await pool.query(
+          `INSERT INTO review_internal_notes (workspace_id, review_id, author_user_id, body)
+           VALUES ($1, $2, $3, $4) RETURNING id, author_user_id, body, created_at`,
+          [workspaceId, reviewId, session.user.id, note],
+        );
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "review.internal_note.create",
+          resource: "business_review", resourceId: reviewId,
+        });
+        sendJson(response, 201, { note: result.rows[0] });
+        return;
+      }
+
+      if (resource === "tags") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT rt.id, rt.name
+             FROM review_tag_links rtl
+             JOIN review_tags rt ON rt.workspace_id = rtl.workspace_id AND rt.id = rtl.tag_id
+             WHERE rtl.workspace_id = $1 AND rtl.review_id = $2 ORDER BY rt.name`,
+            [workspaceId, reviewId],
+          );
+          sendJson(response, 200, { tags: result.rows });
+          return;
+        }
+        if (request.method === "DELETE") {
+          if (!subresourceId) {
+            sendJson(response, 400, { error: "A tag ID is required." });
+            return;
+          }
+          const result = await pool.query(
+            `DELETE FROM review_tag_links
+             WHERE workspace_id = $1 AND review_id = $2 AND tag_id = $3 RETURNING tag_id`,
+            [workspaceId, reviewId, subresourceId],
+          );
+          if (!result.rowCount) {
+            sendJson(response, 404, { error: "Review tag not found." });
+            return;
+          }
+          await writeAudit(pool, {
+            workspaceId, actorUserId: session.user.id, action: "review.tag.remove",
+            resource: "business_review", resourceId: reviewId,
+          });
+          sendJson(response, 200, { removed: true });
+          return;
+        }
+        if (request.method !== "POST") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!name || name.length > 60) {
+          sendJson(response, 400, { error: "Tag names must be between 1 and 60 characters." });
+          return;
+        }
+        const tag = await pool.query(
+          `INSERT INTO review_tags (workspace_id, name, created_by)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (workspace_id, name) DO UPDATE SET name = EXCLUDED.name
+           RETURNING id, name`,
+          [workspaceId, name, session.user.id],
+        );
+        await pool.query(
+          `INSERT INTO review_tag_links (workspace_id, review_id, tag_id, added_by)
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+          [workspaceId, reviewId, tag.rows[0].id, session.user.id],
+        );
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "review.tag.add",
+          resource: "business_review", resourceId: reviewId,
+        });
+        sendJson(response, 201, { tag: tag.rows[0] });
+        return;
+      }
+
+      if (resource === "state") {
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT read_at FROM review_user_state
+             WHERE workspace_id = $1 AND review_id = $2 AND user_id = $3`,
+            [workspaceId, reviewId, session.user.id],
+          );
+          sendJson(response, 200, { read: Boolean(result.rows[0]?.read_at), readAt: result.rows[0]?.read_at || null });
+          return;
+        }
+        if (request.method !== "PATCH") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        if (typeof body.read !== "boolean") {
+          sendJson(response, 400, { error: "Provide a boolean read state." });
+          return;
+        }
+        await pool.query(
+          `INSERT INTO review_user_state (workspace_id, review_id, user_id, read_at)
+           VALUES ($1, $2, $3, CASE WHEN $4 THEN now() ELSE NULL END)
+           ON CONFLICT (workspace_id, review_id, user_id)
+           DO UPDATE SET read_at = CASE WHEN $4 THEN now() ELSE NULL END, updated_at = now()`,
+          [workspaceId, reviewId, session.user.id, body.read],
+        );
+        sendJson(response, 200, { read: body.read });
+        return;
+      }
+
+      if (resource === "assignment") {
+        if (request.method !== "PATCH") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const assignee = typeof body.assignedUserId === "string" ? body.assignedUserId.trim() : "";
+        if (assignee) {
+          const member = await pool.query(
+            `SELECT 1 FROM workspace_memberships
+             WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`,
+            [workspaceId, assignee],
+          );
+          if (!member.rowCount) {
+            sendJson(response, 400, { error: "Choose an active member of this workspace." });
+            return;
+          }
+        }
+        const updated = await pool.query(
+          `UPDATE business_reviews SET assigned_user_id = NULLIF($3, ''),
+             assigned_at = CASE WHEN NULLIF($3, '') IS NULL THEN NULL ELSE now() END, updated_at = now()
+           WHERE id = $1 AND workspace_id = $2 RETURNING assigned_user_id, assigned_at`,
+          [reviewId, workspaceId, assignee],
+        );
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "review.assignment.update",
+          resource: "business_review", resourceId: reviewId,
+        });
+        sendJson(response, 200, { assignment: updated.rows[0] });
+        return;
+      }
+
+      if (resource === "media") {
+        if (request.method !== "GET") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const result = await pool.query(
+          `SELECT id, media_type, visibility,
+                  CASE WHEN visibility = 'public' AND public_url LIKE 'https://%' THEN public_url ELSE NULL END AS public_url,
+                  created_at
+           FROM review_media WHERE workspace_id = $1 AND review_id = $2 ORDER BY created_at`,
+          [workspaceId, reviewId],
+        );
+        sendJson(response, 200, { media: result.rows });
+        return;
+      }
+
+      if (resource === "updates") {
+        if (request.method !== "GET") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const result = await pool.query(
+          `SELECT id, body, source, created_at
+           FROM review_living_updates WHERE workspace_id = $1 AND review_id = $2
+           ORDER BY created_at DESC`,
+          [workspaceId, reviewId],
+        );
+        sendJson(response, 200, { updates: result.rows });
+        return;
+      }
+
+      if (resource === "purchase") {
+        if (request.method !== "GET") {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const result = await pool.query(
+          `SELECT status, created_at, updated_at
+           FROM purchase_verifications
+           WHERE workspace_id = $1 AND business_review_id = $2
+           ORDER BY updated_at DESC LIMIT 1`,
+          [workspaceId, reviewId],
+        );
+        sendJson(response, 200, { verification: result.rows[0] || null });
+        return;
+      }
+
+      if (resource === "disputes") {
+        if (action === "appeal" && request.method === "PATCH" && subresourceId) {
+          const body = await readJson(request);
+          const appealDetails = typeof body.details === "string" ? body.details.trim() : "";
+          if (appealDetails.length < 10 || appealDetails.length > 5000) {
+            sendJson(response, 400, { error: "Appeal details must be between 10 and 5,000 characters." });
+            return;
+          }
+          const appealed = await pool.query(
+            `UPDATE review_disputes
+             SET status = 'appeal_submitted', appeal_details = $4, updated_at = now()
+             WHERE workspace_id = $1 AND review_id = $2 AND id = $3
+               AND status IN ('decision_upheld', 'decision_removed')
+             RETURNING id, reason, details, status, appeal_details, moderation_decision, moderation_reason, created_at, updated_at`,
+            [workspaceId, reviewId, subresourceId, appealDetails],
+          );
+          if (!appealed.rowCount) {
+            sendJson(response, 409, { error: "Only a decided dispute may be appealed." });
+            return;
+          }
+          await writeAudit(pool, {
+            workspaceId, actorUserId: session.user.id, action: "review.dispute.appeal",
+            resource: "review_dispute", resourceId: subresourceId,
+          });
+          sendJson(response, 200, { dispute: appealed.rows[0] });
+          return;
+        }
+        if (request.method === "GET") {
+          const result = await pool.query(
+            `SELECT id, reason, details, status, appeal_details, moderation_decision, moderation_reason,
+                    created_at, updated_at, decided_at
+             FROM review_disputes WHERE workspace_id = $1 AND review_id = $2
+             ORDER BY created_at DESC`,
+            [workspaceId, reviewId],
+          );
+          sendJson(response, 200, { disputes: result.rows });
+          return;
+        }
+        if (request.method !== "POST" || subresourceId) {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
+        const body = await readJson(request);
+        const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+        const details = typeof body.details === "string" ? body.details.trim() : "";
+        if (reason.length < 2 || reason.length > 80 || details.length < 10 || details.length > 5000) {
+          sendJson(response, 400, { error: "Choose a report reason and provide supporting details (10–5,000 characters)." });
+          return;
+        }
+        const active = await pool.query(
+          `SELECT id FROM review_disputes
+           WHERE workspace_id = $1 AND review_id = $2
+             AND status IN ('submitted', 'under_review', 'appeal_submitted')`,
+          [workspaceId, reviewId],
+        );
+        if (active.rowCount) {
+          sendJson(response, 409, { error: "An active report already exists for this review." });
+          return;
+        }
+        const created = await pool.query(
+          `INSERT INTO review_disputes (workspace_id, review_id, reporter_user_id, reason, details)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, reason, details, status, created_at`,
+          [workspaceId, reviewId, session.user.id, reason, details],
+        );
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "review.dispute.submit",
+          resource: "review_dispute", resourceId: created.rows[0].id,
+        });
+        await writeWorkspaceNotification(pool, {
+          workspaceId, category: "review_dispute", title: "Review policy report submitted",
+          body: "A review has been reported for platform moderation.",
+          href: `/screens/review_detail_response.html?reviewId=${encodeURIComponent(reviewId)}`,
+        });
+        sendJson(response, 201, { dispute: created.rows[0] });
+        return;
+      }
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Review management request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Review management request could not be completed." });
+    }
+    return;
+  }
+  if (workspaceDataMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to access workspace data." });
+        return;
+      }
+
+      const [, workspaceId, resource, recordId] = workspaceDataMatch;
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+      if (!workspace) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (resource === "dashboard" && request.method !== "GET") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (resource === "profile" && !["GET", "PATCH"].includes(request.method)) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (resource === "settings" && !["GET", "PATCH"].includes(request.method)) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (request.method === "GET" && recordId && resource !== "reviews") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+
+      const permissionName = request.method === "GET"
+        ? "records.read"
+        : request.method === "DELETE" ? "records.delete" : "records.write";
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, permissionName);
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to access this workspace data." });
+        return;
+      }
+      if (request.method !== "GET" && ["profile", "settings"].includes(resource)
+          && !["owner", "admin"].includes(workspace.role)) {
+        sendJson(response, 403, { error: "Only workspace owners and admins may update these settings." });
+        return;
+      }
+
+      if (resource === "customers" && !["GET", "POST"].includes(request.method)) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+
+      if (resource === "dashboard") {
+        const query = new URL(request.url, "http://localhost").searchParams;
+        const from = query.get("from");
+        const to = query.get("to");
+        if ((from && Number.isNaN(Date.parse(from))) || (to && Number.isNaN(Date.parse(to)))) {
+          sendJson(response, 400, { error: "Date range must contain valid dates." });
+          return;
+        }
+        const rangeStart = from || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const rangeEnd = to || new Date().toISOString();
+        const stats = await pool.query(
+          `SELECT
+             count(*) FILTER (WHERE br.status <> 'hidden')::int AS total_reviews,
+             count(*) FILTER (
+               WHERE br.status <> 'hidden' AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::int AS range_reviews,
+             count(*) FILTER (
+               WHERE br.status = 'published' AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::int AS published_range_reviews,
+             count(*) FILTER (
+               WHERE br.status = 'pending' AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::int AS pending_reviews,
+             round(avg(br.rating) FILTER (
+               WHERE br.status = 'published' AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::numeric, 2) AS average_rating,
+             count(*) FILTER (
+               WHERE br.status = 'published' AND br.is_verified
+                 AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::int AS verified_reviews,
+             count(*) FILTER (
+               WHERE br.status = 'published' AND NOT br.is_verified
+                 AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+             )::int AS unverified_reviews,
+             count(*) FILTER (
+               WHERE br.status = 'published'
+                 AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+                 AND EXISTS (
+                   SELECT 1 FROM review_responses rr
+                   WHERE rr.workspace_id = br.workspace_id
+                     AND rr.status = 'published'
+                     AND (rr.business_review_id = br.id OR
+                       (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id))
+                 )
+             )::int AS responded_reviews,
+             count(*) FILTER (
+               WHERE br.status = 'published'
+                 AND br.created_at >= $2::timestamptz AND br.created_at <= $3::timestamptz
+                 AND NOT EXISTS (
+                   SELECT 1 FROM review_responses rr
+                   WHERE rr.workspace_id = br.workspace_id
+                     AND rr.status = 'published'
+                     AND (rr.business_review_id = br.id OR
+                       (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id))
+                 )
+             )::int AS unanswered_reviews
+           FROM business_reviews br
+           WHERE br.workspace_id = $1`,
+          [workspaceId, rangeStart, rangeEnd],
+        );
+        const totals = stats.rows[0];
+        const responseRate = Number(totals.published_range_reviews)
+          ? Math.round((Number(totals.responded_reviews) / Number(totals.published_range_reviews)) * 100)
+          : 0;
+        const ratingDistribution = await pool.query(
+          `SELECT round(rating)::int AS rating, count(*)::int AS count
+           FROM business_reviews
+           WHERE workspace_id = $1 AND status = 'published'
+             AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+           GROUP BY round(rating) ORDER BY rating DESC`,
+          [workspaceId, rangeStart, rangeEnd],
+        );
+        const monthly = await pool.query(
+          `SELECT date_trunc('month', created_at) AS month,
+                  count(*)::int AS reviews,
+                  round(avg(rating)::numeric, 2) AS average_rating
+           FROM business_reviews
+           WHERE workspace_id = $1 AND status = 'published'
+             AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+           GROUP BY date_trunc('month', created_at)
+           ORDER BY month`,
+          [workspaceId, rangeStart, rangeEnd],
+        );
+        sendJson(response, 200, {
+          workspace: { id: workspace.id, name: workspace.name },
+          range: { from: rangeStart, to: rangeEnd },
+          metrics: {
+            totalReviews: Number(totals.total_reviews),
+            rangeReviews: Number(totals.range_reviews),
+            publishedRangeReviews: Number(totals.published_range_reviews),
+            pendingReviews: Number(totals.pending_reviews),
+            averageRating: totals.average_rating === null ? null : Number(totals.average_rating),
+            verifiedReviews: Number(totals.verified_reviews),
+            unverifiedReviews: Number(totals.unverified_reviews),
+            respondedReviews: Number(totals.responded_reviews),
+            unansweredReviews: Number(totals.unanswered_reviews),
+            responseRate,
+          },
+          monthly: monthly.rows,
+          ratingDistribution: ratingDistribution.rows,
+        });
+        return;
+      }
+
+      if (resource === "reviews") {
+        if (request.method === "GET") {
+          const query = new URL(request.url, "http://localhost").searchParams;
+          const pageNumber = Math.max(1, Math.min(10000, Number.parseInt(query.get("page") || "1", 10) || 1));
+          const pageSize = Math.max(1, Math.min(100, Number.parseInt(query.get("pageSize") || "25", 10) || 25));
+          const searchTerm = (query.get("q") || "").trim();
+          const rating = query.get("rating");
+          const status = query.get("status");
+          const category = query.get("category");
+          const verified = query.get("verified");
+          const minRating = query.get("minRating");
+          const maxRating = query.get("maxRating");
+          const from = query.get("from");
+          const to = query.get("to");
+          const reviewId = recordId || query.get("reviewId");
+          if (rating && (Number.isNaN(Number(rating)) || Number(rating) < 1 || Number(rating) > 5)) {
+            sendJson(response, 400, { error: "Rating filter must be between 1 and 5." });
+            return;
+          }
+          if ((from && Number.isNaN(Date.parse(from))) || (to && Number.isNaN(Date.parse(to)))) {
+            sendJson(response, 400, { error: "Date range must contain valid dates." });
+            return;
+          }
+          const orderBy = {
+            date: "br.created_at",
+            rating: "br.rating",
+            customer: "br.customer_name",
+          }[query.get("sort") || "date"] || "br.created_at";
+          const direction = query.get("direction") === "asc" ? "ASC" : "DESC";
+          const values = [workspaceId];
+          const clauses = ["br.workspace_id = $1", "br.status <> 'hidden'"];
+          if (searchTerm) {
+            values.push(`%${searchTerm}%`);
+            clauses.push(`(br.customer_name ILIKE $${values.length} OR br.title ILIKE $${values.length} OR br.body ILIKE $${values.length})`);
+          }
+          if (rating) {
+            values.push(Number(rating));
+            clauses.push(`br.rating = $${values.length}`);
+          }
+          if (minRating && Number.isFinite(Number(minRating))) {
+            values.push(Number(minRating));
+            clauses.push(`br.rating >= $${values.length}`);
+          }
+          if (maxRating && Number.isFinite(Number(maxRating))) {
+            values.push(Number(maxRating));
+            clauses.push(`br.rating <= $${values.length}`);
+          }
+          if (category) {
+            values.push(category);
+            clauses.push(`br.category = $${values.length}`);
+          }
+          if (verified === "true" || verified === "false") {
+            values.push(verified === "true");
+            clauses.push(`br.is_verified = $${values.length}`);
+          }
+          if (status === "needs-review") clauses.push("br.status = 'pending'");
+          if (status === "unanswered") {
+            clauses.push(`br.status = 'published' AND NOT EXISTS (SELECT 1 FROM review_responses rr WHERE rr.workspace_id = br.workspace_id AND rr.status = 'published' AND (rr.business_review_id = br.id OR (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id)))`);
+          }
+          if (status === "awaiting_response") {
+            clauses.push(`br.status = 'published' AND NOT EXISTS (SELECT 1 FROM review_responses rr WHERE rr.workspace_id = br.workspace_id AND rr.status = 'published' AND (rr.business_review_id = br.id OR (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id)))`);
+          }
+          if (status === "responded") {
+            clauses.push(`EXISTS (SELECT 1 FROM review_responses rr WHERE rr.workspace_id = br.workspace_id AND rr.status = 'published' AND (rr.business_review_id = br.id OR (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id)))`);
+          }
+          if (status === "reported") {
+            clauses.push(`EXISTS (
+              SELECT 1 FROM review_disputes rd
+              WHERE rd.workspace_id = br.workspace_id AND rd.review_id = br.id
+                AND rd.status IN ('submitted', 'under_review', 'appeal_submitted')
+            )`);
+          }
+          if (reviewId && /^\d+$/.test(reviewId)) {
+            values.push(reviewId);
+            clauses.push(`br.id = $${values.length}`);
+          }
+          if (from) {
+            values.push(from);
+            clauses.push(`br.created_at >= $${values.length}::timestamptz`);
+          }
+          if (to) {
+            values.push(to);
+            clauses.push(`br.created_at <= $${values.length}::timestamptz`);
+          }
+          if (status === "unread") {
+            values.push(session.user.id);
+            clauses.push(`NOT EXISTS (
+              SELECT 1 FROM review_user_state rus
+              WHERE rus.workspace_id = br.workspace_id AND rus.review_id = br.id
+                AND rus.user_id = $${values.length} AND rus.read_at IS NOT NULL
+            )`);
+          }
+          const where = clauses.join(" AND ");
+          const count = await pool.query(
+            `SELECT count(*)::int AS total FROM business_reviews br WHERE ${where}`,
+            values,
+          );
+          const summary = await pool.query(
+            `SELECT
+               count(*) FILTER (WHERE br.status <> 'hidden')::int AS total,
+               round(avg(br.rating) FILTER (WHERE br.status = 'published')::numeric, 1) AS average_rating,
+               count(*) FILTER (
+                 WHERE br.status = 'published' AND NOT EXISTS (
+                   SELECT 1 FROM review_responses rr
+                   WHERE rr.workspace_id = br.workspace_id AND rr.status = 'published'
+                     AND (rr.business_review_id = br.id OR
+                       (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id))
+                 )
+               )::int AS awaiting_response,
+               count(*) FILTER (WHERE br.status = 'pending')::int AS pending_moderation,
+               count(*) FILTER (WHERE br.status = 'published' AND br.is_verified)::int AS verified,
+               count(*) FILTER (
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM review_user_state rus
+                   WHERE rus.workspace_id = br.workspace_id AND rus.review_id = br.id
+                     AND rus.user_id = $2 AND rus.read_at IS NOT NULL
+                 )
+               )::int AS unread,
+               count(*) FILTER (
+                 WHERE EXISTS (
+                   SELECT 1 FROM review_disputes rd
+                   WHERE rd.workspace_id = br.workspace_id AND rd.review_id = br.id
+                     AND rd.status IN ('submitted', 'under_review', 'appeal_submitted')
+                 )
+               )::int AS reported
+             FROM business_reviews br
+             WHERE br.workspace_id = $1 AND br.status <> 'hidden'`,
+            [workspaceId, session.user.id],
+          );
+          const selectColumns = `br.id, br.customer_name, br.rating, br.title, br.body, br.category,
+                    br.product_id, br.service_id, br.assigned_user_id,
+                    bp.name AS product_name, bs.name AS service_name,
+                    br.is_verified, br.status, br.source, br.created_at, br.updated_at,
+                    EXISTS (
+                      SELECT 1 FROM review_responses rr
+                      WHERE rr.workspace_id = br.workspace_id AND rr.status = 'published'
+                        AND (rr.business_review_id = br.id OR
+                          (rr.business_review_id IS NULL AND rr.review_record_id = br.legacy_record_id))
+                    ) AS has_response,
+                    NOT EXISTS (
+                      SELECT 1 FROM review_user_state rus
+                      WHERE rus.workspace_id = br.workspace_id AND rus.review_id = br.id
+                        AND rus.user_id = $${values.push(session.user.id)} AND rus.read_at IS NOT NULL
+                    ) AS is_unread,
+                    EXISTS (
+                      SELECT 1 FROM review_disputes rd
+                      WHERE rd.workspace_id = br.workspace_id AND rd.review_id = br.id
+                        AND rd.status IN ('submitted', 'under_review', 'appeal_submitted')
+                    ) AS is_reported,
+                    COALESCE((
+                      SELECT jsonb_agg(rt.name ORDER BY rt.name)
+                      FROM review_tag_links rtl
+                      JOIN review_tags rt ON rt.workspace_id = rtl.workspace_id AND rt.id = rtl.tag_id
+                      WHERE rtl.workspace_id = br.workspace_id AND rtl.review_id = br.id
+                    ), '[]'::jsonb) AS tags,
+                    (
+                      SELECT pv.status FROM purchase_verifications pv
+                      WHERE pv.workspace_id = br.workspace_id AND pv.business_review_id = br.id
+                      ORDER BY pv.updated_at DESC LIMIT 1
+                    ) AS purchase_verification,
+                    (
+                      SELECT pv.verification_method FROM purchase_verifications pv
+                      WHERE pv.workspace_id = br.workspace_id AND pv.business_review_id = br.id
+                      ORDER BY pv.updated_at DESC LIMIT 1
+                    ) AS purchase_verification_method`;
+          const exportCsv = query.get("export") === "csv";
+          if (exportCsv) {
+            const exported = await pool.query(
+              `SELECT ${selectColumns}
+               FROM business_reviews br
+               LEFT JOIN business_products bp ON bp.workspace_id = br.workspace_id AND bp.id = br.product_id
+               LEFT JOIN business_services bs ON bs.workspace_id = br.workspace_id AND bs.id = br.service_id
+               WHERE ${where}
+               ORDER BY ${orderBy} ${direction}, br.id DESC
+               LIMIT 10000`,
+              values,
+            );
+            const columns = ["id", "customer_name", "rating", "title", "body", "category", "status", "is_verified", "has_response", "is_unread", "is_reported", "created_at"];
+            const csvCell = (value) => {
+              const text = value === null || value === undefined ? "" : String(value);
+              const safe = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+              return `"${safe.replaceAll('"', '""')}"`;
+            };
+            const csv = [
+              columns.join(","),
+              ...exported.rows.map((row) => columns.map((column) => csvCell(row[column])).join(",")),
+            ].join("\r\n");
+            response.writeHead(200, {
+              "Content-Type": "text/csv; charset=utf-8",
+              "Content-Disposition": 'attachment; filename="verity-reviews.csv"',
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            });
+            response.end(csv);
+            return;
+          }
+          values.push(pageSize, (pageNumber - 1) * pageSize);
+          const reviews = await pool.query(
+            `SELECT ${selectColumns}
+             FROM business_reviews br
+             LEFT JOIN business_products bp ON bp.workspace_id = br.workspace_id AND bp.id = br.product_id
+             LEFT JOIN business_services bs ON bs.workspace_id = br.workspace_id AND bs.id = br.service_id
+             WHERE ${where}
+             ORDER BY ${orderBy} ${direction}, br.id DESC
+             LIMIT $${values.length - 1} OFFSET $${values.length}`,
+            values,
+          );
+          const total = Number(count.rows[0].total);
+          sendJson(response, 200, {
+            reviews: reviews.rows,
+            page: pageNumber,
+            pageSize,
+            total,
+            totalPages: Math.ceil(total / pageSize),
+            summary: summary.rows[0],
+          });
+          return;
+        }
+
+        if (request.method === "POST") {
+          sendJson(response, 403, { error: "Reviews can only be submitted by customers. Businesses cannot create reviews or set ratings and verification." });
+          return;
+        }
+
+        if (!recordId) {
+          sendJson(response, 400, { error: "A review ID is required for this operation." });
+          return;
+        }
+        if (request.method === "DELETE") {
+          sendJson(response, 403, { error: "Businesses cannot delete customer reviews. Submit a policy report if review content violates platform rules." });
+          return;
+        }
+        sendJson(response, 405, { error: "Customer review content, ratings, and verification cannot be changed by businesses." });
+        return;
+      }
+
+      if (resource === "profile") {
+        if (request.method === "GET") {
+          const profile = await pool.query(
+            `SELECT business_name, description, category, website, public_email,
+                    public_phone, address, updated_at
+             FROM business_profiles WHERE workspace_id = $1`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { profile: profile.rows[0] || null });
+          return;
+        }
+        if (request.method === "PATCH") {
+          const body = await readJson(request);
+          const name = typeof body.business_name === "string" ? body.business_name.trim()
+            : typeof body.businessName === "string" ? body.businessName.trim()
+              : workspace.name;
+          if (name.length < 2 || name.length > 160) {
+            sendJson(response, 400, { error: "Business name must be between 2 and 160 characters." });
+            return;
+          }
+          const profile = await pool.query(
+            `INSERT INTO business_profiles
+               (workspace_id, business_name, description, category, website, public_email, public_phone, address)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+             ON CONFLICT (workspace_id) DO UPDATE SET
+               business_name = EXCLUDED.business_name,
+               description = EXCLUDED.description,
+               category = EXCLUDED.category,
+               website = EXCLUDED.website,
+               public_email = EXCLUDED.public_email,
+               public_phone = EXCLUDED.public_phone,
+               address = EXCLUDED.address,
+               updated_at = now()
+             RETURNING business_name, description, category, website, public_email, public_phone, address, updated_at`,
+            [
+              workspaceId,
+              name,
+              typeof body.description === "string" ? body.description.trim().slice(0, 5000) : "",
+              typeof body.category === "string" ? body.category.trim().slice(0, 160) : "",
+              typeof body.website === "string" ? body.website.trim().slice(0, 500) : "",
+              typeof body.public_email === "string" ? body.public_email.trim().slice(0, 254)
+                : typeof body.publicEmail === "string" ? body.publicEmail.trim().slice(0, 254) : "",
+              typeof body.public_phone === "string" ? body.public_phone.trim().slice(0, 40)
+                : typeof body.publicPhone === "string" ? body.publicPhone.trim().slice(0, 40) : "",
+              JSON.stringify(body.address && typeof body.address === "object" && !Array.isArray(body.address) ? body.address : {}),
+            ],
+          );
+          await pool.query("UPDATE business_workspaces SET name = $1, updated_at = now() WHERE id = $2", [name, workspaceId]);
+          await writeAudit(pool, {
+            workspaceId, actorUserId: session.user.id, action: "business_profile.update",
+            resource: "business_profile",
+          });
+          sendJson(response, 200, { profile: profile.rows[0] });
+          return;
+        }
+      }
+
+      if (resource === "settings") {
+        if (request.method === "GET") {
+          const settings = await pool.query(
+            `SELECT w.name AS workspace_name, p.settings, p.updated_at
+             FROM business_workspaces w
+             LEFT JOIN workspace_preferences p ON p.workspace_id = w.id
+             WHERE w.id = $1`,
+            [workspaceId],
+          );
+          sendJson(response, 200, {
+            workspaceName: settings.rows[0]?.workspace_name || workspace.name,
+            settings: settings.rows[0]?.settings || {},
+            updatedAt: settings.rows[0]?.updated_at || null,
+          });
+          return;
+        }
+        if (request.method === "PATCH") {
+          const body = await readJson(request);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            sendJson(response, 400, { error: "Settings must be a JSON object." });
+            return;
+          }
+          const workspaceName = typeof body.workspaceName === "string" ? body.workspaceName.trim() : "";
+          if (workspaceName && (workspaceName.length < 2 || workspaceName.length > 160)) {
+            sendJson(response, 400, { error: "Workspace name must be between 2 and 160 characters." });
+            return;
+          }
+          if (workspaceName) {
+            await pool.query(
+              "UPDATE business_workspaces SET name = $1, updated_at = now() WHERE id = $2",
+              [workspaceName, workspaceId],
+            );
+          }
+          const preferencePatch = { ...body };
+          delete preferencePatch.workspaceName;
+          const result = await pool.query(
+            `INSERT INTO workspace_preferences (workspace_id, settings)
+             VALUES ($1, $2::jsonb)
+             ON CONFLICT (workspace_id) DO UPDATE
+               SET settings = workspace_preferences.settings || EXCLUDED.settings, updated_at = now()
+             RETURNING settings, updated_at`,
+            [workspaceId, JSON.stringify(preferencePatch)],
+          );
+          await writeAudit(pool, {
+            workspaceId, actorUserId: session.user.id, action: "workspace_settings.update",
+            resource: "workspace_settings",
+          });
+          sendJson(response, 200, {
+            workspaceName: workspaceName || workspace.name,
+            settings: result.rows[0].settings,
+            updatedAt: result.rows[0].updated_at,
+          });
+          return;
+        }
+      }
+
+      if (resource === "competitors") {
+        if (request.method === "GET") {
+          const competitors = await pool.query(
+            `SELECT id, name, website, status, created_at, updated_at
+             FROM business_competitors WHERE workspace_id = $1
+             ORDER BY updated_at DESC, id DESC`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { competitors: competitors.rows });
+          return;
+        }
+        if (request.method === "POST") {
+          const body = await readJson(request);
+          const name = typeof body.name === "string" ? body.name.trim() : "";
+          if (name.length < 2 || name.length > 160) {
+            sendJson(response, 400, { error: "Competitor name must be between 2 and 160 characters." });
+            return;
+          }
+          const competitor = await pool.query(
+            `INSERT INTO business_competitors (workspace_id, name, website)
+             VALUES ($1, $2, $3) RETURNING id, name, website, status, created_at, updated_at`,
+            [workspaceId, name, typeof body.website === "string" ? body.website.trim().slice(0, 500) : ""],
+          );
+          sendJson(response, 201, { competitor: competitor.rows[0] });
+          return;
+        }
+        if (!recordId) {
+          sendJson(response, 400, { error: "A competitor ID is required for this operation." });
+          return;
+        }
+        if (request.method === "DELETE") {
+          const deleted = await pool.query(
+            "DELETE FROM business_competitors WHERE id = $1 AND workspace_id = $2 RETURNING id",
+            [recordId, workspaceId],
+          );
+          if (!deleted.rowCount) {
+            sendJson(response, 404, { error: "Competitor not found in this workspace." });
+            return;
+          }
+          sendJson(response, 200, { deleted: true });
+          return;
+        }
+        if (request.method === "PATCH") {
+          const body = await readJson(request);
+          if (body.status !== undefined && !["tracked", "paused"].includes(body.status)) {
+            sendJson(response, 400, { error: "Competitor status is invalid." });
+            return;
+          }
+          if (body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length < 2)) {
+            sendJson(response, 400, { error: "Competitor name must contain at least 2 characters." });
+            return;
+          }
+          const updated = await pool.query(
+            `UPDATE business_competitors
+             SET name = COALESCE($3, name), website = COALESCE($4, website),
+                 status = COALESCE($5, status), updated_at = now()
+             WHERE id = $1 AND workspace_id = $2
+             RETURNING id, name, website, status, created_at, updated_at`,
+            [
+              recordId, workspaceId,
+              typeof body.name === "string" ? body.name.trim().slice(0, 160) : null,
+              typeof body.website === "string" ? body.website.trim().slice(0, 500) : null,
+              typeof body.status === "string" ? body.status : null,
+            ],
+          );
+          if (!updated.rowCount) {
+            sendJson(response, 404, { error: "Competitor not found in this workspace." });
+            return;
+          }
+          sendJson(response, 200, { competitor: updated.rows[0] });
+          return;
+        }
+      }
+
+      if (resource === "customers") {
+        if (request.method === "GET") {
+          const customers = await pool.query(
+            `SELECT id, name, email, phone, consent, created_at, updated_at
+             FROM business_customers WHERE workspace_id = $1
+             ORDER BY updated_at DESC, id DESC LIMIT 200`,
+            [workspaceId],
+          );
+          sendJson(response, 200, { customers: customers.rows });
+          return;
+        }
+        if (request.method === "POST") {
+          const body = await readJson(request);
+          const name = typeof body.name === "string" ? body.name.trim() : "";
+          const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+          const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+          if (!email && !phone) {
+            sendJson(response, 400, { error: "Provide a customer email address or phone number." });
+            return;
+          }
+          const customer = await pool.query(
+            `INSERT INTO business_customers (workspace_id, name, email, phone)
+             VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''))
+             RETURNING id, name, email, phone, consent, created_at, updated_at`,
+            [workspaceId, name.slice(0, 160), email.slice(0, 254), phone.slice(0, 40)],
+          );
+          sendJson(response, 201, { customer: customer.rows[0] });
+          return;
+        }
+      }
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Workspace data request failed:", error.code || error.message);
       sendJson(response, 503, { error: "Workspace data could not be loaded or saved." });
     }
     return;
@@ -419,7 +1759,7 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  const reviewResponsesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/reviews\/(\d+)\/responses$/);
+  const reviewResponsesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/reviews\/(\d+)\/responses(?:\/(\d+))?$/);
   if (reviewResponsesMatch) {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
@@ -435,17 +1775,26 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to manage review responses." });
         return;
       }
-      const [, workspaceId, reviewId] = reviewResponsesMatch;
+      const [, workspaceId, reviewId, responseId] = reviewResponsesMatch;
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
         return;
       }
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        workspaceId,
+        request.method === "GET" ? "records.read" : "records.write",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for review responses." });
+        return;
+      }
       const review = await pool.query(
-        `SELECT pr.id
-         FROM portal_records pr
-         JOIN business_workspaces w ON w.owner_user_id = pr.owner_user_id
-         WHERE pr.id = $1 AND pr.resource = 'reviews' AND w.id = $2
+        `SELECT id, legacy_record_id
+         FROM business_reviews
+         WHERE id = $1 AND workspace_id = $2
          LIMIT 1`,
         [reviewId, workspaceId],
       );
@@ -457,14 +1806,53 @@ async function handleApi(request, response, pathname, search) {
         const result = await pool.query(
           `SELECT id, body, status, published_at, created_at, updated_at
            FROM review_responses
-           WHERE workspace_id = $1 AND review_record_id = $2
+           WHERE workspace_id = $1
+             AND (business_review_id = $2 OR
+               (business_review_id IS NULL AND review_record_id = $3))
            ORDER BY created_at DESC`,
+          [workspaceId, reviewId, review.rows[0].legacy_record_id],
+        );
+        const history = await pool.query(
+          `SELECT h.id, h.response_id, h.actor_user_id, h.body, h.status, h.recorded_at
+           FROM review_response_history h
+           JOIN review_responses rr ON rr.workspace_id = h.workspace_id AND rr.id = h.response_id
+           WHERE h.workspace_id = $1 AND rr.business_review_id = $2
+           ORDER BY h.recorded_at DESC LIMIT 200`,
           [workspaceId, reviewId],
         );
-        sendJson(response, 200, { responses: result.rows });
+        sendJson(response, 200, { responses: result.rows, history: history.rows });
         return;
       }
-      if (request.method !== "POST") {
+      if (request.method === "DELETE" && responseId) {
+        const responseRecord = await pool.query(
+          `SELECT id, body, status FROM review_responses
+           WHERE id = $1 AND workspace_id = $2 AND business_review_id = $3`,
+          [responseId, workspaceId, reviewId],
+        );
+        if (!responseRecord.rowCount) {
+          sendJson(response, 404, { error: "Business response not found." });
+          return;
+        }
+        await withDatabaseTransaction(pool, async (client) => {
+          await client.query(
+            `INSERT INTO review_response_history (workspace_id, response_id, actor_user_id, body, status)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [workspaceId, responseId, session.user.id, responseRecord.rows[0].body, responseRecord.rows[0].status],
+          );
+          await client.query(
+            `UPDATE review_responses SET status = 'archived', updated_at = now()
+             WHERE id = $1 AND workspace_id = $2`,
+            [responseId, workspaceId],
+          );
+          await writeAudit(client, {
+            workspaceId, actorUserId: session.user.id, action: "review.response.archive",
+            resource: "review_response", resourceId: responseId,
+          });
+        });
+        sendJson(response, 200, { archived: true });
+        return;
+      }
+      if (request.method !== "POST" && !(request.method === "PATCH" && responseId)) {
         sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
@@ -479,15 +1867,63 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 400, { error: "A response can only be saved as draft or published." });
         return;
       }
-      const result = await pool.query(
-        `INSERT INTO review_responses
-           (workspace_id, review_record_id, author_user_id, body, status,
-            published_at)
-         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'published' THEN now() ELSE NULL END)
-         RETURNING id, body, status, published_at, created_at, updated_at`,
-        [workspaceId, reviewId, session.user.id, text, status],
-      );
-      sendJson(response, 201, { response: result.rows[0] });
+      if (request.method === "PATCH") {
+        const existing = await pool.query(
+          `SELECT id, body, status FROM review_responses
+           WHERE id = $1 AND workspace_id = $2 AND business_review_id = $3`,
+          [responseId, workspaceId, reviewId],
+        );
+        if (!existing.rowCount) {
+          sendJson(response, 404, { error: "Business response not found." });
+          return;
+        }
+        const result = await withDatabaseTransaction(pool, async (client) => {
+          await client.query(
+            `INSERT INTO review_response_history (workspace_id, response_id, actor_user_id, body, status)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [workspaceId, responseId, session.user.id, existing.rows[0].body, existing.rows[0].status],
+          );
+          const updated = await client.query(
+            `UPDATE review_responses
+             SET body = $3, status = $4,
+                 published_at = CASE WHEN $4 = 'published' THEN COALESCE(published_at, now()) ELSE NULL END,
+                 updated_at = now()
+             WHERE id = $1 AND workspace_id = $2
+             RETURNING id, body, status, published_at, created_at, updated_at`,
+            [responseId, workspaceId, text, status],
+          );
+          await writeAudit(client, {
+            workspaceId, actorUserId: session.user.id, action: "review.response.update",
+            resource: "review_response", resourceId: responseId,
+          });
+          return updated.rows[0];
+        });
+        sendJson(response, 200, { response: result });
+        return;
+      }
+      const created = await withDatabaseTransaction(pool, async (client) => {
+        const result = await client.query(
+          `INSERT INTO review_responses
+             (workspace_id, review_record_id, business_review_id, author_user_id, body, status,
+              published_at)
+           VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 = 'published' THEN now() ELSE NULL END)
+           RETURNING id, body, status, published_at, created_at, updated_at`,
+          [workspaceId, review.rows[0].legacy_record_id, reviewId, session.user.id, text, status],
+        );
+        await writeAudit(client, {
+          workspaceId, actorUserId: session.user.id, action: "review.response.create",
+          resource: "review_response", resourceId: result.rows[0].id,
+        });
+        if (status === "published") {
+          await writeWorkspaceNotification(client, {
+            workspaceId, category: "review_response", title: "Business response published",
+            body: "A response is now available on the public profile API.",
+            href: `/screens/review_detail_response.html?reviewId=${encodeURIComponent(reviewId)}`,
+          });
+        }
+        return result.rows[0];
+      });
+      sendJson(response, 201, { response: created });
     } catch (error) {
       if (error.status) {
         sendJson(response, error.status, { error: error.message });
@@ -499,7 +1935,363 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  const issuesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/issues(?:\/(\d+)\/(events))?$/);
+  const questionsMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/questions(?:\/(\d+)(?:\/answers(?:\/(\d+))?)?)?$/);
+  if (questionsMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage customer questions." });
+        return;
+      }
+      const [, workspaceId, questionId, answerId] = questionsMatch;
+      if (!await requireWorkspaceAccess(pool, session.user.id, workspaceId)) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permissionName = request.method === "GET" ? "records.read" : "records.write";
+      if (!await requireWorkspacePermission(pool, session.user.id, workspaceId, permissionName)) {
+        sendJson(response, 403, { error: "You do not have permission to manage customer questions." });
+        return;
+      }
+      if (request.method === "GET" && !questionId) {
+        const query = new URL(request.url, "http://localhost").searchParams;
+        const status = query.get("status");
+        const searchTerm = (query.get("q") || "").trim();
+        const values = [workspaceId];
+        const clauses = ["q.workspace_id = $1"];
+        if (status && ["unanswered", "answered", "hidden"].includes(status)) {
+          values.push(status);
+          clauses.push(`q.status = $${values.length}`);
+        }
+        if (searchTerm) {
+          values.push(`%${searchTerm}%`);
+          clauses.push(`q.question ILIKE $${values.length}`);
+        }
+        const result = await pool.query(
+          `SELECT q.id, q.product_id, q.service_id, q.question, q.status, q.created_at,
+                  q.updated_at, a.id AS answer_id, a.body AS answer, a.status AS answer_status,
+                  a.published_at AS answer_published_at
+           FROM business_questions q
+           LEFT JOIN LATERAL (
+             SELECT id, body, status, published_at FROM business_question_answers
+             WHERE workspace_id = q.workspace_id AND question_id = q.id AND status <> 'archived'
+             ORDER BY updated_at DESC, id DESC LIMIT 1
+           ) a ON true
+           WHERE ${clauses.join(" AND ")}
+           ORDER BY q.created_at DESC LIMIT 200`,
+          values,
+        );
+        sendJson(response, 200, { questions: result.rows });
+        return;
+      }
+      if (!questionId || !pathname.includes("/answers")) {
+        sendJson(response, 405, { error: "Questions are submitted by customers and are read-only to businesses." });
+        return;
+      }
+      const question = await pool.query(
+        "SELECT id, status FROM business_questions WHERE workspace_id = $1 AND id = $2",
+        [workspaceId, questionId],
+      );
+      if (!question.rowCount) {
+        sendJson(response, 404, { error: "Customer question not found." });
+        return;
+      }
+      if (request.method === "GET") {
+        const [answers, history] = await Promise.all([
+          pool.query(
+            `SELECT id, author_user_id, body, status, published_at, created_at, updated_at
+             FROM business_question_answers
+             WHERE workspace_id = $1 AND question_id = $2
+             ORDER BY created_at DESC`,
+            [workspaceId, questionId],
+          ),
+          pool.query(
+            `SELECT id, answer_id, actor_user_id, body, status, recorded_at
+             FROM business_question_answer_history
+             WHERE workspace_id = $1 AND question_id = $2
+             ORDER BY recorded_at DESC LIMIT 200`,
+            [workspaceId, questionId],
+          ),
+        ]);
+        sendJson(response, 200, { answers: answers.rows, history: history.rows });
+        return;
+      }
+      const body = await readJson(request);
+      const answerBody = typeof body.body === "string" ? body.body.trim() : "";
+      const status = typeof body.status === "string" ? body.status : "published";
+      if (!answerBody || answerBody.length > 5000 || !["draft", "published"].includes(status)) {
+        sendJson(response, 400, { error: "Answer text must be 1–5,000 characters and status draft or published." });
+        return;
+      }
+      if (request.method === "POST") {
+        const created = await withDatabaseTransaction(pool, async (client) => {
+          const result = await client.query(
+            `INSERT INTO business_question_answers
+               (workspace_id, question_id, author_user_id, body, status, published_at)
+             VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 = 'published' THEN now() ELSE NULL END)
+             RETURNING id, body, status, published_at, created_at, updated_at`,
+            [workspaceId, questionId, session.user.id, answerBody, status],
+          );
+          await client.query(
+            `UPDATE business_questions SET status = $3, updated_at = now()
+             WHERE workspace_id = $1 AND id = $2`,
+            [workspaceId, questionId, status === "published" ? "answered" : "unanswered"],
+          );
+          await writeAudit(client, {
+            workspaceId, actorUserId: session.user.id, action: "customer_question.answer.create",
+            resource: "business_question", resourceId: questionId,
+          });
+          if (status === "published") {
+            await writeWorkspaceNotification(client, {
+              workspaceId, category: "question_answer", title: "Customer question answered",
+              body: "An official answer is available on the public profile API.",
+              href: "/screens/all_reviews.html#questions",
+            });
+          }
+          return result.rows[0];
+        });
+        sendJson(response, 201, { answer: created });
+        return;
+      }
+      if (request.method !== "PATCH" || !answerId) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const current = await pool.query(
+        `SELECT id, body, status FROM business_question_answers
+         WHERE workspace_id = $1 AND question_id = $2 AND id = $3`,
+        [workspaceId, questionId, answerId],
+      );
+      if (!current.rowCount) {
+        sendJson(response, 404, { error: "Question answer not found." });
+        return;
+      }
+      const updated = await withDatabaseTransaction(pool, async (client) => {
+        await client.query(
+          `INSERT INTO business_question_answer_history
+             (workspace_id, question_id, answer_id, actor_user_id, body, status)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [workspaceId, questionId, answerId, session.user.id, current.rows[0].body, current.rows[0].status],
+        );
+        const result = await client.query(
+          `UPDATE business_question_answers
+           SET body = $4, status = $5,
+               published_at = CASE WHEN $5 = 'published' THEN COALESCE(published_at, now()) ELSE NULL END,
+               updated_at = now()
+           WHERE workspace_id = $1 AND question_id = $2 AND id = $3
+           RETURNING id, body, status, published_at, created_at, updated_at`,
+          [workspaceId, questionId, answerId, answerBody, status],
+        );
+        await client.query(
+          `UPDATE business_questions SET status = $3, updated_at = now()
+           WHERE workspace_id = $1 AND id = $2`,
+          [workspaceId, questionId, status === "published" ? "answered" : "unanswered"],
+        );
+        await writeAudit(client, {
+          workspaceId, actorUserId: session.user.id, action: "customer_question.answer.update",
+          resource: "business_question", resourceId: questionId,
+        });
+        return result.rows[0];
+      });
+      sendJson(response, 200, { answer: updated });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Customer question request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Customer question request could not be completed." });
+    }
+    return;
+  }
+
+  const notificationsMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/notifications(?:\/(\d+)\/read|\/read-all)?$/);
+  if (notificationsMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to view notifications." });
+        return;
+      }
+      const [, workspaceId, notificationId] = notificationsMatch;
+      if (!await requireWorkspaceAccess(pool, session.user.id, workspaceId)) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permissionName = request.method === "GET" ? "records.read" : "records.write";
+      if (!await requireWorkspacePermission(pool, session.user.id, workspaceId, permissionName)) {
+        sendJson(response, 403, { error: "You do not have permission to view notifications." });
+        return;
+      }
+      if (request.method === "GET" && !notificationId && !pathname.endsWith("/read-all")) {
+        const result = await pool.query(
+          `SELECT n.id, n.category, n.title, n.body, n.href, n.created_at,
+                  CASE WHEN nr.read_at IS NOT NULL OR n.status = 'read' THEN 'read' ELSE 'unread' END AS status
+           FROM workspace_notifications n
+           LEFT JOIN workspace_notification_reads nr ON nr.notification_id = n.id AND nr.user_id = $2
+           WHERE n.workspace_id = $1 AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $2)
+           ORDER BY n.created_at DESC LIMIT 200`,
+          [workspaceId, session.user.id],
+        );
+        sendJson(response, 200, { notifications: result.rows });
+        return;
+      }
+      if (request.method !== "PATCH") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      if (pathname.endsWith("/read-all")) {
+        const result = await pool.query(
+          `INSERT INTO workspace_notification_reads (notification_id, user_id)
+           SELECT n.id, $2 FROM workspace_notifications n
+           WHERE n.workspace_id = $1 AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $2)
+           ON CONFLICT (notification_id, user_id) DO UPDATE SET read_at = now()
+           RETURNING notification_id`,
+          [workspaceId, session.user.id],
+        );
+        sendJson(response, 200, { read: result.rowCount });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO workspace_notification_reads (notification_id, user_id)
+         SELECT n.id, $3 FROM workspace_notifications n
+         WHERE n.id = $2 AND n.workspace_id = $1
+           AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $3)
+         ON CONFLICT (notification_id, user_id) DO UPDATE SET read_at = now()
+         RETURNING notification_id`,
+        [workspaceId, notificationId, session.user.id],
+      );
+      if (!result.rowCount) {
+        sendJson(response, 404, { error: "Notification not found in this workspace." });
+        return;
+      }
+      sendJson(response, 200, { read: true });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Workspace notification request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Notifications could not be loaded or updated." });
+    }
+    return;
+  }
+
+  const issuesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/issues(?:\/(\d+)(?:\/(events))?)?$/);
+  const responseTemplatesMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/review-response-templates(?:\/(\d+))?$/);
+  if (responseTemplatesMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage response templates." });
+        return;
+      }
+      const [, workspaceId, templateId] = responseTemplatesMatch;
+      if (!await requireWorkspaceAccess(pool, session.user.id, workspaceId)) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permissionName = request.method === "GET" ? "records.read"
+        : request.method === "DELETE" ? "records.delete" : "records.write";
+      if (!await requireWorkspacePermission(pool, session.user.id, workspaceId, permissionName)) {
+        sendJson(response, 403, { error: "You do not have permission to manage response templates." });
+        return;
+      }
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT id, name, body, created_at, updated_at
+           FROM review_response_templates WHERE workspace_id = $1
+           ORDER BY name LIMIT 200`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { templates: result.rows });
+        return;
+      }
+      if (request.method === "DELETE" && templateId) {
+        const deleted = await pool.query(
+          "DELETE FROM review_response_templates WHERE workspace_id = $1 AND id = $2 RETURNING id",
+          [workspaceId, templateId],
+        );
+        if (!deleted.rowCount) {
+          sendJson(response, 404, { error: "Response template not found." });
+          return;
+        }
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "review.response_template.delete",
+          resource: "review_response_template", resourceId: templateId,
+        });
+        sendJson(response, 200, { deleted: true });
+        return;
+      }
+      if (request.method !== "POST" && !(request.method === "PATCH" && templateId)) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const templateBody = typeof body.body === "string" ? body.body.trim() : "";
+      if (name.length < 2 || name.length > 120 || !templateBody || templateBody.length > 5000) {
+        sendJson(response, 400, { error: "Template name must be 2–120 characters and response text 1–5,000 characters." });
+        return;
+      }
+      const result = request.method === "PATCH"
+        ? await pool.query(
+          `UPDATE review_response_templates SET name = $3, body = $4, updated_at = now()
+           WHERE workspace_id = $1 AND id = $2
+           RETURNING id, name, body, created_at, updated_at`,
+          [workspaceId, templateId, name, templateBody],
+        )
+        : await pool.query(
+          `INSERT INTO review_response_templates (workspace_id, name, body, created_by)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, name, body, created_at, updated_at`,
+          [workspaceId, name, templateBody, session.user.id],
+        );
+      if (!result.rowCount) {
+        sendJson(response, 404, { error: "Response template not found." });
+        return;
+      }
+      await writeAudit(pool, {
+        workspaceId, actorUserId: session.user.id,
+        action: request.method === "PATCH" ? "review.response_template.update" : "review.response_template.create",
+        resource: "review_response_template", resourceId: result.rows[0].id,
+      });
+      sendJson(response, request.method === "POST" ? 201 : 200, { template: result.rows[0] });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Review response template request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Response template request could not be completed." });
+    }
+    return;
+  }
+
   if (issuesMatch) {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
@@ -519,6 +2311,17 @@ async function handleApi(request, response, pathname, search) {
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        workspaceId,
+        request.method === "GET" ? "records.read"
+          : request.method === "DELETE" ? "records.delete" : "records.write",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for customer issues." });
         return;
       }
 
@@ -565,16 +2368,127 @@ async function handleApi(request, response, pathname, search) {
       }
 
       if (request.method === "GET") {
+        const query = new URL(request.url, "http://localhost").searchParams;
+        const statusFilter = query.get("status");
+        const values = [workspaceId];
+        const clauses = ["i.workspace_id = $1"];
+        if (statusFilter && ["open", "in_progress", "awaiting_customer", "resolved", "reopened", "escalated"].includes(statusFilter)) {
+          values.push(statusFilter);
+          clauses.push(`i.status = $${values.length}`);
+        }
+        const searchTerm = (query.get("q") || "").trim();
+        if (searchTerm) {
+          values.push(`%${searchTerm}%`);
+          clauses.push(`(i.summary ILIKE $${values.length} OR i.category ILIKE $${values.length} OR i.reporter_name ILIKE $${values.length})`);
+        }
         const result = await pool.query(
-          `SELECT id, review_record_id, reporter_name, summary, category, priority, status,
-                  assigned_user_id, due_at, customer_confirmed_at, reopened_at, created_at, updated_at
-           FROM customer_issues
-           WHERE workspace_id = $1
-           ORDER BY updated_at DESC
+          `SELECT i.id, i.review_record_id, i.business_review_id, i.reporter_name, i.summary, i.category, i.priority, i.status,
+                  assigned_user_id, due_at, business_resolved_at, customer_confirmed_at, reopened_at, created_at, updated_at
+           FROM customer_issues i
+           WHERE ${clauses.join(" AND ")}
+           ORDER BY i.updated_at DESC
            LIMIT 200`,
+          values,
+        );
+        const summary = await pool.query(
+          `SELECT count(*)::int AS total,
+                  count(*) FILTER (WHERE status NOT IN ('resolved'))::int AS open,
+                  count(*) FILTER (WHERE status = 'resolved' AND updated_at >= now() - interval '90 days')::int AS resolved_90d,
+                  round(avg(extract(epoch FROM (business_resolved_at - created_at)) / 3600)
+                    FILTER (WHERE business_resolved_at IS NOT NULL AND created_at >= now() - interval '90 days'), 1) AS avg_resolution_hours
+           FROM customer_issues WHERE workspace_id = $1`,
           [workspaceId],
         );
-        sendJson(response, 200, { issues: result.rows });
+        sendJson(response, 200, { issues: result.rows, summary: summary.rows[0] });
+        return;
+      }
+      if (issueId && request.method === "DELETE") {
+        const deleted = await pool.query(
+          "DELETE FROM customer_issues WHERE id = $1 AND workspace_id = $2 RETURNING id",
+          [issueId, workspaceId],
+        );
+        if (!deleted.rowCount) {
+          sendJson(response, 404, { error: "Customer issue not found." });
+          return;
+        }
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "customer_issue.delete",
+          resource: "customer_issue", resourceId: issueId,
+        });
+        sendJson(response, 200, { deleted: true });
+        return;
+      }
+      if (issueId && request.method === "PATCH") {
+        const body = await readJson(request);
+        const statuses = new Set(["open", "in_progress", "awaiting_customer", "resolved", "reopened", "escalated"]);
+        const priorities = new Set(["low", "medium", "high", "urgent"]);
+        if (body.status !== undefined && !statuses.has(body.status)) {
+          sendJson(response, 400, { error: "Issue status is invalid." });
+          return;
+        }
+        if (body.priority !== undefined && !priorities.has(body.priority)) {
+          sendJson(response, 400, { error: "Issue priority is invalid." });
+          return;
+        }
+        if (typeof body.assignedUserId === "string" && body.assignedUserId.trim()) {
+          const member = await pool.query(
+            `SELECT 1 FROM workspace_memberships
+             WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`,
+            [workspaceId, body.assignedUserId.trim()],
+          );
+          if (!member.rowCount) {
+            sendJson(response, 400, { error: "Choose an active member of this workspace." });
+            return;
+          }
+        }
+        const result = await pool.query(
+          `UPDATE customer_issues
+           SET status = COALESCE($3, status),
+               priority = COALESCE($4, priority),
+               assigned_user_id = CASE WHEN $8 THEN NULLIF($5, '') ELSE assigned_user_id END,
+               business_resolved_at = CASE
+                 WHEN $3 = 'resolved' THEN now()
+                 WHEN $3 IN ('open', 'reopened') THEN NULL
+                 ELSE business_resolved_at END,
+               reopened_at = CASE WHEN $3 = 'reopened' THEN now() ELSE reopened_at END,
+               due_at = CASE WHEN $6 THEN NULLIF($7, '')::timestamptz ELSE due_at END,
+               updated_at = now()
+           WHERE id = $1 AND workspace_id = $2
+           RETURNING id, review_record_id, business_review_id, reporter_name, summary, category, priority, status,
+                     assigned_user_id, due_at, business_resolved_at, customer_confirmed_at, reopened_at, created_at, updated_at`,
+          [
+            issueId, workspaceId,
+            typeof body.status === "string" ? body.status : null,
+            typeof body.priority === "string" ? body.priority : null,
+            typeof body.assignedUserId === "string" ? body.assignedUserId.trim() : null,
+            Object.hasOwn(body, "dueAt"),
+            typeof body.dueAt === "string" ? body.dueAt : "",
+            Object.hasOwn(body, "assignedUserId"),
+          ],
+        );
+        if (!result.rowCount) {
+          sendJson(response, 404, { error: "Customer issue not found." });
+          return;
+        }
+        if (typeof body.status === "string") {
+          await pool.query(
+            `INSERT INTO customer_issue_events (issue_id, actor_user_id, event_type, message)
+             VALUES ($1, $2, 'status_changed', $3)`,
+            [issueId, session.user.id, `Issue status set to ${body.status.replaceAll("_", " ")} by the business.`],
+          );
+        }
+        if (Object.hasOwn(body, "assignedUserId")) {
+          await pool.query(
+            `INSERT INTO customer_issue_events (issue_id, actor_user_id, event_type, message)
+             VALUES ($1, $2, 'assignment_changed', $3)`,
+            [issueId, session.user.id, body.assignedUserId ? "Issue assigned to a workspace member." : "Issue unassigned."],
+          );
+        }
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: "customer_issue.update",
+          resource: "customer_issue", resourceId: issueId,
+        });
+        sendJson(response, 200, { issue: result.rows[0] });
         return;
       }
       if (request.method !== "POST") {
@@ -593,23 +2507,83 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 400, { error: "Invalid issue priority." });
         return;
       }
+      const businessReviewId = body.businessReviewId === undefined || body.businessReviewId === null
+        ? ""
+        : String(body.businessReviewId);
+      let legacyReviewId = body.reviewRecordId === undefined || body.reviewRecordId === null
+        ? ""
+        : String(body.reviewRecordId);
+      if (businessReviewId) {
+        const reviewBelongsToWorkspace = await pool.query(
+          "SELECT id, legacy_record_id FROM business_reviews WHERE id = $1 AND workspace_id = $2",
+          [businessReviewId, workspaceId],
+        );
+        if (!reviewBelongsToWorkspace.rowCount) {
+          sendJson(response, 400, { error: "Choose a review from this workspace." });
+          return;
+        }
+        const linkedLegacyId = reviewBelongsToWorkspace.rows[0].legacy_record_id;
+        if (legacyReviewId && String(linkedLegacyId || "") !== legacyReviewId) {
+          sendJson(response, 400, { error: "The linked review identifiers do not match." });
+          return;
+        }
+        legacyReviewId = linkedLegacyId ? String(linkedLegacyId) : "";
+      }
+      if (legacyReviewId) {
+        const legacyReview = await pool.query(
+          `SELECT 1 FROM portal_records
+           WHERE id = $1 AND workspace_id = $2 AND resource = 'reviews'`,
+          [legacyReviewId, workspaceId],
+        );
+        if (!legacyReview.rowCount) {
+          sendJson(response, 400, { error: "Choose a legacy review from this workspace." });
+          return;
+        }
+      }
+      const assignedUserId = typeof body.assignedUserId === "string" ? body.assignedUserId.trim() : "";
+      if (assignedUserId) {
+        const member = await pool.query(
+          `SELECT 1 FROM workspace_memberships
+           WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`,
+          [workspaceId, assignedUserId],
+        );
+        if (!member.rowCount) {
+          sendJson(response, 400, { error: "Choose an active member of this workspace." });
+          return;
+        }
+      }
       const result = await pool.query(
         `INSERT INTO customer_issues
-           (workspace_id, review_record_id, reporter_name, summary, category, priority, assigned_user_id, due_at)
-         VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''), $4, $5, $6, NULLIF($7, ''), NULLIF($8, '')::timestamptz)
-         RETURNING id, review_record_id, reporter_name, summary, category, priority, status,
-                   assigned_user_id, due_at, created_at, updated_at`,
+           (workspace_id, review_record_id, business_review_id, reporter_name, summary, category, priority, assigned_user_id, due_at)
+         VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3::text, '')::bigint, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''), NULLIF($9, '')::timestamptz)
+         RETURNING id, review_record_id, business_review_id, reporter_name, summary, category, priority, status,
+                   assigned_user_id, due_at, business_resolved_at, customer_confirmed_at, reopened_at, created_at, updated_at`,
         [
           workspaceId,
-          body.reviewRecordId ?? "",
+          legacyReviewId,
+          businessReviewId,
           typeof body.reporterName === "string" ? body.reporterName.trim() : "",
           summary,
           category,
           priority,
-          typeof body.assignedUserId === "string" ? body.assignedUserId.trim() : "",
+          assignedUserId,
           typeof body.dueAt === "string" ? body.dueAt.trim() : "",
         ],
       );
+      await pool.query(
+        `INSERT INTO customer_issue_events (issue_id, actor_user_id, event_type, message)
+         VALUES ($1, $2, 'created', $3)`,
+        [result.rows[0].id, session.user.id, "Customer issue created by the business."],
+      );
+      await writeAudit(pool, {
+        workspaceId, actorUserId: session.user.id, action: "customer_issue.create",
+        resource: "customer_issue", resourceId: result.rows[0].id,
+      });
+      await writeWorkspaceNotification(pool, {
+        workspaceId, category: "customer_issue", title: "Customer issue created",
+        body: summary.slice(0, 250),
+        href: `/screens/issue_resolution_details.html?issueId=${encodeURIComponent(result.rows[0].id)}`,
+      });
       sendJson(response, 201, { issue: result.rows[0] });
     } catch (error) {
       if (error.status) {
@@ -622,7 +2596,12 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  const collectionMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/collection\/(campaigns|invitations|templates|automations)$/);
+  if (await handleCollectionApi(request, response, pathname, search, {
+    pool, getUserSession, requireWorkspaceAccess, requireWorkspacePermission,
+    isSameOriginMutation, readJson, sendJson, writeAudit,
+  })) return;
+
+  const collectionMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/collection\/(campaigns|invitations|templates|automations)(?:\/(\d+))?$/);
   if (collectionMatch) {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
@@ -638,25 +2617,195 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to manage review collection." });
         return;
       }
-      const [, workspaceId, resource] = collectionMatch;
+      const [, workspaceId, resource, recordId] = collectionMatch;
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
         return;
       }
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, request.method === "GET" ? "records.read" : "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for review collection." });
+        return;
+      }
 
       if (request.method === "GET") {
+        if (recordId) {
+          sendJson(response, 405, { error: "Method not allowed." });
+          return;
+        }
         const queries = {
-          campaigns: `SELECT * FROM review_campaigns WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
-          invitations: `SELECT * FROM review_invitations WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
+          campaigns: `SELECT campaign.*,
+                        count(invitation.id) AS invitation_count,
+                        count(invitation.id) FILTER (WHERE invitation.sent_at IS NOT NULL) AS sent_count,
+                        count(invitation.id) FILTER (WHERE invitation.sent_at IS NOT NULL AND invitation.status IN ('delivered','opened','completed')) AS delivered_count,
+                        count(invitation.id) FILTER (WHERE invitation.sent_at IS NOT NULL AND invitation.status='completed') AS completed_count
+                     FROM review_campaigns campaign
+                     LEFT JOIN review_invitations invitation
+                       ON invitation.workspace_id=campaign.workspace_id AND invitation.campaign_id=campaign.id
+                     WHERE campaign.workspace_id=$1
+                     GROUP BY campaign.id ORDER BY campaign.updated_at DESC LIMIT 200`,
+          invitations: null,
           templates: `SELECT * FROM message_templates WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
           automations: `SELECT * FROM review_automations WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
         };
-        const result = await pool.query(queries[resource], [workspaceId]);
+        let result;
+        if (resource === "invitations") {
+          const canReadPrivate = await requireWorkspacePermission(pool, session.user.id, workspaceId, "customers.pii.read");
+          if (canReadPrivate) {
+            await writeAudit(pool, {
+              workspaceId, actorUserId: session.user.id, action: "customer.invitation_contact.read",
+              resource: "review_invitation",
+            });
+          }
+          result = await pool.query(
+            `SELECT id,campaign_id,order_id,customer_id,product_id,service_id,location_id,
+                    channel,customer_name,
+                    ${canReadPrivate
+    ? "email,phone"
+    : "CASE WHEN email IS NULL THEN NULL ELSE left(email,1)||'***@'||split_part(email,'@',2) END AS email, CASE WHEN phone IS NULL THEN NULL ELSE '***'||right(regexp_replace(phone,'\\D','','g'),4) END AS phone"},
+                    status,scheduled_at,sent_at,opened_at,completed_at,last_error,created_at,updated_at
+             FROM review_invitations WHERE workspace_id=$1 ORDER BY updated_at DESC LIMIT 200`,
+            [workspaceId],
+          );
+        } else {
+          result = await pool.query(queries[resource], [workspaceId]);
+        }
         sendJson(response, 200, { [resource]: result.rows });
         return;
       }
-      if (request.method !== "POST") {
+      if (request.method === "DELETE") {
+        if (!recordId) {
+          sendJson(response, 400, { error: "A record ID is required for deletion." });
+          return;
+        }
+        if (!await requireWorkspacePermission(pool, session.user.id, workspaceId, "records.delete")) {
+          sendJson(response, 403, { error: "You do not have permission to delete this workspace data." });
+          return;
+        }
+        if (resource === "invitations") {
+          sendJson(response, 409, { error: "Invitation history is retained for audit and delivery tracking. Cancel an unsent invitation instead." });
+          return;
+        }
+        const table = {
+          campaigns: "review_campaigns",
+          invitations: "review_invitations",
+          templates: "message_templates",
+          automations: "review_automations",
+        }[resource];
+        const deleted = await pool.query(
+          `DELETE FROM ${table} WHERE id = $1 AND workspace_id = $2 RETURNING id`,
+          [recordId, workspaceId],
+        );
+        if (!deleted.rowCount) {
+          sendJson(response, 404, { error: "Workspace record not found." });
+          return;
+        }
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: `${resource}.delete`,
+          resource, resourceId: recordId,
+        });
+        sendJson(response, 200, { deleted: true });
+        return;
+      }
+
+      if (request.method === "PATCH") {
+        if (!recordId) {
+          sendJson(response, 400, { error: "A record ID is required for updates." });
+          return;
+        }
+        const body = await readJson(request);
+        const definitions = {
+          campaigns: { table: "review_campaigns", statuses: ["draft", "scheduled", "active", "paused", "completed", "cancelled", "archived"] },
+          invitations: { table: "review_invitations", statuses: ["draft", "scheduled", "queued", "sending", "sent", "delivered", "opened", "completed", "failed", "opted_out", "cancelled"] },
+          templates: { table: "message_templates", statuses: ["draft", "active", "archived"] },
+          automations: { table: "review_automations", statuses: ["draft", "active", "paused", "archived"] },
+        };
+        const definition = definitions[resource];
+        if (body.status !== undefined && !definition.statuses.includes(body.status)) {
+          sendJson(response, 400, { error: "Workspace record status is invalid." });
+          return;
+        }
+        if (resource === "invitations" && body.status !== undefined &&
+            !["draft", "cancelled"].includes(body.status)) {
+          sendJson(response, 403, { error: "Only draft and cancellation states can be changed by a workspace member. Delivery, completion and unsubscribe states are system or customer controlled." });
+          return;
+        }
+        if (resource === "invitations" && (body.email !== undefined || body.phone !== undefined)) {
+          const current = await pool.query(
+            "SELECT status FROM review_invitations WHERE id=$1 AND workspace_id=$2",
+            [recordId, workspaceId],
+          );
+          if (!current.rowCount) {
+            sendJson(response, 404, { error: "Workspace record not found." });
+            return;
+          }
+          if (current.rows[0].status !== "draft") {
+            sendJson(response, 409, { error: "Contact details cannot be changed after an invitation leaves draft." });
+            return;
+          }
+        }
+        if (resource === "automations") {
+          if (body.triggerType !== undefined && !reviewAutomationTriggers.has(body.triggerType)) {
+            sendJson(response, 400, { error: "Choose an order fulfilled, product delivered or service completed trigger." });
+            return;
+          }
+          if (body.actionType !== undefined && !reviewAutomationActions.has(body.actionType)) {
+            sendJson(response, 400, { error: "Review automations can only create an unbiased review invitation." });
+            return;
+          }
+          if (body.config !== undefined) {
+            const config = body.config;
+            const delay = config?.delayHours ?? 0;
+            const followUp = config?.followUpHours ?? 0;
+            const maxFollowUps = config?.maxFollowUps ?? 0;
+            if (!config || typeof config !== "object" || Array.isArray(config) ||
+                !Number.isInteger(delay) || delay < 0 || delay > 720 ||
+                !Number.isInteger(followUp) || followUp < 0 || followUp > 720 ||
+                !Number.isInteger(maxFollowUps) || maxFollowUps < 0 || maxFollowUps > 2 ||
+                !["email", "sms", "whatsapp"].includes(config.channel || "email")) {
+              sendJson(response, 400, { error: "Automation delay, follow-up, and channel settings are invalid." });
+              return;
+            }
+          }
+        }
+        const update = {
+          campaigns: `UPDATE review_campaigns SET name = COALESCE($3, name), status = COALESCE($4, status), channel = COALESCE($5, channel), audience = COALESCE($6::jsonb, audience), starts_at = COALESCE($7::timestamptz, starts_at), updated_at = now() WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+          invitations: `UPDATE review_invitations SET customer_name = COALESCE($3, customer_name), email = COALESCE($4, email), phone = COALESCE($5, phone), status = COALESCE($6, status), updated_at = now() WHERE id = $1 AND workspace_id = $2 AND status IN ('draft','scheduled') RETURNING *`,
+          templates: `UPDATE message_templates SET name = COALESCE($3, name), subject = COALESCE($4, subject), body = COALESCE($5, body), status = COALESCE($6, status), updated_at = now() WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+          automations: `UPDATE review_automations SET name = COALESCE($3, name), trigger_type = COALESCE($4, trigger_type), action_type = COALESCE($5, action_type), status = COALESCE($6, status), config = COALESCE($7::jsonb, config), updated_at = now() WHERE id = $1 AND workspace_id = $2 RETURNING *`,
+        }[resource];
+        const values = resource === "campaigns"
+          ? [recordId, workspaceId, typeof body.name === "string" ? body.name.trim().slice(0, 160) : null, body.status || null,
+            ["email", "whatsapp", "sms"].includes(body.channel) ? body.channel : null,
+            Array.isArray(body.audience) ? JSON.stringify(body.audience) : null,
+            typeof body.startsAt === "string" && !Number.isNaN(Date.parse(body.startsAt)) ? body.startsAt : null]
+          : resource === "invitations"
+            ? [recordId, workspaceId, typeof body.customerName === "string" ? body.customerName.trim().slice(0, 160) : null, typeof body.email === "string" ? body.email.trim().toLowerCase().slice(0, 254) : null, typeof body.phone === "string" ? body.phone.trim().slice(0, 40) : null, body.status || null]
+            : resource === "templates"
+              ? [recordId, workspaceId, typeof body.name === "string" ? body.name.trim().slice(0, 160) : null, typeof body.subject === "string" ? body.subject.trim().slice(0, 500) : null, typeof body.body === "string" ? body.body.trim().slice(0, 10000) : null, body.status || null]
+              : [
+                recordId, workspaceId,
+                typeof body.name === "string" ? body.name.trim().slice(0, 160) : null,
+                typeof body.triggerType === "string" ? body.triggerType.trim().slice(0, 80) : null,
+                typeof body.actionType === "string" ? body.actionType.trim().slice(0, 80) : null,
+                body.status || null,
+                body.config && typeof body.config === "object" && !Array.isArray(body.config) ? JSON.stringify(body.config) : null,
+              ];
+        const updated = await pool.query(update, values);
+        if (!updated.rowCount) {
+          sendJson(response, 404, { error: "Workspace record not found." });
+          return;
+        }
+        await writeAudit(pool, {
+          workspaceId, actorUserId: session.user.id, action: `${resource}.update`,
+          resource, resourceId: recordId,
+        });
+        sendJson(response, 200, { [resource]: updated.rows[0] });
+        return;
+      }
+
+      if (request.method !== "POST" || recordId) {
         sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
@@ -665,44 +2814,231 @@ async function handleApi(request, response, pathname, search) {
       let result;
       if (resource === "campaigns") {
         const name = typeof body.name === "string" ? body.name.trim() : "";
-        if (name.length < 2 || name.length > 160) {
-          sendJson(response, 400, { error: "Campaign name must be between 2 and 160 characters." });
+        const channel = body.channel || "email";
+        const audience = Array.isArray(body.audience) ? body.audience : [];
+        const startsAt = typeof body.startsAt === "string" ? body.startsAt : "";
+        const status = startsAt && !Number.isNaN(Date.parse(startsAt)) && Date.parse(startsAt) > Date.now()
+          ? "scheduled" : "draft";
+        if (name.length < 2 || name.length > 160 || !["email", "sms", "whatsapp"].includes(channel) || audience.length > 10000 ||
+            (startsAt && Number.isNaN(Date.parse(startsAt)))) {
+          sendJson(response, 400, { error: "Provide a valid campaign name, channel, audience and schedule." });
           return;
         }
         result = await pool.query(
-          `INSERT INTO review_campaigns (workspace_id, name, status, starts_at, ends_at, settings)
-           VALUES ($1, $2, 'draft', NULLIF($3, '')::timestamptz, NULLIF($4, '')::timestamptz, $5::jsonb)
+          `INSERT INTO review_campaigns
+            (workspace_id, name, status, channel, starts_at, ends_at, settings, audience)
+           VALUES ($1,$2,$3,$4,NULLIF($5,'')::timestamptz,NULLIF($6,'')::timestamptz,$7::jsonb,$8::jsonb)
            RETURNING *`,
           [
             workspaceId,
             name,
-            typeof body.startsAt === "string" ? body.startsAt : "",
+            status,
+            channel,
+            startsAt,
             typeof body.endsAt === "string" ? body.endsAt : "",
             JSON.stringify(body.settings && typeof body.settings === "object" ? body.settings : {}),
+            JSON.stringify(audience),
           ],
         );
       } else if (resource === "invitations") {
-        const email = typeof body.email === "string" ? body.email.trim() : "";
-        const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-        if (!email && !phone) {
-          sendJson(response, 400, { error: "Provide an email address or phone number." });
+        const channel = typeof body.channel === "string" ? body.channel : "";
+        if (!["email", "whatsapp", "sms"].includes(channel)) {
+          sendJson(response, 400, { error: "Choose email, WhatsApp or SMS." });
           return;
         }
-        result = await pool.query(
-          `INSERT INTO review_invitations
-             (workspace_id, campaign_id, customer_name, email, phone, status, scheduled_at)
-           VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''),
-                   NULLIF($4, ''), NULLIF($5, ''), 'draft', NULLIF($6, '')::timestamptz)
-           RETURNING *`,
-          [
-            workspaceId,
-            body.campaignId ?? "",
-            typeof body.customerName === "string" ? body.customerName.trim() : "",
-            email,
-            phone,
-            typeof body.scheduledAt === "string" ? body.scheduledAt : "",
-          ],
+        const customerId = Number.isSafeInteger(Number(body.customerId)) && Number(body.customerId) > 0
+          ? Number(body.customerId) : null;
+        const orderId = Number.isSafeInteger(Number(body.orderId)) && Number(body.orderId) > 0
+          ? Number(body.orderId) : null;
+        let customer = null;
+        if (orderId) {
+          const order = await pool.query(
+            `SELECT customer.id AS customer_id
+             FROM business_orders order_record
+             JOIN business_customers customer
+               ON customer.workspace_id=order_record.workspace_id AND customer.id=order_record.customer_id
+             WHERE order_record.workspace_id=$1 AND order_record.id=$2
+               AND order_record.status IN ('confirmed','fulfilled') AND customer.erased_at IS NULL`,
+            [workspaceId, orderId],
+          );
+          if (!order.rowCount || (customerId && Number(order.rows[0].customer_id) !== customerId)) {
+            sendJson(response, 400, { error: "Select a confirmed order and its associated customer." });
+            return;
+          }
+          customer = { id: order.rows[0].customer_id };
+        }
+        const resolvedCustomerId = customerId || customer?.id || null;
+        if (resolvedCustomerId) {
+          const found = await pool.query(
+            `SELECT id, name, email, phone, consent_status
+             FROM business_customers
+             WHERE workspace_id=$1 AND id=$2 AND erased_at IS NULL`,
+            [workspaceId, resolvedCustomerId],
+          );
+          if (!found.rowCount) {
+            sendJson(response, 404, { error: "Customer not found in this workspace." });
+            return;
+          }
+          customer = found.rows[0];
+        }
+        const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+        const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
+        const email = channel === "email" ? normalizeEmail(rawEmail || customer?.email) : null;
+        const phone = channel !== "email" ? normalizePhone(rawPhone || customer?.phone) : null;
+        const recipient = email || phone;
+        if (!recipient || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+          sendJson(response, 400, { error: channel === "email" ? "Provide a valid email address." : "Provide a valid phone number in international format." });
+          return;
+        }
+        if (customer?.consent_status === "opted_out") {
+          sendJson(response, 409, { error: "This customer has opted out of review invitations." });
+          return;
+        }
+        const contactHash = crypto.createHash("sha256").update(`${channel}:${recipient.toLowerCase()}`).digest("hex");
+        const consent = await pool.query(
+          `SELECT consent_status FROM review_channel_consents
+           WHERE workspace_id=$1 AND channel=$2 AND contact_hash=$3`,
+          [workspaceId, channel, contactHash],
         );
+        if (consent.rows[0]?.consent_status === "opted_out") {
+          sendJson(response, 409, { error: "This contact has opted out of this invitation channel." });
+          return;
+        }
+        const hasConsent = consent.rows[0]?.consent_status === "opted_in" ||
+          customer?.consent_status === "opted_in" || body.consentConfirmed === true;
+        if (!hasConsent) {
+          sendJson(response, 400, { error: "Record the customer's explicit consent before sending a review invitation." });
+          return;
+        }
+        const frequency = await pool.query(
+          `SELECT 1 FROM review_invitations
+           WHERE workspace_id=$1 AND contact_hash=$2 AND channel=$3
+             AND created_at >= now() - interval '30 days'
+             AND status NOT IN ('failed', 'cancelled', 'opted_out')
+           LIMIT 1`,
+          [workspaceId, contactHash, channel],
+        );
+        if (frequency.rowCount) {
+          sendJson(response, 409, { error: "An invitation was already created for this contact and channel within the last 30 days." });
+          return;
+        }
+        const campaignId = body.campaignId ? Number(body.campaignId) : null;
+        if (campaignId && (!Number.isSafeInteger(campaignId) || campaignId < 1 ||
+          !(await pool.query("SELECT 1 FROM review_campaigns WHERE workspace_id=$1 AND id=$2", [workspaceId, campaignId])).rowCount)) {
+          sendJson(response, 400, { error: "Campaign not found in this workspace." });
+          return;
+        }
+        const templateId = body.templateId ? Number(body.templateId) : null;
+        let template = null;
+        if (templateId) {
+          const found = await pool.query(
+            "SELECT id, channel, subject, body FROM message_templates WHERE workspace_id=$1 AND id=$2 AND status='active'",
+            [workspaceId, templateId],
+          );
+          if (!found.rowCount || found.rows[0].channel !== channel) {
+            sendJson(response, 400, { error: "Choose an active template for the selected channel." });
+            return;
+          }
+          template = found.rows[0];
+        }
+        const messageBody = typeof body.message === "string" ? body.message.trim() : template?.body || "";
+        const subject = typeof body.subject === "string" ? body.subject.trim() : template?.subject || "Share your honest experience";
+        if (!messageBody || messageBody.length > 10000 || subject.length > 500) {
+          sendJson(response, 400, { error: "Provide a message under 10,000 characters and a subject under 500 characters." });
+          return;
+        }
+        const customerName = (typeof body.customerName === "string" ? body.customerName.trim() : customer?.name || "").slice(0, 160);
+        const reviewToken = crypto.randomBytes(24).toString("base64url");
+        const unsubscribeToken = crypto.randomBytes(24).toString("base64url");
+        const canEncryptTokens = Boolean(process.env.INVITATION_TOKEN_ENCRYPTION_KEY);
+        const tokenCiphertext = canEncryptTokens ? sealToken(reviewToken) : null;
+        const unsubscribeTokenCiphertext = canEncryptTokens ? sealToken(unsubscribeToken) : null;
+        const status = body.send === true && providerStatus()[channel]?.configured
+          ? (body.scheduledAt && Date.parse(body.scheduledAt) > Date.now() ? "scheduled" : "queued")
+          : "draft";
+        const scheduledAt = typeof body.scheduledAt === "string" && !Number.isNaN(Date.parse(body.scheduledAt))
+          ? new Date(body.scheduledAt) : null;
+        const origin = process.env.PUBLIC_APP_URL || request.headers.origin ||
+          `${request.socket.encrypted ? "https" : "http"}://${request.headers.host}`;
+        const reviewUrl = new URL("/write-a-review", origin);
+        reviewUrl.searchParams.set("token", reviewToken);
+        result = await withDatabaseTransaction(pool, async (client) => {
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            [`${workspaceId}:${channel}:${contactHash}`],
+          );
+          const currentConsent = await client.query(
+            `SELECT consent_status FROM review_channel_consents
+             WHERE workspace_id=$1 AND channel=$2 AND contact_hash=$3 FOR UPDATE`,
+            [workspaceId, channel, contactHash],
+          );
+          if (currentConsent.rows[0]?.consent_status === "opted_out") {
+            throw Object.assign(new Error("This contact has opted out of this invitation channel."), { status: 409 });
+          }
+          if (!currentConsent.rowCount) {
+            await client.query(
+              `INSERT INTO review_channel_consents
+                (workspace_id, channel, contact_hash, consent_status, consent_source, recorded_by)
+               VALUES ($1,$2,$3,'opted_in',$4,$5)
+               ON CONFLICT (workspace_id, channel, contact_hash) DO NOTHING`,
+              [workspaceId, channel, contactHash,
+                customer?.consent_status === "opted_in" ? "customer_record" : "business_confirmation",
+                session.user.id],
+            );
+          }
+          const locationId = body.locationId ? Number(body.locationId) : null;
+          const productId = body.productId ? Number(body.productId) : null;
+          const serviceId = body.serviceId ? Number(body.serviceId) : null;
+          const inserted = await client.query(
+            `INSERT INTO review_invitations
+              (workspace_id, campaign_id, customer_name, email, phone, status, scheduled_at,
+               customer_id, order_id, product_id, service_id, location_id, channel, template_id,
+               token_hash, token_ciphertext, unsubscribe_token_hash, unsubscribe_token_ciphertext,
+               contact_hash, consent_recorded_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,now())
+             RETURNING id, campaign_id, customer_name, email, phone, status, channel, scheduled_at,
+                       sent_at, created_at, updated_at, order_id, customer_id, product_id, service_id, location_id`,
+            [workspaceId, campaignId, customerName || null, email, phone, status, scheduledAt,
+              resolvedCustomerId, orderId, productId, serviceId, locationId, channel, templateId,
+              tokenDigest(reviewToken), tokenCiphertext, tokenDigest(unsubscribeToken),
+              unsubscribeTokenCiphertext, contactHash],
+          );
+          const invitation = inserted.rows[0];
+          if (status === "queued" || status === "scheduled") {
+            const readyMessage = messageBody
+              .replace(/\{\{\s*customer_name\s*\}\}/g, customerName || "there");
+            const job = await client.query(
+              `INSERT INTO review_message_jobs
+                (workspace_id, invitation_id, job_type, status, due_at, idempotency_key, payload)
+               VALUES ($1,$2,'invitation','queued',COALESCE($3,now()),$4,$5::jsonb)
+               RETURNING id`,
+              [workspaceId, invitation.id, scheduledAt, `invitation:${invitation.id}`,
+                JSON.stringify({ subject, body: readyMessage })],
+            );
+            await client.query(
+              `INSERT INTO review_message_events (workspace_id, invitation_id, job_id, event_type)
+               VALUES ($1,$2,$3,'queued')`,
+              [workspaceId, invitation.id, job.rows[0].id],
+            );
+          }
+          await writeAudit(client, {
+            workspaceId, actorUserId: session.user.id, action: "review_invitation.create",
+            resource: "review_invitation", resourceId: invitation.id,
+            metadata: { channel, customerId: resolvedCustomerId, orderId, queued: status === "queued" || status === "scheduled" },
+          });
+          return invitation;
+        });
+        sendJson(response, 201, {
+          invitation: result,
+          reviewUrl: reviewUrl.toString(),
+          delivery: status === "queued" || status === "scheduled"
+            ? status
+            : body.send === true
+              ? "not_configured"
+              : "draft",
+          providers: providerStatus(),
+        });
+        return;
       } else if (resource === "templates") {
         const name = typeof body.name === "string" ? body.name.trim() : "";
         const channel = typeof body.channel === "string" ? body.channel : "";
@@ -727,9 +3063,31 @@ async function handleApi(request, response, pathname, search) {
         const name = typeof body.name === "string" ? body.name.trim() : "";
         const triggerType = typeof body.triggerType === "string" ? body.triggerType.trim() : "";
         const actionType = typeof body.actionType === "string" ? body.actionType.trim() : "";
-        if (name.length < 2 || name.length > 160 || !triggerType || triggerType.length > 80 || !actionType || actionType.length > 80) {
-          sendJson(response, 400, { error: "Provide a valid automation name, trigger and action." });
+        const config = body.config && typeof body.config === "object" && !Array.isArray(body.config) ? body.config : {};
+        const delay = config.delayHours ?? 0;
+        const followUp = config.followUpHours ?? 0;
+        const maxFollowUps = config.maxFollowUps ?? 0;
+        const channel = config.channel || "email";
+        const templateId = config.templateId ? Number(config.templateId) : null;
+        if (name.length < 2 || name.length > 160 || !reviewAutomationTriggers.has(triggerType) ||
+            !reviewAutomationActions.has(actionType) ||
+            !Number.isInteger(delay) || delay < 0 || delay > 720 ||
+            !Number.isInteger(followUp) || followUp < 0 || followUp > 720 ||
+            !Number.isInteger(maxFollowUps) || maxFollowUps < 0 || maxFollowUps > 2 ||
+            !["email", "sms", "whatsapp"].includes(channel) ||
+            (templateId !== null && (!Number.isSafeInteger(templateId) || templateId < 1))) {
+          sendJson(response, 400, { error: "Provide a valid automation name, supported trigger, invitation action, channel and delay settings." });
           return;
+        }
+        if (templateId) {
+          const template = await pool.query(
+            "SELECT 1 FROM message_templates WHERE workspace_id=$1 AND id=$2 AND channel=$3 AND status='active'",
+            [workspaceId, templateId, channel],
+          );
+          if (!template.rowCount) {
+            sendJson(response, 400, { error: "Choose an active template for the configured channel." });
+            return;
+          }
         }
         result = await pool.query(
           `INSERT INTO review_automations (workspace_id, name, trigger_type, action_type, config)
@@ -740,7 +3098,7 @@ async function handleApi(request, response, pathname, search) {
             name,
             triggerType,
             actionType,
-            JSON.stringify(body.config && typeof body.config === "object" ? body.config : {}),
+            JSON.stringify({ delayHours: delay, followUpHours: followUp, maxFollowUps, channel, templateId }),
           ],
         );
       }
@@ -756,116 +3114,11 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  const catalogMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/catalog\/(locations|products|services|orders)$/);
-  if (catalogMatch) {
-    if (!pool) {
-      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
-      return;
-    }
-    if (request.method !== "GET" && !isSameOriginMutation(request)) {
-      sendJson(response, 403, { error: "Cross-origin request rejected." });
-      return;
-    }
-    try {
-      const session = await getUserSession(request);
-      if (!session) {
-        sendJson(response, 401, { error: "Sign in to manage catalog data." });
-        return;
-      }
-      const [, workspaceId, resource] = catalogMatch;
-      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
-      if (!workspace) {
-        sendJson(response, 403, { error: "You do not have access to this workspace." });
-        return;
-      }
-      const tables = {
-        locations: "business_locations_phase4",
-        products: "business_products",
-        services: "business_services",
-        orders: "business_orders",
-      };
-      if (request.method === "GET") {
-        const result = await pool.query(
-          `SELECT * FROM ${tables[resource]} WHERE workspace_id = $1 ORDER BY updated_at DESC LIMIT 200`,
-          [workspaceId],
-        );
-        sendJson(response, 200, { [resource]: result.rows });
-        return;
-      }
-      if (request.method !== "POST") {
-        sendJson(response, 405, { error: "Method not allowed." });
-        return;
-      }
-      const body = await readJson(request);
-      const name = typeof body.name === "string" ? body.name.trim() : "";
-      let result;
-      if (resource === "locations") {
-        if (name.length < 2 || name.length > 160) {
-          sendJson(response, 400, { error: "Location name must be between 2 and 160 characters." });
-          return;
-        }
-        result = await pool.query(
-          `INSERT INTO business_locations_phase4 (workspace_id, name, address)
-           VALUES ($1, $2, $3::jsonb) RETURNING *`,
-          [workspaceId, name, JSON.stringify(body.address && typeof body.address === "object" ? body.address : {})],
-        );
-      } else if (resource === "products" || resource === "services") {
-        if (name.length < 2 || name.length > 160) {
-          sendJson(response, 400, { error: "Catalog item name must be between 2 and 160 characters." });
-          return;
-        }
-        const table = tables[resource];
-        if (resource === "services") {
-          result = await pool.query(
-            `INSERT INTO business_services (workspace_id, name, description, location_id, metadata)
-             VALUES ($1, $2, NULLIF($3, ''), NULLIF($4::text, '')::bigint, $5::jsonb) RETURNING *`,
-            [
-              workspaceId,
-              name,
-              typeof body.description === "string" ? body.description.trim() : "",
-              body.locationId ?? "",
-              JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
-            ],
-          );
-        } else {
-          result = await pool.query(
-            `INSERT INTO business_products (workspace_id, name, description, metadata)
-             VALUES ($1, $2, NULLIF($3, ''), $4::jsonb) RETURNING *`,
-            [
-              workspaceId,
-              name,
-              typeof body.description === "string" ? body.description.trim() : "",
-              JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
-            ],
-          );
-        }
-      } else {
-        result = await pool.query(
-          `INSERT INTO business_orders
-             (workspace_id, customer_id, external_reference, status, metadata)
-           VALUES ($1, NULLIF($2::text, '')::bigint, NULLIF($3, ''),
-                   COALESCE(NULLIF($4, ''), 'pending'), $5::jsonb)
-           RETURNING *`,
-          [
-            workspaceId,
-            body.customerId ?? "",
-            typeof body.externalReference === "string" ? body.externalReference.trim() : "",
-            typeof body.status === "string" ? body.status : "",
-            JSON.stringify(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
-          ],
-        );
-      }
-      sendJson(response, 201, { [resource]: result.rows[0] });
-    } catch (error) {
-      if (error.status) {
-        sendJson(response, error.status, { error: error.message });
-        return;
-      }
-      console.error("Catalog request failed:", error.code || error.message);
-      sendJson(response, 503, { error: "Catalog data could not be saved." });
-    }
-    return;
-  }
+  if (await handleCatalogRequest(request, response, {
+    pool, getUserSession, requireWorkspaceAccess, requireWorkspacePermission,
+    writeAudit, writeWorkspaceNotification, isSameOriginMutation, readJson,
+    logger: console.error,
+  })) return;
 
   const intelligenceMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/intelligence\/(snapshots|reports|ai)$/);
   if (intelligenceMatch) {
@@ -887,6 +3140,11 @@ async function handleApi(request, response, pathname, search) {
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, request.method === "GET" ? "records.read" : "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for business intelligence." });
         return;
       }
       if (request.method === "GET") {
@@ -998,6 +3256,11 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
         return;
       }
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, request.method === "GET" ? "records.read" : "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for integrations." });
+        return;
+      }
       if (request.method === "GET") {
         const table = resource === "connections" ? "integration_connections" : "webhook_endpoints";
         const result = await pool.query(
@@ -1089,6 +3352,11 @@ async function handleApi(request, response, pathname, search) {
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, request.method === "GET" ? "records.read" : "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for widgets." });
         return;
       }
       if (request.method === "GET") {
@@ -1184,6 +3452,12 @@ async function handleApi(request, response, pathname, search) {
       const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
       if (!workspace) {
         sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const governancePermission = request.method === "GET" ? "records.read" : "workspace.manage";
+      const permission = await requireWorkspacePermission(pool, session.user.id, workspaceId, governancePermission);
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission for workspace governance." });
         return;
       }
       if (request.method === "GET") {
@@ -1301,6 +3575,16 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to generate workspace QR codes." });
         return;
       }
+      const active = await resolveActiveWorkspace(pool, session.user.id, requestedWorkspaceId(request));
+      if (!active) {
+        sendJson(response, 403, { error: "Select or join a business workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(pool, session.user.id, active.workspaceId, "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to create workspace QR codes." });
+        return;
+      }
       if (!isSameOriginMutation(request)) {
         sendJson(response, 403, { error: "Cross-origin request rejected." });
         return;
@@ -1313,15 +3597,61 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
 
-      const existing = await pool.query(
-        `SELECT id, data->>'token' AS token
-         FROM portal_records
-         WHERE owner_user_id = $1 AND resource = 'qr_codes' AND data->>'branchName' = $2
-         ORDER BY updated_at DESC
-         LIMIT 1`,
-        [session.user.id, branchName],
-      );
-      const token = existing.rows[0]?.token || crypto.randomBytes(24).toString("base64url");
+      const targetType = body.targetType || "location";
+      if (!["business", "location", "product", "service"].includes(targetType)) {
+        sendJson(response, 400, { error: "Choose a business, location, product or service QR target." });
+        return;
+      }
+      const dark = typeof body.dark === "string" ? body.dark : "#19243A";
+      const light = typeof body.light === "string" ? body.light : "#FFFFFF";
+      if (!/^#[0-9A-Fa-f]{6}$/.test(dark) || !/^#[0-9A-Fa-f]{6}$/.test(light) || dark.toLowerCase() === light.toLowerCase()) {
+        sendJson(response, 400, { error: "Choose valid, contrasting QR foreground and background colors." });
+        return;
+      }
+      let locationId = null;
+      let productId = null;
+      let serviceId = null;
+      let label = branchName;
+      if (targetType === "location" && branchName !== "Main location") {
+        const location = await pool.query(
+          `SELECT id FROM business_locations_phase4
+           WHERE workspace_id=$1 AND name=$2 AND status='active'
+           ORDER BY id LIMIT 1`,
+          [active.workspaceId, branchName],
+        );
+        locationId = location.rows[0]?.id || null;
+        if (!locationId) {
+          sendJson(response, 400, { error: "Choose an active saved workspace location." });
+          return;
+        }
+      } else if (targetType === "product" || targetType === "service") {
+        const targetId = Number(body.targetId);
+        if (!Number.isSafeInteger(targetId) || targetId < 1) {
+          sendJson(response, 400, { error: "Choose a valid product or service." });
+          return;
+        }
+        const table = targetType === "product" ? "business_products" : "business_services";
+        const target = await pool.query(
+          `SELECT id,name FROM ${table} WHERE workspace_id=$1 AND id=$2 AND status='active'`,
+          [active.workspaceId, targetId],
+        );
+        if (!target.rowCount) {
+          sendJson(response, 404, { error: "The selected product or service is not active in this workspace." });
+          return;
+        }
+        label = target.rows[0].name;
+        if (targetType === "product") productId = targetId;
+        else serviceId = targetId;
+      } else if (targetType === "business") {
+        label = "Business profile";
+      }
+      const formId = body.formId ? Number(body.formId) : null;
+      if (formId && (!Number.isSafeInteger(formId) || formId < 1 ||
+        !(await pool.query("SELECT 1 FROM review_forms WHERE workspace_id=$1 AND id=$2 AND status='published'", [active.workspaceId, formId])).rowCount)) {
+        sendJson(response, 400, { error: "Choose a published review form in this workspace." });
+        return;
+      }
+      const token = crypto.randomBytes(24).toString("base64url");
       const origin = request.headers.origin || `${request.socket.encrypted ? "https" : "http"}://${request.headers.host}`;
       const shareUrl = new URL("/write-a-review", origin);
       shareUrl.searchParams.set("token", token);
@@ -1330,26 +3660,28 @@ async function handleApi(request, response, pathname, search) {
         errorCorrectionLevel: "M",
         margin: 2,
         width: 320,
-        color: { dark: "#19243A", light: "#FFFFFF" },
+        color: { dark, light },
       });
-      const data = JSON.stringify({ token, branchName, headline, shareUrl: shareUrl.toString() });
-      const result = existing.rowCount
-        ? await pool.query(
-            `UPDATE portal_records SET data = $1::jsonb, updated_at = now()
-             WHERE id = $2 AND owner_user_id = $3
-             RETURNING id, created_at`,
-            [data, existing.rows[0].id, session.user.id],
-          )
-        : await pool.query(
-            `INSERT INTO portal_records (owner_user_id, resource, data)
-             VALUES ($1, 'qr_codes', $2::jsonb)
-             RETURNING id, created_at`,
-            [session.user.id, data],
-          );
+      const result = await pool.query(
+        `INSERT INTO review_qr_codes
+          (workspace_id, location_id, product_id, service_id, form_id, label, headline,
+           appearance, token_hash, svg, public_url, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12)
+         RETURNING id, created_at`,
+        [active.workspaceId, locationId, productId, serviceId, formId, label, headline,
+          JSON.stringify({ dark, light }), tokenDigest(token), svg, shareUrl.toString(), session.user.id],
+      );
+      await writeAudit(pool, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "qr_code.generate",
+        resource: "qr_codes",
+        resourceId: result.rows[0].id,
+      });
       sendJson(response, 201, {
         id: result.rows[0].id,
         createdAt: result.rows[0].created_at,
-        branchName,
+        branchName: label,
         headline,
         shareUrl: shareUrl.toString(),
         svg,
@@ -1361,6 +3693,114 @@ async function handleApi(request, response, pathname, search) {
       }
       console.error("QR code generation failed:", error.code || error.message);
       sendJson(response, 503, { error: "QR code could not be generated." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/public/review-form" && request.method === "GET") {
+    try {
+      if (!pool) {
+        sendJson(response, 503, { error: "Review collection is temporarily unavailable." });
+        return;
+      }
+      const token = new URLSearchParams(search).get("token") || "";
+      if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+        sendJson(response, 400, { error: "This review link is invalid." });
+        return;
+      }
+      const tokenHash = tokenDigest(token);
+      const resolved = await withDatabaseTransaction(pool, async (client) => {
+        const invitation = await client.query(
+          `SELECT workspace_id, campaign_id, product_id, service_id, location_id, id,
+                  status, opened_at
+           FROM review_invitations
+           WHERE token_hash=$1 AND status NOT IN ('cancelled','opted_out','failed','completed')
+           FOR UPDATE`,
+          [tokenHash],
+        );
+        if (invitation.rowCount) {
+          const item = invitation.rows[0];
+          if (!item.opened_at) {
+            const opened = await client.query(
+              `UPDATE review_invitations
+               SET opened_at=now(),
+                   status=CASE WHEN status IN ('sent','delivered','opened') THEN 'opened' ELSE status END,
+                   updated_at=now()
+               WHERE workspace_id=$1 AND id=$2 AND opened_at IS NULL`,
+              [item.workspace_id, item.id],
+            );
+            if (opened.rowCount) {
+              await client.query(
+                `INSERT INTO review_message_events (workspace_id, invitation_id, event_type)
+                 VALUES ($1,$2,'opened')`,
+                [item.workspace_id, item.id],
+              );
+            }
+          }
+          return { ...item, invitation_id: item.id, qr_code_id: null, form_id: null, label: "" };
+        }
+        const qr = await client.query(
+          `UPDATE review_qr_codes SET scan_count=scan_count+1, updated_at=now()
+           WHERE token_hash=$1 AND status='active'
+           RETURNING workspace_id, location_id, product_id, service_id, form_id, id`,
+          [tokenHash],
+        );
+        if (qr.rowCount) {
+          return { ...qr.rows[0], invitation_id: null, campaign_id: null, qr_code_id: qr.rows[0].id, label: "" };
+        }
+        const link = await client.query(
+          `SELECT workspace_id, location_id, product_id, service_id, form_id, label
+           FROM review_collection_links WHERE token_hash=$1 AND status='active'`,
+          [tokenHash],
+        );
+        if (link.rowCount) {
+          return { ...link.rows[0], invitation_id: null, campaign_id: null, qr_code_id: null };
+        }
+        const legacy = await client.query(
+          `SELECT workspace_id, data->>'branchName' AS label
+           FROM portal_records
+           WHERE resource='qr_codes' AND is_demo=false AND data->>'token'=$1
+           LIMIT 1`,
+          [token],
+        );
+        if (!legacy.rowCount) return null;
+        return {
+          workspace_id: legacy.rows[0].workspace_id, label: legacy.rows[0].label || "",
+          location_id: null, product_id: null, service_id: null, form_id: null,
+          invitation_id: null, campaign_id: null, qr_code_id: null,
+        };
+      });
+      if (!resolved) {
+        sendJson(response, 404, { error: "This review link is no longer active." });
+        return;
+      }
+      const [profile, product, service, location, form] = await Promise.all([
+        pool.query("SELECT business_name FROM business_profiles WHERE workspace_id=$1", [resolved.workspace_id]),
+        resolved.product_id
+          ? pool.query("SELECT name FROM business_products WHERE workspace_id=$1 AND id=$2 AND status='active'", [resolved.workspace_id, resolved.product_id])
+          : Promise.resolve({ rows: [] }),
+        resolved.service_id
+          ? pool.query("SELECT name FROM business_services WHERE workspace_id=$1 AND id=$2 AND status='active'", [resolved.workspace_id, resolved.service_id])
+          : Promise.resolve({ rows: [] }),
+        resolved.location_id
+          ? pool.query("SELECT name FROM business_locations_phase4 WHERE workspace_id=$1 AND id=$2 AND status='active'", [resolved.workspace_id, resolved.location_id])
+          : Promise.resolve({ rows: [] }),
+        resolved.form_id
+          ? pool.query("SELECT dimensions, questions FROM review_forms WHERE workspace_id=$1 AND id=$2 AND status='published'", [resolved.workspace_id, resolved.form_id])
+          : Promise.resolve({ rows: [] }),
+      ]);
+      sendJson(response, 200, {
+        businessName: profile.rows[0]?.business_name || "",
+        targetName: product.rows[0]?.name || service.rows[0]?.name || location.rows[0]?.name || resolved.label || "",
+        form: form.rows[0] || { dimensions: [], questions: [] },
+      });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Public review form lookup failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Review form could not be loaded." });
     }
     return;
   }
@@ -1387,6 +3827,15 @@ async function handleApi(request, response, pathname, search) {
       const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
       const reviewText = typeof body.reviewText === "string" ? body.reviewText.trim() : "";
       const rating = Number(body.rating);
+      const email = normalizeEmail(body.email);
+      const phone = normalizePhone(body.phone);
+      const orderReference = typeof body.orderReference === "string" ? body.orderReference.trim() : "";
+      const feedbackAnswers = body.feedbackAnswers && typeof body.feedbackAnswers === "object" &&
+        !Array.isArray(body.feedbackAnswers) ? body.feedbackAnswers : {};
+      if (JSON.stringify(feedbackAnswers).length > 10000) {
+        sendJson(response, 400, { error: "Review form answers are too large." });
+        return;
+      }
       if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
         sendJson(response, 400, { error: "This review link is invalid." });
         return;
@@ -1399,34 +3848,247 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 400, { error: "Review text must be between 10 and 5,000 characters." });
         return;
       }
-      const link = await pool.query(
-        `SELECT owner_user_id, data->>'branchName' AS branch_name
-         FROM portal_records
-         WHERE resource = 'qr_codes' AND data->>'token' = $1
-         LIMIT 1`,
-        [token],
-      );
-      if (!link.rowCount) {
+      if (orderReference && !email && !phone) {
+        sendJson(response, 400, { error: "Enter the email address or phone number used for the order to verify its reference." });
+        return;
+      }
+      if (orderReference.length > 160) {
+        sendJson(response, 400, { error: "Order reference is too long." });
+        return;
+      }
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      const submission = await withDatabaseTransaction(pool, async (client) => {
+        const invitationResult = await client.query(
+          `SELECT workspace_id, campaign_id, customer_id, order_id, product_id, service_id,
+                  location_id, status, id
+           FROM review_invitations
+           WHERE token_hash=$1
+             AND status IN ('draft','scheduled','queued','sending','sent','delivered','opened')
+           FOR UPDATE`,
+          [tokenHash],
+        );
+        const invitation = invitationResult.rows[0] || null;
+        const qrResult = invitation ? { rows: [] } : await client.query(
+          `SELECT workspace_id, location_id, product_id, service_id, form_id, id
+           FROM review_qr_codes WHERE token_hash=$1 AND status='active' FOR UPDATE`,
+          [tokenHash],
+        );
+        const normalizedLink = await client.query(
+          `SELECT workspace_id, location_id, product_id, service_id, label, form_id
+           FROM review_collection_links
+           WHERE token_hash = $1 AND status = 'active' FOR SHARE`,
+          [tokenHash],
+        );
+        let link = invitation
+          ? {
+            ...invitation,
+            label: "",
+            form_id: null,
+            invitation_id: invitation.id,
+            qr_code_id: null,
+          }
+          : qrResult.rows[0]
+            ? {
+              ...qrResult.rows[0],
+              label: "",
+              invitation_id: null,
+              campaign_id: null,
+              order_id: null,
+              customer_id: null,
+              qr_code_id: qrResult.rows[0].id,
+            }
+            : normalizedLink.rows[0]
+              ? { ...normalizedLink.rows[0], invitation_id: null, campaign_id: null, qr_code_id: null }
+              : null;
+        if (!link) {
+          const legacyLink = await client.query(
+            `SELECT workspace_id, data->>'branchName' AS branch_name
+             FROM portal_records
+             WHERE resource = 'qr_codes' AND is_demo = false AND data->>'token' = $1
+             LIMIT 1`,
+            [token],
+          );
+          if (!legacyLink.rowCount) return null;
+          link = {
+            workspace_id: legacyLink.rows[0].workspace_id,
+            location_id: null, product_id: null, service_id: null,
+            label: legacyLink.rows[0].branch_name || "", form_id: null,
+            invitation_id: null, campaign_id: null, qr_code_id: null,
+          };
+        }
+        const workspaceId = link.workspace_id;
+        if (link.location_id) {
+          const location = await client.query(
+            "SELECT 1 FROM business_locations_phase4 WHERE workspace_id=$1 AND id=$2 AND status='active'",
+            [workspaceId, link.location_id],
+          );
+          if (!location.rowCount) return null;
+        }
+        let form = null;
+        if (link.form_id) {
+          const foundForm = await client.query(
+            "SELECT id, dimensions, questions FROM review_forms WHERE workspace_id=$1 AND id=$2 AND status='published'",
+            [workspaceId, link.form_id],
+          );
+          if (!foundForm.rowCount) return null;
+          form = foundForm.rows[0];
+        }
+        if (form) {
+          const knownQuestionIds = new Set([
+            ...(form.questions || []).map((question) => question.id),
+            ...(form.dimensions || []).map((dimension) => dimension.id),
+          ]);
+          if (Object.keys(feedbackAnswers).some((key) => !knownQuestionIds.has(key))) {
+            throw Object.assign(new Error("Review form answers are invalid."), { status: 400 });
+          }
+          const requiredIds = [
+            ...(form.questions || []),
+            ...(form.dimensions || []),
+          ].filter((field) => field.required).map((field) => field.id);
+          if (requiredIds.some((key) => !feedbackAnswers[key])) {
+            throw Object.assign(new Error("Complete the required custom review fields."), { status: 400 });
+          }
+        }
+        if (link.product_id) {
+          const product = await client.query(
+            "SELECT 1 FROM business_products WHERE workspace_id=$1 AND id=$2 AND status='active'",
+            [workspaceId, link.product_id],
+          );
+          if (!product.rowCount) return null;
+        }
+        if (link.service_id) {
+          const service = await client.query(
+            "SELECT 1 FROM business_services WHERE workspace_id=$1 AND id=$2 AND status='active'",
+            [workspaceId, link.service_id],
+          );
+          if (!service.rowCount) return null;
+        }
+        let orderMatch = null;
+        if (link.order_id) {
+          if (email || phone) {
+            const contactMatch = email && phone
+              ? "lower(customer.email) = lower($3) AND regexp_replace(customer.phone, '\\D', '', 'g') = regexp_replace($4, '\\D', '', 'g')"
+              : email ? "lower(customer.email) = lower($3)" : "regexp_replace(customer.phone, '\\D', '', 'g') = regexp_replace($4, '\\D', '', 'g')";
+            const foundOrder = await client.query(
+              `SELECT order_record.id, order_record.customer_id, order_record.location_id
+               FROM business_orders order_record
+               JOIN business_customers customer
+                 ON customer.workspace_id=order_record.workspace_id AND customer.id=order_record.customer_id
+               WHERE order_record.workspace_id=$1 AND order_record.id=$2
+                 AND order_record.status IN ('confirmed','fulfilled') AND customer.erased_at IS NULL
+                 AND order_record.customer_id=$8 AND ${contactMatch}
+                 AND ($5::bigint IS NULL OR order_record.location_id=$5)
+                 AND ($6::bigint IS NULL OR EXISTS (
+                   SELECT 1 FROM order_items item WHERE item.workspace_id=order_record.workspace_id
+                     AND item.order_id=order_record.id AND item.product_id=$6))
+                 AND ($7::bigint IS NULL OR EXISTS (
+                   SELECT 1 FROM order_items item WHERE item.workspace_id=order_record.workspace_id
+                     AND item.order_id=order_record.id AND item.service_id=$7))
+               LIMIT 1 FOR SHARE OF order_record`,
+              [workspaceId, link.order_id, email, phone, link.location_id, link.product_id,
+                link.service_id, link.customer_id],
+            );
+            orderMatch = foundOrder.rows[0] || null;
+          }
+        } else if (orderReference) {
+          const contactMatch = email && phone
+            ? "lower(customer.email) = lower($3) AND regexp_replace(customer.phone, '\\D', '', 'g') = regexp_replace($4, '\\D', '', 'g')"
+            : email ? "lower(customer.email) = lower($3)" : "regexp_replace(customer.phone, '\\D', '', 'g') = regexp_replace($4, '\\D', '', 'g')";
+          const foundOrder = await client.query(
+            `SELECT order_record.id, order_record.customer_id, order_record.location_id
+             FROM business_orders order_record
+             JOIN business_customers customer
+               ON customer.workspace_id = order_record.workspace_id AND customer.id = order_record.customer_id
+             WHERE order_record.workspace_id = $1 AND lower(order_record.external_reference) = lower($2)
+               AND order_record.status IN ('confirmed', 'fulfilled') AND customer.erased_at IS NULL
+               AND ${contactMatch}
+               AND ($5::bigint IS NULL OR order_record.location_id = $5)
+               AND ($6::bigint IS NULL OR EXISTS (
+                 SELECT 1 FROM order_items item WHERE item.workspace_id=order_record.workspace_id
+                   AND item.order_id=order_record.id AND item.product_id=$6))
+               AND ($7::bigint IS NULL OR EXISTS (
+                 SELECT 1 FROM order_items item WHERE item.workspace_id=order_record.workspace_id
+                   AND item.order_id=order_record.id AND item.service_id=$7))
+             LIMIT 1 FOR SHARE OF order_record`,
+            [workspaceId, orderReference, email, phone, link.location_id, link.product_id, link.service_id],
+          );
+          orderMatch = foundOrder.rows[0] || null;
+        }
+        const customerId = orderMatch?.customer_id ||
+          await upsertCustomerFromSubmission(client, workspaceId, customerName, email, phone);
+        const verified = Boolean(orderMatch);
+        const review = await client.query(
+          `INSERT INTO business_reviews
+             (workspace_id, product_id, service_id, customer_id, order_id, location_id,
+              customer_name, rating, body, is_verified, status, source, campaign_id,
+              invitation_id, form_id, qr_code_id, feedback_answers)
+           VALUES ($1,$2,$3,$4,$5,COALESCE($6,$7),$8,$9,$10,$11,'pending','review link',
+                   $12,$13,$14,$15,$16::jsonb)
+           RETURNING id, created_at`,
+          [workspaceId, link.product_id || null, link.service_id || null, customerId, orderMatch?.id || null,
+            orderMatch?.location_id || null, link.location_id || null,
+            customerName, rating, reviewText, verified, link.campaign_id || null,
+            link.invitation_id || null, link.form_id || null, link.qr_code_id || null,
+            JSON.stringify(feedbackAnswers)],
+        );
+        if (link.invitation_id) {
+          await client.query(
+            `UPDATE review_invitations
+             SET status='completed', completed_at=now(), updated_at=now()
+             WHERE workspace_id=$1 AND id=$2`,
+            [workspaceId, link.invitation_id],
+          );
+        }
+        let verificationStatus = "unverified";
+        if (orderReference || link.order_id) {
+          const verification = await client.query(
+            `INSERT INTO purchase_verifications
+               (workspace_id, business_review_id, order_id, status, verification_method)
+             VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+            [workspaceId, review.rows[0].id, orderMatch?.id || null,
+              verified ? "verified" : "submitted", verified ? "merchant_order_match" : "none"],
+          );
+          await client.query(
+            `INSERT INTO purchase_verification_history
+              (workspace_id, verification_id, event_type, detail)
+             VALUES ($1,$2,$3,$4)`,
+            [workspaceId, verification.rows[0].id,
+              verified ? "matched_order" : "submitted",
+              verified ? "Invitation order and customer contact matched a confirmed workspace order."
+                : "Purchase evidence did not match a confirmed workspace order and requires review."],
+          );
+          verificationStatus = verified ? "merchant_confirmed" : "submitted";
+        }
+        await writeWorkspaceNotification(client, {
+          workspaceId,
+          category: "new_review",
+          title: "New customer review awaiting moderation",
+          body: orderReference && !verified
+            ? "A customer submitted a review with an order reference that requires manual verification."
+            : "A customer submitted a review through a business review link.",
+          href: `/screens/review_detail_response.html?reviewId=${encodeURIComponent(review.rows[0].id)}`,
+        });
+        await writeAudit(client, {
+          workspaceId, actorUserId: null, action: "customer_review.submit",
+          resource: "business_review", resourceId: review.rows[0].id,
+          metadata: {
+            productId: link.product_id, serviceId: link.service_id,
+            invitationId: link.invitation_id, campaignId: link.campaign_id,
+            qrCodeId: link.qr_code_id, hasOrderReference: Boolean(orderReference),
+            merchantConfirmed: verified,
+          },
+        });
+        return { workspaceId, review: review.rows[0], verificationStatus };
+      });
+      if (!submission) {
         sendJson(response, 404, { error: "This review link is no longer active." });
         return;
       }
-      const result = await pool.query(
-        `INSERT INTO portal_records (owner_user_id, resource, data)
-         VALUES ($1, 'reviews', $2::jsonb)
-         RETURNING id, created_at`,
-        [
-          link.rows[0].owner_user_id,
-          JSON.stringify({
-            customerName,
-            rating,
-            reviewText,
-            branchName: link.rows[0].branch_name,
-            source: "QR invitation",
-            status: "Pending business review",
-          }),
-        ],
-      );
-      sendJson(response, 201, { received: true, id: result.rows[0].id });
+      sendJson(response, 201, {
+        received: true,
+        id: submission.review.id,
+        purchaseVerification: submission.verificationStatus,
+      });
     } catch (error) {
       if (error.status) {
         sendJson(response, error.status, { error: error.message });
@@ -1434,6 +4096,186 @@ async function handleApi(request, response, pathname, search) {
       }
       console.error("Public review submission failed:", error.code || error.message);
       sendJson(response, 503, { error: "Review could not be submitted. Please try again." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/public/review-unsubscribe" && ["GET", "POST"].includes(request.method)) {
+    if (request.method === "GET") {
+      const token = new URLSearchParams(search).get("token") || "";
+      if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+        response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        response.end("This unsubscribe link is invalid.");
+        return;
+      }
+      response.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Unsubscribe</title><body><main><h1>Review invitation preferences</h1><p>Confirm if you no longer want review invitations on this channel.</p><form method="post"><input type="hidden" name="token" value="${token}"><button type="submit">Unsubscribe</button></form></main></body></html>`);
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin unsubscribe request rejected." });
+      return;
+    }
+    try {
+      if (!request.headers["content-type"]?.startsWith("application/x-www-form-urlencoded")) {
+        sendJson(response, 415, { error: "Expected a form submission." });
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 2048) {
+          sendJson(response, 413, { error: "Unsubscribe request is too large." });
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const form = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+      const token = form.get("token") || "";
+      if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+        sendJson(response, 400, { error: "This unsubscribe link is invalid." });
+        return;
+      }
+      const tokenHash = tokenDigest(token);
+      const unsubscribed = await withDatabaseTransaction(pool, async (client) => {
+        const found = await client.query(
+          `SELECT workspace_id, id, channel, contact_hash, email, phone
+           FROM review_invitations WHERE unsubscribe_token_hash=$1 FOR UPDATE`,
+          [tokenHash],
+        );
+        if (!found.rowCount) return null;
+        const invitation = found.rows[0];
+        const consentHash = invitation.contact_hash || (invitation.email || invitation.phone
+          ? crypto.createHash("sha256")
+            .update(`${invitation.channel}:${(invitation.email || invitation.phone).toLowerCase()}`).digest("hex")
+          : null);
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`${invitation.workspace_id}:${invitation.channel}:${consentHash || "unknown"}`],
+        );
+        await client.query(
+          `UPDATE review_invitations SET status='opted_out', updated_at=now()
+           WHERE workspace_id=$1 AND id=$2`,
+          [invitation.workspace_id, invitation.id],
+        );
+        await client.query(
+          `UPDATE review_message_jobs SET status='cancelled', updated_at=now()
+           WHERE workspace_id=$1 AND invitation_id=$2 AND status IN ('queued','processing')`,
+          [invitation.workspace_id, invitation.id],
+        );
+        if (consentHash) {
+          await client.query(
+            `INSERT INTO review_channel_consents
+              (workspace_id, channel, contact_hash, consent_status, consent_source)
+             VALUES ($1,$2,$3,'opted_out','unsubscribe')
+             ON CONFLICT (workspace_id, channel, contact_hash)
+             DO UPDATE SET consent_status='opted_out', consent_source='unsubscribe', created_at=now()`,
+            [invitation.workspace_id, invitation.channel, consentHash],
+          );
+        }
+        await client.query(
+          `INSERT INTO review_message_events (workspace_id, invitation_id, event_type)
+           VALUES ($1,$2,'unsubscribed')`,
+          [invitation.workspace_id, invitation.id],
+        );
+        return invitation;
+      });
+      if (!unsubscribed) {
+        sendJson(response, 404, { error: "This unsubscribe link is no longer valid." });
+        return;
+      }
+      await writeAudit(pool, {
+        workspaceId: unsubscribed.workspace_id, actorUserId: null,
+        action: "review_invitation.unsubscribe", resource: "review_invitation",
+        resourceId: unsubscribed.id,
+      });
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      response.end("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Unsubscribed</title><body><main><h1>You are unsubscribed</h1><p>You will no longer receive review invitations on this channel.</p></main></body></html>");
+    } catch (error) {
+      console.error("Review invitation unsubscribe failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Your unsubscribe preference could not be saved." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/webhooks/review-messages" && request.method === "POST") {
+    const secret = process.env.REVIEW_MESSAGE_WEBHOOK_SECRET;
+    if (!pool || !secret) {
+      sendJson(response, 503, { error: "Review message webhook is not configured." });
+      return;
+    }
+    const signatureHeader = request.headers["x-verity-webhook-signature"] || "";
+    const signature = signatureHeader.replace(/^sha256=/, "");
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 65536) {
+          sendJson(response, 413, { error: "Webhook payload is too large." });
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const rawBody = Buffer.concat(chunks);
+      const expected = crypto.createHmac("sha256", secret).update(rawBody).digest();
+      const received = Buffer.from(signature, "hex");
+      if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) {
+        sendJson(response, 401, { error: "Webhook signature is invalid." });
+        return;
+      }
+      const payload = JSON.parse(rawBody.toString("utf8"));
+      const eventType = payload.eventType;
+      const providerMessageId = typeof payload.providerMessageId === "string" ? payload.providerMessageId : "";
+      const providerEventId = typeof payload.eventId === "string" ? payload.eventId.slice(0, 200) : null;
+      if (!providerMessageId || !["delivered", "opened", "failed"].includes(eventType)) {
+        sendJson(response, 400, { error: "Webhook event is invalid." });
+        return;
+      }
+      const result = await withDatabaseTransaction(pool, async (client) => {
+        const found = await client.query(
+          `SELECT workspace_id, id FROM review_invitations
+           WHERE provider_message_id=$1 LIMIT 1 FOR UPDATE`,
+          [providerMessageId],
+        );
+        if (!found.rowCount) return false;
+        const invitation = found.rows[0];
+        await client.query(
+          `INSERT INTO review_message_events
+            (workspace_id, invitation_id, event_type, provider_event_id, occurred_at)
+           VALUES ($1,$2,$3,$4,COALESCE($5::timestamptz,now()))
+           ON CONFLICT (workspace_id, provider_event_id) WHERE provider_event_id IS NOT NULL DO NOTHING`,
+          [invitation.workspace_id, invitation.id, eventType, providerEventId,
+            typeof payload.occurredAt === "string" ? payload.occurredAt : null],
+        );
+        await client.query(
+          `UPDATE review_invitations
+           SET status=CASE
+                 WHEN $3='opened' AND status NOT IN ('completed','opted_out') THEN 'opened'
+                 WHEN $3='delivered' AND status='sent' THEN 'delivered'
+                 WHEN $3='failed' AND status IN ('sent','queued','sending') THEN 'failed'
+                 ELSE status END,
+               opened_at=CASE WHEN $3='opened' THEN COALESCE(opened_at,now()) ELSE opened_at END,
+               last_error=CASE WHEN $3='failed' THEN 'Provider reported delivery failure.' ELSE last_error END,
+               updated_at=now()
+           WHERE workspace_id=$1 AND id=$2`,
+          [invitation.workspace_id, invitation.id, eventType],
+        );
+        return true;
+      });
+      sendJson(response, 202, { accepted: true, matched: result });
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        sendJson(response, 400, { error: "Webhook payload must be valid JSON." });
+        return;
+      }
+      console.error("Review message webhook failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Webhook event could not be recorded." });
     }
     return;
   }
@@ -1469,6 +4311,21 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to access workspace data." });
         return;
       }
+      const active = await resolveActiveWorkspace(pool, session.user.id, requestedWorkspaceId(request));
+      if (!active) {
+        sendJson(response, 403, { error: "Select or join a business workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        active.workspaceId,
+        request.method === "GET" ? "records.read" : "records.write",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to access workspace records." });
+        return;
+      }
       const resource = new URL(request.url, "http://localhost").searchParams.get("resource");
       if (!recordResources.has(resource)) {
         sendJson(response, 400, { error: "Choose a supported portal data resource." });
@@ -1478,10 +4335,10 @@ async function handleApi(request, response, pathname, search) {
         const result = await pool.query(
           `SELECT id, data, created_at, updated_at
            FROM portal_records
-           WHERE owner_user_id = $1 AND resource = $2
+           WHERE workspace_id = $1 AND resource = $2 AND is_demo = false
            ORDER BY updated_at DESC
            LIMIT 200`,
-          [session.user.id, resource],
+          [active.workspaceId, resource],
         );
         sendJson(response, 200, { records: result.rows });
         return;
@@ -1497,11 +4354,18 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       const result = await pool.query(
-        `INSERT INTO portal_records (owner_user_id, resource, data)
-         VALUES ($1, $2, $3::jsonb)
+        `INSERT INTO portal_records (owner_user_id, workspace_id, resource, data, is_demo)
+         VALUES ($1, $2, $3, $4::jsonb, false)
          RETURNING id, data, created_at, updated_at`,
-        [session.user.id, resource, JSON.stringify(data)],
+        [session.user.id, active.workspaceId, resource, JSON.stringify(data)],
       );
+      await writeAudit(pool, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "portal_record.create",
+        resource,
+        resourceId: result.rows[0].id,
+      });
       sendJson(response, 201, { record: result.rows[0] });
     } catch (error) {
       if (error.status) {
@@ -1531,6 +4395,17 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to access workspace data." });
         return;
       }
+      const active = await resolveActiveWorkspace(pool, session.user.id, requestedWorkspaceId(request));
+      if (!active) {
+        sendJson(response, 403, { error: "Select or join a business workspace." });
+        return;
+      }
+      const permissionName = request.method === "DELETE" ? "records.delete" : "records.write";
+      const permission = await requireWorkspacePermission(pool, session.user.id, active.workspaceId, permissionName);
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to modify workspace records." });
+        return;
+      }
       const [, resource, id] = recordMatch;
       if (!recordResources.has(resource)) {
         sendJson(response, 400, { error: "Choose a supported portal data resource." });
@@ -1539,14 +4414,21 @@ async function handleApi(request, response, pathname, search) {
       if (request.method === "DELETE") {
         const result = await pool.query(
           `DELETE FROM portal_records
-           WHERE id = $1 AND resource = $2 AND owner_user_id = $3
+           WHERE id = $1 AND resource = $2 AND workspace_id = $3 AND is_demo = false
            RETURNING id`,
-          [id, resource, session.user.id],
+          [id, resource, active.workspaceId],
         );
         if (!result.rowCount) {
           sendJson(response, 404, { error: "Portal record not found." });
           return;
         }
+        await writeAudit(pool, {
+          workspaceId: active.workspaceId,
+          actorUserId: session.user.id,
+          action: "portal_record.delete",
+          resource,
+          resourceId: id,
+        });
         sendJson(response, 200, { deleted: true });
         return;
       }
@@ -1559,14 +4441,21 @@ async function handleApi(request, response, pathname, search) {
       const result = await pool.query(
         `UPDATE portal_records
          SET data = $1::jsonb, updated_at = now()
-         WHERE id = $2 AND resource = $3 AND owner_user_id = $4
+         WHERE id = $2 AND resource = $3 AND workspace_id = $4 AND is_demo = false
          RETURNING id, data, created_at, updated_at`,
-        [JSON.stringify(data), id, resource, session.user.id],
+        [JSON.stringify(data), id, resource, active.workspaceId],
       );
       if (!result.rowCount) {
         sendJson(response, 404, { error: "Portal record not found." });
         return;
       }
+      await writeAudit(pool, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "portal_record.update",
+        resource,
+        resourceId: id,
+      });
       sendJson(response, 200, { record: result.rows[0] });
     } catch (error) {
       if (error.status) {
@@ -1591,6 +4480,11 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in before contacting support." });
         return;
       }
+      const active = await resolveActiveWorkspace(pool, session.user.id, requestedWorkspaceId(request));
+      if (!active) {
+        sendJson(response, 403, { error: "Select or join a business workspace." });
+        return;
+      }
       const body = await readJson(request);
       const topic = typeof body.topic === "string" ? body.topic.trim() : "";
       const subject = typeof body.subject === "string" ? body.subject.trim() : "";
@@ -1609,11 +4503,18 @@ async function handleApi(request, response, pathname, search) {
       }
 
       const result = await pool.query(
-        `INSERT INTO business_support_requests (owner_user_id, topic, subject, details)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO business_support_requests (owner_user_id, workspace_id, topic, subject, details)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING id, created_at`,
-        [session.user.id, topic, subject, details],
+        [session.user.id, active.workspaceId, topic, subject, details],
       );
+      await writeAudit(pool, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "support_request.create",
+        resource: "support_request",
+        resourceId: result.rows[0].id,
+      });
       sendJson(response, 201, {
         id: result.rows[0].id,
         createdAt: result.rows[0].created_at,
@@ -1689,7 +4590,22 @@ server.listen(port, host, () => {
   console.log(pool ? "Postgres integration enabled." : "Postgres integration disabled (DATABASE_URL missing).");
 });
 
+const reviewQueueTimer = setInterval(() => {
+  void processReviewMessageJobs(pool).catch((error) => {
+    console.error("Review message worker cycle failed:", error.code || error.message);
+  });
+}, 15000);
+reviewQueueTimer.unref();
+const reviewAutomationTimer = setInterval(() => {
+  void processReviewAutomations(pool).catch((error) => {
+    console.error("Review automation cycle failed:", error.code || error.message);
+  });
+}, 60000);
+reviewAutomationTimer.unref();
+
 function shutdown() {
+  clearInterval(reviewQueueTimer);
+  clearInterval(reviewAutomationTimer);
   server.close(() => {
     if (pool) void pool.end().finally(() => process.exit(0));
     else process.exit(0);

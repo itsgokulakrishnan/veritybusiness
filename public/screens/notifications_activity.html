@@ -140,8 +140,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -253,7 +253,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Notifications &amp; Alerts</h2>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Real-time review escalations, moderation decisions, and automation events.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Workspace notifications for reviews, responses, customer issues and questions.</p>
           </div>
           <button id="mark-all-read-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface self-start">
             <span class="material-symbols-outlined text-[17px]" aria-hidden="true">done_all</span>
@@ -278,7 +278,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Notification Feed -->
-        <section class="bg-surface border border-border rounded-lg divide-y divide-border">
+        <section id="notification-feed" hidden class="bg-surface border border-border rounded-lg divide-y divide-border">
 
           <article data-notif-item data-cat="critical" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 bg-surface-subtle">
             <div class="flex items-start gap-3.5">
@@ -404,6 +404,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       const filterBtns = Array.prototype.slice.call(document.querySelectorAll('[data-notif-filter]'));
       const items = Array.prototype.slice.call(document.querySelectorAll('[data-notif-item]'));
+      const feed = document.getElementById('notification-feed');
+      if (feed) {
+        feed.replaceChildren(Object.assign(document.createElement('p'), {
+          className: 'p-5 text-sm text-secondary-text',
+          textContent: 'Loading workspace notifications…'
+        }));
+        feed.hidden = false;
+      }
       filterBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
           const cat = btn.getAttribute('data-notif-filter');

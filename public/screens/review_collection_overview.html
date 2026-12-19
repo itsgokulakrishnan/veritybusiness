@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace role</p>
             </div>
           </div>
         </div>
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-current-user-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Workspace member</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Business team</p>
           </div>
         </div>
       </div>
@@ -253,7 +253,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div>
             <div class="flex items-center gap-2.5">
               <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Review Collection Overview</h2>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Demo Data</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Workspace data</span>
             </div>
             <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Invite customers to share honest, unbiased feedback across email, SMS, WhatsApp, and showroom QR codes.</p>
           </div>
@@ -262,6 +262,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">qr_code_2</span>
               <span>QR Code Generator</span>
             </a>
+            <button id="create-campaign-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span>Create Campaign</span>
+            </button>
             <a href="/screens/send_review_invitations.html" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
               <span>Send Invitation</span>
@@ -277,27 +281,38 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="/screens/review_collection_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Campaign History</a>
         </nav>
 
+        <section class="flex flex-wrap items-end gap-3" aria-label="Collection report date range">
+          <label class="grid gap-1 text-sm text-secondary-text" for="collection-from">From
+            <input id="collection-from" type="date" class="rounded border border-border bg-surface px-3 py-2 text-on-surface">
+          </label>
+          <label class="grid gap-1 text-sm text-secondary-text" for="collection-to">To
+            <input id="collection-to" type="date" class="rounded border border-border bg-surface px-3 py-2 text-on-surface">
+          </label>
+          <button id="collection-range-apply" type="button" class="rounded bg-primary px-4 py-2 text-sm text-on-primary">Apply range</button>
+          <button id="collection-range-clear" type="button" class="rounded border border-border bg-surface px-4 py-2 text-sm text-on-surface">All time</button>
+        </section>
+
         <!-- KPI Strip -->
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Total Invitations Sent</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">1,840</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Last 90 days across 3 branches</span>
+            <p data-collection-stat="sent" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Sent invitations in selected range</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Successfully Delivered</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">1,810 (98.4%)</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-positive">30 bounced / invalid</span>
+            <p data-collection-stat="delivered" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
+            <span data-collection-stat="delivery-rate" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Delivery rate</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Invitation Conversion Rate</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">34.8%</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-positive">+4.1% vs prev. period</span>
+            <p data-collection-stat="conversion" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Completed reviews / sent invitations</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Verified Reviews Generated</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">640</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Avg rating 4.7 / 5</span>
+            <p data-collection-stat="completed" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
+            <span data-collection-stat="scans" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">QR scans (all active codes)</span>
           </article>
         </section>
 
@@ -328,31 +343,31 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Reviews Generated</span></th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-border">
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Q4 Post-Delivery Automated</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Email</span></td>
-                  <td class="px-4 py-3.5 tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 14, 2026</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">512 / 520 Delivered</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">181 (34.8%)</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Chicago Showroom Walk-In QR</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">QR Code</span></td>
-                  <td class="px-4 py-3.5 tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Ongoing</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Active</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">94</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">White-Glove Assembly Follow-Up</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">WhatsApp</span></td>
-                  <td class="px-4 py-3.5 tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 10, 2026</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">240 / 242 Delivered</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">102 (42.5%)</span></td>
-                </tr>
-              </tbody>
+              <tbody class="divide-y divide-border"></tbody>
             </table>
           </div>
+        </section>
+        <section class="bg-surface border border-border rounded-md p-5 shadow-sm" aria-labelledby="review-form-builder-heading">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 id="review-form-builder-heading" class="font-headline text-headline-md text-on-surface">Review form builder</h3>
+              <p class="mt-1 text-sm text-secondary-text">Configure optional rating dimensions and questions for public review links.</p>
+            </div>
+            <button id="review-form-save" type="button" class="rounded bg-primary px-4 py-2 text-sm text-on-primary">Save &amp; publish form</button>
+          </div>
+          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            <label class="grid gap-1 text-sm text-secondary-text">Form name
+              <input id="review-form-name" maxlength="160" value="Customer review form" class="rounded border border-border px-3 py-2 text-on-surface">
+            </label>
+            <label class="grid gap-1 text-sm text-secondary-text">Rating dimensions (one per line)
+              <textarea id="review-form-dimension" rows="2" placeholder="Product quality&#10;Service experience" class="rounded border border-border px-3 py-2 text-on-surface"></textarea>
+            </label>
+            <label class="grid gap-1 text-sm text-secondary-text sm:col-span-2">Optional feedback question
+              <textarea id="review-form-question" rows="2" placeholder="What could we improve?&#10;What did you value most?" class="rounded border border-border px-3 py-2 text-on-surface"></textarea>
+            </label>
+          </div>
+          <p id="review-form-status" role="status" class="mt-3 text-sm text-secondary-text">No custom form is published yet.</p>
+          <p class="mt-2 text-sm text-secondary-text">Photo, video and purchase-evidence uploads are unavailable until private object storage is configured for this deployment.</p>
         </section>
       </main>
     </div>

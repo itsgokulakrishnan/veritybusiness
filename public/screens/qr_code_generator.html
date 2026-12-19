@@ -101,6 +101,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
   <style>
+    @media print {
+      body * { visibility: hidden !important; }
+      #qr-print-card, #qr-print-card * { visibility: visible !important; }
+      #qr-print-card { position: fixed; inset: 12mm auto auto 50%; transform: translateX(-50%); width: 90mm; }
+    }
     .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
       display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
       box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
@@ -135,11 +140,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace role</p>
             </div>
           </div>
         </div>
@@ -211,11 +216,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-current-user-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Workspace member</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Business team</p>
           </div>
         </div>
       </div>
@@ -262,10 +267,33 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <option value="Main location">Main location</option>
                 </select>
               </div>
+              <div>
+                <label for="qr-target-type" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">QR target</label>
+                <select id="qr-target-type" class="mt-1.5 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2">
+                  <option value="business">Business profile</option>
+                  <option value="location" selected>Location</option>
+                  <option value="product">Product</option>
+                  <option value="service">Service</option>
+                </select>
+                <select id="qr-target-id" hidden class="mt-2 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2"></select>
+              </div>
 
               <div>
                 <label for="qr-headline" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Display Callout Text</label>
                 <input id="qr-headline" type="text" maxlength="180" value="Share your honest experience" class="mt-1.5 w-full rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary">
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <label for="qr-dark" class="grid gap-1 text-sm text-secondary-text">QR color
+                  <input id="qr-dark" type="color" value="#19243A" class="h-10 w-full rounded border border-border">
+                </label>
+                <label for="qr-light" class="grid gap-1 text-sm text-secondary-text">Background color
+                  <input id="qr-light" type="color" value="#FFFFFF" class="h-10 w-full rounded border border-border">
+                </label>
+              </div>
+              <div>
+                <label for="qr-form" class="grid gap-1 text-sm text-secondary-text">Published review form
+                  <select id="qr-form" class="rounded border border-border bg-surface px-3 py-2 text-on-surface"><option value="">Default review form</option></select>
+                </label>
               </div>
 
               <div>
@@ -278,29 +306,35 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <div class="pt-4 border-t border-border flex flex-wrap items-center gap-3">
+              <button id="generate-qr-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Create QR code</button>
               <button id="download-svg-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Download SVG</button>
-              <button id="download-png-btn" type="button" class="px-4 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Download Print PDF</button>
+              <button id="download-png-btn" type="button" class="px-4 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Download PNG</button>
+              <button id="print-qr-btn" type="button" class="px-4 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Print</button>
             </div>
+            <section aria-labelledby="saved-qr-heading" class="border-t border-border pt-4">
+              <h3 id="saved-qr-heading" class="font-label text-label-md text-on-surface">Saved QR codes</h3>
+              <div id="saved-qr-list" class="mt-2 grid gap-2 text-sm text-secondary-text" aria-live="polite"></div>
+            </section>
           </section>
 
           <!-- Live QR Preview Card -->
-          <section class="bg-surface border border-border rounded-md p-8 shadow-sm flex flex-col items-center text-center gap-4">
+          <section id="qr-print-card" class="bg-surface border border-border rounded-md p-8 shadow-sm flex flex-col items-center text-center gap-4">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text uppercase tracking-wider">Live Print Card Preview</span>
             <div class="w-full max-w-xs border border-border rounded-md p-6 bg-background flex flex-col items-center gap-4">
               <div class="flex items-center gap-2">
                 <div class="w-6 h-6 rounded bg-primary-dark text-on-primary flex items-center justify-center">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm">UN</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">V</span>
                 </div>
-                <span id="preview-branch-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Chicago Flagship Studio</span>
+                <span id="preview-branch-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Business profile</span>
               </div>
 
               <!-- Crisp SVG QR Matrix -->
               <div class="bg-surface p-3 rounded border border-border">
                 <img id="qr-code-image" width="156" height="156" alt="Generated review QR code" class="hidden">
-                <p id="qr-code-status" role="status" class="text-sm text-secondary-text">Generating a secure review link…</p>
+                <p id="qr-code-status" role="status" class="text-sm text-secondary-text">Select a target and create a QR code.</p>
               </div>
 
-              <p id="preview-headline" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Share your honest experience with UrbanNest</p>
+              <p id="preview-headline" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Share your honest experience</p>
               <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Verified by VERITY</span>
             </div>
           </section>

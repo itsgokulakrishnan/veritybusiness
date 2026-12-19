@@ -62,7 +62,8 @@
     notificationcenter: "notifications_activity",
   };
 
-  const page = location.pathname.split("/").pop().replace(/\.html$/, "");
+  const pagePath = location.pathname.split("/").pop().replace(/\.html$/, "");
+  const page = pagePath === "write-a-review" ? "write_a_review" : pagePath;
   const anchors = new Set(
     Array.from(document.querySelectorAll("[id]"), (element) => element.id),
   );
@@ -281,43 +282,18 @@
     });
   });
 
-  const resourcesByPage = {
-    business_overview_dashboard: "reviews",
-    business_profile_overview: "business_profile",
-    edit_business_information: "business_profile",
-    business_locations_overview: "business_locations",
-    all_reviews: "reviews",
-    analytics_overview: "reviews",
-    sentiment_analysis: "reviews",
-    review_detail_response: "review_responses",
-    review_collection_overview: "review_invitations",
-    send_review_invitations: "review_invitations",
-    qr_code_generator: "qr_codes",
-    customer_feedback_issue_tracking: "feedback",
-    issue_resolution_details: "issues",
-    competitor_overview: "competitors",
-    competitor_comparison: "competitors",
-    competitor_sentiment_benchmark: "competitors",
-    reputation_tools_overview: "reputation_tools",
-    website_widget_customisation: "widgets",
-    automation_rules: "automations",
-    team_management: "team_members",
-    subscription_billing: "billing_records",
-    notifications_activity: "notifications",
-    workspace_settings: "workspace_settings",
-    business_ownership_verification: "verification",
-    initial_business_setup_checklist: "onboarding",
-  };
   const publicPages = new Set(["business_login", "business_signup", "reset_password", "write_a_review"]);
   const authPages = new Set(["business_login", "business_signup", "reset_password"]);
 
   async function apiRequest(url, options = {}) {
+    const activeWorkspaceId = localStorage.getItem("verity.activeWorkspaceId");
     const response = await fetch(url, {
       credentials: "same-origin",
       ...options,
       headers: {
         ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...options.headers,
+        ...(activeWorkspaceId ? { "X-Workspace-Id": activeWorkspaceId } : {}),
       },
     });
     const result = await response.json().catch(() => ({}));
@@ -330,6 +306,3114 @@
       );
     }
     return result;
+  }
+
+  function workspaceApiPath(resource, suffix = "") {
+    const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+    if (!workspaceId) throw new Error("Select a business workspace to continue.");
+    return `/api/workspaces/${encodeURIComponent(workspaceId)}/${resource}${suffix}`;
+  }
+
+  function setText(selector, value) {
+    const element = document.querySelector(selector);
+    if (element) element.textContent = value;
+  }
+
+  function appendEmptyRow(tbody, columns, message) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = columns;
+    cell.className = "px-4 py-8 text-center text-sm text-secondary-text";
+    cell.textContent = message;
+    row.append(cell);
+    tbody.replaceChildren(row);
+  }
+
+  function showWorkspaceError(error) {
+    let status = document.getElementById("workspace-data-status");
+    if (!status) {
+      status = document.createElement("p");
+      status.id = "workspace-data-status";
+      status.setAttribute("role", "alert");
+      status.className = "mx-4 rounded border border-negative/30 bg-negative-light px-4 py-3 text-sm text-negative-text sm:mx-6 lg:mx-8";
+      document.querySelector("main")?.prepend(status);
+    }
+    status.textContent = `Workspace data could not be loaded: ${error.message}`;
+  }
+
+  function clearWorkspaceError() {
+    document.getElementById("workspace-data-status")?.remove();
+  }
+
+  function rangeDates(range) {
+    const end = new Date();
+    const start = new Date(end);
+    if (range === "ytd") start.setMonth(0, 1);
+    else start.setDate(start.getDate() - (range === "90d" ? 90 : range === "6m" ? 183 : 30));
+    return { from: start.toISOString(), to: end.toISOString() };
+  }
+
+  async function loadDashboardMetrics(range = "30d") {
+    const dates = rangeDates(range);
+    const params = new URLSearchParams(dates);
+    const result = await apiRequest(`${workspaceApiPath("dashboard")}?${params}`);
+    const metrics = result.metrics;
+    const rating = metrics.averageRating === null ? "—" : metrics.averageRating.toFixed(1);
+    setText("#kpi-rating", `${rating} / 5`);
+    setText("#kpi-total", metrics.totalReviews.toLocaleString());
+    setText("#kpi-new", metrics.rangeReviews.toLocaleString());
+    setText("#kpi-volume", metrics.rangeReviews.toLocaleString());
+    setText("#kpi-rate", `${metrics.responseRate}%`);
+    setText("#kpi-pending", metrics.unansweredReviews.toLocaleString());
+    setText("#kpi-verified", metrics.publishedRangeReviews
+      ? `${Math.round(metrics.verifiedReviews / metrics.publishedRangeReviews * 100)}%`
+      : "0%");
+    const workspaceName = result.workspace.name;
+    document.querySelectorAll("#workspace-name, [data-business-name]").forEach((element) => {
+      element.textContent = workspaceName;
+    });
+    const workspaceLabel = document.querySelector("#workspace-btn p:first-of-type");
+    if (workspaceLabel) workspaceLabel.textContent = workspaceName;
+    document.querySelectorAll("main span").forEach((element) => {
+      if (element.textContent.trim() === "Demo Data") element.textContent = "Live Workspace";
+    });
+    document.querySelectorAll("#workspace-menu [data-workspace]").forEach((element) => {
+      if (element.dataset.workspace.startsWith(`${workspaceName}|`)) {
+        element.setAttribute("aria-current", "true");
+      }
+    });
+    document.querySelectorAll("main [data-demo-data]").forEach((element) => element.remove());
+    const verifiedKpi = document.getElementById("kpi-verified");
+    if (verifiedKpi) verifiedKpi.textContent = metrics.publishedRangeReviews
+      ? `${Math.round(metrics.verifiedReviews / metrics.publishedRangeReviews * 100)}%`
+      : "0%";
+    setText("#kpi-response", `${metrics.responseRate}%`);
+    renderDashboardBreakdowns(result);
+    const ratingDelta = document.getElementById("kpi-rating-delta");
+    if (ratingDelta) ratingDelta.textContent = "Selected period";
+    return result;
+  }
+
+  async function loadDashboardReviews() {
+    const tbody = document.getElementById("dashboard-reviews-tbody");
+    if (!tbody) return;
+    tbody.hidden = false;
+    appendEmptyRow(tbody, 5, "Loading recent reviews…");
+    try {
+      const { reviews } = await apiRequest(`${workspaceApiPath("reviews")}?page=1&pageSize=5`);
+      if (!reviews.length) {
+        appendEmptyRow(tbody, 5, "No reviews have been received yet.");
+        return;
+      }
+      tbody.replaceChildren(...reviews.map((review) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-surface-hover";
+        const customer = document.createElement("td");
+        customer.className = "px-4 py-3.5 text-sm text-on-surface";
+        customer.textContent = review.customer_name || "Customer";
+        const score = document.createElement("td");
+        score.className = "px-4 py-3.5 text-sm tabular-nums text-on-surface";
+        score.textContent = `${Number(review.rating).toFixed(1)} / 5`;
+        const body = document.createElement("td");
+        body.className = "px-4 py-3.5 text-sm text-secondary-text";
+        body.textContent = review.title || review.body || "Review";
+        const status = document.createElement("td");
+        status.className = "px-4 py-3.5 text-sm text-secondary-text";
+        status.textContent = review.status === "pending" ? "Awaiting review" : review.has_response ? "Responded" : "Needs response";
+        const action = document.createElement("td");
+        action.className = "px-4 py-3.5 text-right";
+        const link = document.createElement("a");
+        link.className = "font-label text-label-md text-primary";
+        link.href = `/screens/review_detail_response.html?reviewId=${encodeURIComponent(review.id)}`;
+        link.textContent = "Open";
+        action.append(link);
+        row.append(customer, score, body, status, action);
+        return row;
+      }));
+    } catch (error) {
+      appendEmptyRow(tbody, 5, "Recent reviews could not be loaded.");
+      showWorkspaceError(error);
+    }
+  }
+
+  async function loadWorkspaceNavigationCounts(workspaceId) {
+    const result = await apiRequest(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/reviews?page=1&pageSize=1`,
+    );
+    setText("#nav-review-count", Number(result.summary?.total || 0).toLocaleString());
+    setText("#nav-response-count", Number(result.summary?.awaiting_response || 0).toLocaleString());
+  }
+
+  function reviewFilterParams() {
+    const params = new URLSearchParams({ page: "1", pageSize: "50" });
+    const search = document.getElementById("review-search")?.value.trim();
+    const rating = document.getElementById("filter-rating")?.value;
+    const status = document.getElementById("filter-status")?.value;
+    if (search) params.set("q", search);
+    if (rating && rating !== "all") params.set("rating", rating);
+    if (status && status !== "all") params.set("status", status);
+    const category = document.getElementById("filter-category")?.value;
+    if (category && category !== "all") params.set("category", category);
+    const activeTab = document.querySelector(".rev-tab.border-primary")?.dataset.tab || "all";
+    if (activeTab === "verified") params.set("verified", "true");
+    if (activeTab === "unverified") params.set("verified", "false");
+    if (activeTab === "positive") params.set("minRating", "4");
+    if (activeTab === "critical") params.set("maxRating", "2");
+    if (activeTab === "unanswered") params.set("status", "awaiting_response");
+    if (activeTab === "reported") params.set("status", "reported");
+    return params;
+  }
+
+  function renderReviewRows(tbody, reviews) {
+    if (!reviews.length) {
+      appendEmptyRow(tbody, 7, "No reviews match these filters.");
+      return;
+    }
+    const rows = reviews.map((review) => {
+      const row = document.createElement("tr");
+      row.className = "review-row hover:bg-surface-hover";
+      row.dataset.verified = String(review.is_verified);
+      row.dataset.rating = String(review.rating);
+      row.dataset.status = review.status === "pending" ? "pending_moderation"
+        : review.has_response ? "responded" : "awaiting_response";
+      row.dataset.category = review.category || "";
+      row.dataset.reported = String(review.is_reported);
+      row.dataset.unread = String(review.is_unread);
+      const customer = document.createElement("td");
+      customer.className = "px-4 py-3.5 align-top";
+      const name = document.createElement("p");
+      name.className = "font-label text-label-lg text-on-surface";
+      name.textContent = review.customer_name || "Customer";
+      const source = document.createElement("p");
+      source.className = "font-label text-label-sm text-secondary-text";
+      source.textContent = review.product_name || review.service_name || review.category || review.source || "Verity";
+      customer.append(name, source);
+
+      const rating = document.createElement("td");
+      rating.className = "px-4 py-3.5 align-top tabular-nums";
+      rating.textContent = `${Number(review.rating).toFixed(1)} / 5`;
+
+      const content = document.createElement("td");
+      content.className = "px-4 py-3.5 align-top max-w-md";
+      const title = document.createElement("p");
+      title.className = "font-label text-label-md text-on-surface";
+      title.textContent = review.title || "Customer review";
+      const body = document.createElement("p");
+      body.className = "font-body text-body-sm text-secondary-text mt-0.5";
+      body.textContent = review.body || "";
+      content.append(title, body);
+      if (review.tags?.length) {
+        const tags = document.createElement("p");
+        tags.className = "mt-1 text-xs text-secondary-text";
+        tags.textContent = `Tags: ${review.tags.join(", ")}`;
+        content.append(tags);
+      }
+
+      const verification = document.createElement("td");
+      verification.className = "px-4 py-3.5 align-top";
+      verification.textContent = review.purchase_verification_method === "merchant_order_match"
+        ? "Merchant-confirmed"
+        : review.purchase_verification_method === "independent"
+          ? "Independently verified"
+          : review.is_verified ? "Verified (method not recorded)" : "Unverified";
+
+      const date = document.createElement("td");
+      date.className = "px-4 py-3.5 align-top tabular-nums";
+      date.textContent = new Date(review.created_at).toLocaleDateString();
+
+      const status = document.createElement("td");
+      status.className = "px-4 py-3.5 align-top";
+      status.textContent = review.status === "pending" ? "Awaiting moderation"
+        : review.is_reported ? "Reported"
+          : review.has_response ? "Responded" : "Awaiting response";
+
+      const action = document.createElement("td");
+      action.className = "px-4 py-3.5 align-top text-right";
+      const link = document.createElement("a");
+      link.className = "font-label text-label-md text-primary hover:text-primary-hover";
+      link.href = `/screens/review_detail_response.html?reviewId=${encodeURIComponent(review.id)}`;
+      link.textContent = review.has_response ? "Open" : "Reply";
+      action.append(link);
+      row.append(customer, rating, content, verification, date, status, action);
+      return row;
+    });
+    tbody.replaceChildren(...rows);
+  }
+
+  let reviewLoadTimer;
+  let reviewPage = 1;
+  let reviewSort = "date";
+  let reviewDirection = "desc";
+  async function loadReviews() {
+    const tbody = document.getElementById("reviews-tbody");
+    if (!tbody) return;
+    tbody.hidden = false;
+    const params = reviewFilterParams();
+    params.set("page", String(reviewPage));
+    params.set("pageSize", "25");
+    params.set("sort", reviewSort);
+    params.set("direction", reviewDirection);
+    tbody.setAttribute("aria-busy", "true");
+    appendEmptyRow(tbody, 7, "Loading reviews…");
+    try {
+      const result = await apiRequest(`${workspaceApiPath("reviews")}?${params}`);
+      renderReviewRows(tbody, result.reviews);
+      const summary = result.summary || {};
+      setText("#reviews-stat-total", Number(summary.total || 0).toLocaleString());
+      setText("#reviews-stat-rating", summary.average_rating === null || summary.average_rating === undefined
+        ? "—" : Number(summary.average_rating).toFixed(1));
+      setText("#reviews-stat-awaiting", Number(summary.awaiting_response || 0).toLocaleString());
+      setText("#reviews-stat-verified", Number(summary.verified || 0).toLocaleString());
+      setText("#reviews-tab-unanswered-count", String(summary.awaiting_response || 0));
+      setText("#reviews-tab-reported-count", String(summary.reported || 0));
+      const pageCount = document.getElementById("review-page-count");
+      if (pageCount) pageCount.textContent = result.total
+        ? `Page ${result.page} of ${result.totalPages} · ${result.total} reviews`
+        : "0 reviews";
+      let pager = document.getElementById("review-pagination");
+      if (!pager) {
+        pager = document.createElement("nav");
+        pager.id = "review-pagination";
+        pager.className = "flex items-center justify-between border-t border-border px-4 py-3";
+        pager.setAttribute("aria-label", "Review pages");
+        document.querySelector("#reviews-tbody")?.closest("table")?.parentElement?.after(pager);
+      }
+      pager.replaceChildren();
+      const previous = document.createElement("button");
+      previous.type = "button";
+      previous.className = "rounded border border-border px-3 py-1.5 text-sm disabled:opacity-50";
+      previous.textContent = "Previous";
+      previous.disabled = result.page <= 1;
+      previous.addEventListener("click", () => {
+        reviewPage = Math.max(1, reviewPage - 1);
+        void loadReviews();
+      });
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = previous.className;
+      next.textContent = "Next";
+      next.disabled = result.page >= result.totalPages;
+      next.addEventListener("click", () => {
+        reviewPage += 1;
+        void loadReviews();
+      });
+      pager.append(previous, next);
+      clearWorkspaceError();
+    } catch (error) {
+      appendEmptyRow(tbody, 7, "Reviews could not be loaded.");
+      showWorkspaceError(error);
+    } finally {
+      tbody.removeAttribute("aria-busy");
+    }
+  }
+
+  async function loadReviewQuestions(workspaceId) {
+    const container = document.getElementById("review-questions-list");
+    if (!container) return;
+    container.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "rounded border border-border bg-surface p-5 text-sm text-secondary-text",
+      textContent: "Loading customer questions…",
+    }));
+    try {
+      const query = document.getElementById("question-search")?.value.trim();
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      const { questions } = await apiRequest(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/questions${params.size ? `?${params}` : ""}`,
+      );
+      if (!questions.length) {
+        container.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "rounded border border-border bg-surface p-5 text-sm text-secondary-text",
+          textContent: "No customer questions have been received yet.",
+        }));
+        return;
+      }
+      container.replaceChildren(...questions.map((question) => {
+        const card = document.createElement("article");
+        card.className = "rounded border border-border bg-surface p-5 flex flex-col gap-3";
+        const prompt = document.createElement("p");
+        prompt.className = "font-body text-body-md text-on-surface";
+        prompt.textContent = question.question;
+        const state = document.createElement("p");
+        state.className = "text-xs uppercase tracking-wide text-secondary-text";
+        state.textContent = `${question.status.replaceAll("_", " ")} · ${new Date(question.created_at).toLocaleString()}`;
+        const editor = document.createElement("textarea");
+        editor.rows = 3;
+        editor.maxLength = 5000;
+        editor.className = "w-full rounded border border-border bg-surface p-3 text-sm text-on-surface";
+        editor.placeholder = "Write an accurate answer for the public profile…";
+        editor.value = question.answer || "";
+        const actions = document.createElement("div");
+        actions.className = "flex flex-wrap gap-2";
+        const saveDraft = document.createElement("button");
+        saveDraft.type = "button";
+        saveDraft.className = "rounded border border-border px-3 py-2 text-sm text-on-surface";
+        saveDraft.textContent = "Save draft";
+        const publish = document.createElement("button");
+        publish.type = "button";
+        publish.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
+        publish.textContent = "Publish answer";
+        const historyButton = document.createElement("button");
+        historyButton.type = "button";
+        historyButton.className = "rounded border border-border px-3 py-2 text-sm text-on-surface";
+        historyButton.textContent = "View answer history";
+        const history = document.createElement("div");
+        history.className = "hidden flex-col gap-2 text-sm text-secondary-text";
+        historyButton.addEventListener("click", async () => {
+          if (!history.classList.contains("hidden")) {
+            history.classList.add("hidden");
+            return;
+          }
+          history.classList.remove("hidden");
+          history.style.display = "flex";
+          history.replaceChildren(Object.assign(document.createElement("p"), {
+            textContent: "Loading answer history…",
+          }));
+          try {
+            const result = await apiRequest(
+              `/api/workspaces/${encodeURIComponent(workspaceId)}/questions/${encodeURIComponent(question.id)}/answers`,
+            );
+            const entries = [
+              ...(result.answers || []).map((answer) => ({ ...answer, recorded_at: answer.updated_at })),
+              ...(result.history || []),
+            ].sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime());
+            history.replaceChildren(...(entries.length ? entries.map((entry) => {
+              const item = document.createElement("p");
+              item.className = "rounded bg-surface-subtle p-2 whitespace-pre-wrap";
+              item.textContent = `${entry.status} · ${new Date(entry.recorded_at).toLocaleString()}: ${entry.body}`;
+              return item;
+            }) : [Object.assign(document.createElement("p"), { textContent: "No answer history yet." })]));
+          } catch (error) {
+            history.replaceChildren(Object.assign(document.createElement("p"), {
+              className: "text-negative-text",
+              textContent: `Answer history could not be loaded: ${error.message}`,
+            }));
+          }
+        });
+        const save = async (statusValue) => {
+          const text = editor.value.trim();
+          if (!text) return showToast("Write an answer before saving.");
+          const base = `/api/workspaces/${encodeURIComponent(workspaceId)}/questions/${encodeURIComponent(question.id)}/answers`;
+          const url = question.answer_id ? `${base}/${encodeURIComponent(question.answer_id)}` : base;
+          try {
+            await apiRequest(url, {
+              method: question.answer_id ? "PATCH" : "POST",
+              body: JSON.stringify({ body: text, status: statusValue }),
+            });
+            await loadReviewQuestions(workspaceId);
+            showToast(statusValue === "published" ? "Answer published to the public profile API." : "Answer draft saved.");
+          } catch (error) {
+            showToast(error.message);
+          }
+        };
+        saveDraft.addEventListener("click", () => void save("draft"));
+        publish.addEventListener("click", () => void save("published"));
+        actions.append(saveDraft, publish, historyButton);
+        card.append(prompt, state, editor, actions, history);
+        return card;
+      }));
+    } catch (error) {
+      container.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "rounded border border-negative bg-negative-light p-5 text-sm text-negative-text",
+        textContent: `Customer questions could not be loaded: ${error.message}`,
+      }));
+    }
+  }
+
+  function scheduleReviewReload() {
+    clearTimeout(reviewLoadTimer);
+    reviewPage = 1;
+    reviewLoadTimer = setTimeout(() => void loadReviews(), 180);
+  }
+
+  async function loadCompetitors() {
+    const tbody = document.getElementById("competitor-tbody");
+    if (!tbody) return;
+    try {
+      const { competitors } = await apiRequest(workspaceApiPath("competitors"));
+      if (!competitors.length) {
+        appendEmptyRow(tbody, 6, "No competitors are tracked yet. Add a competitor to begin.");
+        return;
+      }
+      tbody.replaceChildren(...competitors.map((competitor) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-surface-hover";
+        const name = document.createElement("td");
+        name.className = "px-4 py-3.5 font-label text-label-lg text-on-surface";
+        name.textContent = competitor.name;
+        const website = document.createElement("td");
+        website.className = "px-4 py-3.5 text-right text-secondary-text";
+        website.textContent = competitor.website || "—";
+        const placeholder = document.createElement("td");
+        placeholder.colSpan = 4;
+        placeholder.className = "px-4 py-3.5 text-right text-secondary-text";
+        placeholder.textContent = "Metrics require an authorized competitor data source";
+        row.append(name, website, placeholder);
+        return row;
+      }));
+    } catch (error) {
+      appendEmptyRow(tbody, 6, "Competitor data could not be loaded.");
+      showWorkspaceError(error);
+    }
+  }
+
+  async function loadTeamMembers(workspaceId) {
+    const tbody = document.querySelector("main table tbody");
+    if (!tbody || page !== "team_management") return;
+    try {
+      const { members } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`);
+      if (!members.length) {
+        appendEmptyRow(tbody, 4, "No workspace members are available.");
+        return;
+      }
+      tbody.replaceChildren(...members.map((member) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-surface-hover";
+        const identity = document.createElement("td");
+        identity.className = "px-4 py-3.5";
+        const user = document.createElement("p");
+        user.className = "font-label text-label-lg text-on-surface";
+        user.textContent = member.user_id === window.veritySession?.user?.id ? "You" : member.user_id;
+        const email = document.createElement("p");
+        email.className = "font-mono text-mono-sm text-secondary-text";
+        email.textContent = member.user_id;
+        identity.append(user, email);
+        const role = document.createElement("td");
+        role.className = "px-4 py-3.5";
+        role.textContent = member.role.replaceAll("_", " ");
+        const branch = document.createElement("td");
+        branch.className = "px-4 py-3.5";
+        branch.textContent = "All locations";
+        const state = document.createElement("td");
+        state.className = "px-4 py-3.5";
+        state.textContent = member.status;
+        row.append(identity, role, branch, state);
+        return row;
+      }));
+    } catch (error) {
+      appendEmptyRow(tbody, 4, "Team members could not be loaded.");
+      showWorkspaceError(error);
+    }
+  }
+
+  async function loadWorkspaceNotifications(workspaceId) {
+    const { notifications } = await apiRequest(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/notifications`,
+    );
+    const unreadCount = notifications.filter((item) => item.status !== "read").length;
+    document.querySelectorAll('[aria-label="Unread notifications"]').forEach((badge) => {
+      badge.hidden = unreadCount === 0;
+    });
+    const feed = document.getElementById("notification-feed");
+    const dashboardList = document.getElementById("dashboard-notification-list");
+    if (feed) {
+      const render = () => {
+        const categoryFor = (category) => category === "review_dispute" ? "moderation"
+          : ["business_review", "customer_issue", "review_response"].includes(category) ? "critical" : "system";
+        const filtered = notifications.filter((item) =>
+          notificationFeedFilter === "all" || categoryFor(item.category) === notificationFeedFilter);
+        feed.replaceChildren(...(filtered.length ? filtered.map((item) => {
+          const article = document.createElement("article");
+          article.dataset.notifItem = "";
+          article.dataset.cat = categoryFor(item.category);
+          article.className = `p-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between${item.status === "read" ? "" : " bg-surface-subtle"}`;
+          const content = document.createElement("div");
+          content.className = "min-w-0";
+          const title = document.createElement("h3");
+          title.className = "font-headline text-headline-sm text-on-surface";
+          title.textContent = item.title;
+          const body = document.createElement("p");
+          body.className = "mt-1 text-sm text-secondary-text";
+          body.textContent = item.body;
+          const time = document.createElement("p");
+          time.className = "mt-1 text-xs text-secondary-text";
+          time.textContent = new Date(item.created_at).toLocaleString();
+          content.append(title, body, time);
+          article.append(content);
+          if (item.href) {
+            const link = document.createElement("a");
+            link.href = safeNotificationHref(item.href);
+            link.dataset.notificationId = String(item.id);
+            link.className = "self-start rounded border border-border px-3 py-1.5 text-sm text-primary";
+            link.textContent = "Open";
+            article.append(link);
+          }
+          return article;
+        }) : [Object.assign(document.createElement("p"), {
+          className: "p-5 text-sm text-secondary-text",
+          textContent: notificationFeedFilter === "all" ? "No workspace notifications yet." : "No notifications in this category.",
+        })]));
+      };
+      notificationFeedRender = render;
+      render();
+      document.querySelectorAll("[data-notif-filter]").forEach((button) => {
+        if (button.dataset.bound === "true") return;
+        button.dataset.bound = "true";
+        button.addEventListener("click", () => {
+          notificationFeedFilter = button.dataset.notifFilter || "all";
+          notificationFeedRender?.();
+        });
+      });
+      const allButton = document.querySelector('[data-notif-filter="all"] span');
+      if (allButton) allButton.textContent = `All (${notifications.length})`;
+    }
+    if (dashboardList) {
+      dashboardList.replaceChildren(...(notifications.length ? notifications.slice(0, 5).map((item) => {
+        const link = document.createElement("a");
+        link.className = "block px-4 py-3 hover:bg-surface-hover";
+        link.href = safeNotificationHref(item.href);
+        link.dataset.notificationId = String(item.id);
+        const title = document.createElement("p");
+        title.className = "text-sm text-on-surface";
+        title.textContent = item.title;
+        const time = document.createElement("p");
+        time.className = "mt-1 text-xs text-secondary-text";
+        time.textContent = new Date(item.created_at).toLocaleString();
+        link.append(title, time);
+        return link;
+      }) : [Object.assign(document.createElement("p"), {
+        className: "px-4 py-3 text-sm text-secondary-text",
+        textContent: "No workspace notifications yet.",
+      })]));
+    }
+  }
+
+  let notificationFeedFilter = "all";
+  let notificationFeedRender = null;
+
+  function safeNotificationHref(href) {
+    const fallback = "/screens/notifications_activity.html";
+    if (!href) return fallback;
+    const candidate = new URL(href, location.origin);
+    return candidate.origin === location.origin
+      ? candidate.pathname + candidate.search + candidate.hash
+      : fallback;
+  }
+
+  async function loadDashboardActionCenter(workspaceId, metrics) {
+    const container = document.getElementById("dashboard-action-items");
+    if (!container) return;
+    const [issueResult, questionResult] = await Promise.all([
+      apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues`),
+      apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/questions?status=unanswered`),
+    ]);
+    const actions = [
+      {
+        count: Number(metrics.unansweredReviews || 0),
+        title: "Pending business responses",
+        body: "Published customer reviews that still need a business response.",
+        href: "/screens/all_reviews.html?status=awaiting_response",
+      },
+      {
+        count: Number(issueResult.summary?.open || 0),
+        title: "Open customer issues",
+        body: "Issues that have not been marked resolved by the business.",
+        href: "/screens/customer_feedback_issue_tracking.html",
+      },
+      {
+        count: (questionResult.questions || []).length,
+        title: "Unanswered customer questions",
+        body: "Customer questions awaiting an official business answer.",
+        href: "/screens/all_reviews.html#questions",
+      },
+    ].filter((item) => item.count > 0);
+    setText("#action-items-count", `${actions.reduce((sum, item) => sum + item.count, 0)} items`);
+    container.hidden = false;
+    if (!actions.length) {
+      container.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "rounded border border-border bg-surface-subtle p-3 text-sm text-secondary-text",
+        textContent: "No outstanding review, issue, or question actions.",
+      }));
+      return;
+    }
+    container.replaceChildren(...actions.map((item) => {
+      const card = document.createElement("article");
+      card.className = "rounded border border-border bg-surface-subtle p-3.5";
+      const title = document.createElement("p");
+      title.className = "font-label text-label-lg text-on-surface";
+      title.textContent = `${item.count.toLocaleString()} ${item.title}`;
+      const body = document.createElement("p");
+      body.className = "mt-0.5 text-sm text-secondary-text";
+      body.textContent = item.body;
+      const link = document.createElement("a");
+      link.className = "mt-2 inline-block text-sm text-primary";
+      link.href = item.href;
+      link.textContent = "Review";
+      card.append(title, body, link);
+      return card;
+    }));
+  }
+
+  async function loadCustomerIssues(workspaceId) {
+    const tbody = document.getElementById("customer-issues-tbody");
+    if (!tbody) return;
+    tbody.hidden = false;
+    appendEmptyRow(tbody, 6, "Loading customer issues…");
+    try {
+      const { issues, summary } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues`);
+      setText("#issues-stat-total", Number(summary?.total || 0).toLocaleString());
+      setText("#issues-stat-open", Number(summary?.open || 0).toLocaleString());
+      setText("#issues-stat-resolved", Number(summary?.resolved_90d || 0).toLocaleString());
+      setText("#issues-stat-resolution", summary?.avg_resolution_hours === null || summary?.avg_resolution_hours === undefined
+        ? "—" : `${summary.avg_resolution_hours}h`);
+      const openCount = issues.filter((issue) => issue.status !== "resolved").length;
+      const resolvedCount = issues.length - openCount;
+      const filterCounts = {
+        all: issues.length,
+        open: openCount,
+        resolved: resolvedCount,
+      };
+      document.querySelectorAll(".case-filter-btn").forEach((button) => {
+        const label = button.dataset.caseFilter === "open" ? "Open Issues"
+          : button.dataset.caseFilter === "resolved" ? "Resolved" : "All";
+        button.querySelector("span")?.replaceChildren(document.createTextNode(`${label} (${filterCounts[button.dataset.caseFilter] ?? 0})`));
+      });
+      if (!issues.length) {
+        appendEmptyRow(tbody, 6, "No customer issues have been reported.");
+        return;
+      }
+      const render = (filter = "all") => {
+        const filtered = issues.filter((issue) =>
+          filter === "all" || (filter === "open" ? issue.status !== "resolved"
+            : filter === "resolved" ? issue.status === "resolved" : issue.status === filter));
+        if (!filtered.length) {
+          appendEmptyRow(tbody, 6, "No issues match this filter.");
+          return;
+        }
+        tbody.replaceChildren(...filtered.map((issue) => {
+          const row = document.createElement("tr");
+          row.dataset.caseStatus = issue.status === "resolved" ? "resolved" : "open";
+          row.className = "hover:bg-surface-hover";
+          const values = [
+            issue.reporter_name || "Customer",
+            `Issue #${issue.id}`,
+            `${issue.priority} · ${issue.category}: ${issue.summary}`,
+            issue.status.replaceAll("_", " "),
+            issue.assigned_user_id || "Unassigned",
+          ];
+          values.forEach((value) => {
+            const cell = document.createElement("td");
+            cell.className = "px-4 py-3.5 text-sm text-on-surface";
+            cell.textContent = value;
+            row.append(cell);
+          });
+          const action = document.createElement("td");
+          action.className = "px-4 py-3.5 text-right";
+          const link = document.createElement("a");
+          link.className = "font-label text-label-md text-primary";
+          link.href = `/screens/issue_resolution_details.html?issueId=${encodeURIComponent(issue.id)}`;
+          link.textContent = "Open Case";
+          action.append(link);
+          row.append(action);
+          return row;
+        }));
+      };
+      render();
+      document.querySelectorAll(".case-filter-btn").forEach((button) => {
+        button.addEventListener("click", () => render(button.dataset.caseFilter));
+      });
+      const summaryValue = document.querySelector("main section [data-case-count]");
+      if (summaryValue) summaryValue.textContent = String(issues.length);
+    } catch (error) {
+      appendEmptyRow(tbody, 6, "Customer issues could not be loaded.");
+      showWorkspaceError(error);
+    }
+  }
+
+  let currentIssueId = null;
+  async function saveIssueStatus(status) {
+    if (!currentIssueId || !status) return showToast("Select a customer issue status.");
+    const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+    try {
+      await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues/${encodeURIComponent(currentIssueId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await loadIssueDetail(workspaceId);
+      showToast(status === "resolved" ? "Issue marked resolved by the business; customer confirmation remains separate." : "Issue status saved.");
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+
+  async function loadIssueDetail(workspaceId) {
+    currentIssueId = new URLSearchParams(location.search).get("issueId");
+    const main = document.querySelector("main");
+    if (!currentIssueId) {
+      main?.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "rounded border border-border bg-surface p-5 text-sm text-secondary-text",
+        textContent: "Choose an issue from Customers to view its resolution history.",
+      }));
+      return;
+    }
+    const { issues } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues`);
+    const issue = issues.find((item) => String(item.id) === String(currentIssueId));
+    if (!issue) throw new Error("Customer issue not found in this workspace.");
+    setText("#case-title", `Issue #${issue.id}`);
+    setText("#case-number", `Issue #${issue.id}`);
+    setText("#issue-summary", issue.summary);
+    setText("#issue-meta", `${issue.category} · ${issue.priority} priority · Opened ${new Date(issue.created_at).toLocaleString()}`);
+    setText("#case-status-badge", `${issue.status.replaceAll("_", " ")} · ${issue.priority}`);
+    setText("#issue-assignee", issue.assigned_user_id || "Unassigned");
+    setText("#issue-confirmation-state", [
+      issue.business_resolved_at ? `Marked resolved by business ${new Date(issue.business_resolved_at).toLocaleString()}` : "",
+      issue.customer_confirmed_at ? `Confirmed by customer ${new Date(issue.customer_confirmed_at).toLocaleString()}` : "Not customer-confirmed",
+    ].filter(Boolean).join(" · "));
+    const statusSelect = document.getElementById("issue-status-select");
+    if (statusSelect) statusSelect.value = issue.status;
+    const workspacePath = `/api/workspaces/${encodeURIComponent(workspaceId)}`;
+    if (issue.business_review_id) {
+      const { reviews } = await apiRequest(`${workspacePath}/reviews?reviewId=${encodeURIComponent(issue.business_review_id)}`);
+      const linkedReview = reviews[0];
+      if (linkedReview) {
+        setText("#linked-review-meta", `${linkedReview.product_name || linkedReview.service_name || linkedReview.category || "Customer review"} · ${new Date(linkedReview.created_at).toLocaleDateString()}`);
+        setText("#linked-review-rating", `${Number(linkedReview.rating).toFixed(1)} / 5 Stars`);
+        setText("#linked-review-body", linkedReview.body || "No review text was provided.");
+        setText("#linked-review-response-status", linkedReview.has_response ? "Official response published" : "No published response");
+        const link = document.getElementById("linked-review-response-link");
+        if (link) link.href = `/screens/review_detail_response.html?reviewId=${encodeURIComponent(linkedReview.id)}`;
+      }
+    } else {
+      setText("#linked-review-meta", "No review linked to this issue.");
+      setText("#linked-review-body", "This issue was created without a review.");
+    }
+    const assignmentSelect = document.getElementById("issue-assignment-select");
+    if (assignmentSelect) {
+      const { members } = await apiRequest(`${workspacePath}/members`);
+      assignmentSelect.replaceChildren(new Option("Unassigned", ""));
+      for (const member of members || []) {
+        assignmentSelect.append(new Option(`${member.user_id} · ${member.role.replaceAll("_", " ")}`, member.user_id));
+      }
+      assignmentSelect.value = issue.assigned_user_id || "";
+    }
+    const timeline = document.getElementById("resolution-timeline");
+    if (timeline) {
+      const { events } = await apiRequest(`${workspacePath}/issues/${encodeURIComponent(issue.id)}/events`);
+      timeline.replaceChildren(...(events.length ? events.map((event) => {
+        const entry = document.createElement("article");
+        entry.className = "rounded bg-surface-subtle border border-border p-3";
+        const title = document.createElement("p");
+        title.className = "text-xs text-secondary-text";
+        title.textContent = `${event.actor_user_id} · ${event.event_type.replaceAll("_", " ")} · ${new Date(event.created_at).toLocaleString()}`;
+        const message = document.createElement("p");
+        message.className = "mt-1 whitespace-pre-wrap text-sm text-on-surface";
+        message.textContent = event.message;
+        entry.append(title, message);
+        return entry;
+      }) : [Object.assign(document.createElement("p"), {
+        className: "text-sm text-secondary-text",
+        textContent: "No resolution timeline events yet.",
+      })]));
+    }
+  }
+
+  async function loadBusinessProfile(workspaceId, workspaceName) {
+    const { profile } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/profile`);
+    const values = profile || {
+      business_name: workspaceName,
+      description: "",
+      category: "",
+      website: "",
+      public_email: "",
+      public_phone: "",
+      address: {},
+    };
+    const fields = {
+      "biz-name": values.business_name || "",
+      "biz-website": values.website || "",
+      "biz-industry": values.category || "",
+      "biz-desc": values.description || "",
+      "biz-email": values.public_email || "",
+      "biz-phone": values.public_phone || "",
+      "biz-addr": typeof values.address === "string" ? values.address : values.address?.street || "",
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      const field = document.getElementById(id);
+      if (field) field.value = value;
+    }
+    setText("#business-profile-name", values.business_name || workspaceName);
+    setText("#business-profile-category", values.category || "Business category not set");
+    setText("#business-profile-description", values.description || "Add a business description to complete your public profile.");
+    setText("#business-profile-website", values.website || "Not provided");
+    setText("#business-profile-email", values.public_email || "Not provided");
+    setText("#business-profile-phone", values.public_phone || "Not provided");
+    setText("#business-profile-address", values.address?.street || "Not provided");
+    if (page === "business_profile_overview" && !profile) {
+      document.querySelectorAll("main article").forEach((article) => {
+        if (article.textContent.includes("Trust & Verification") || article.textContent.includes("Brand Assets")) article.remove();
+      });
+    }
+  }
+
+  const cachedLocations = new Map();
+  let locationSearchTimer = null;
+  async function loadBusinessLocations(workspaceId) {
+    const grid = document.getElementById("locations-grid");
+    if (!grid) return;
+    const searchField = document.getElementById("locations-search");
+    if (searchField && searchField.dataset.locationSearchBound !== "true") {
+      searchField.dataset.locationSearchBound = "true";
+      searchField.addEventListener("input", () => {
+        clearTimeout(locationSearchTimer);
+        locationSearchTimer = setTimeout(() => {
+          void loadBusinessLocations(localStorage.getItem("verity.activeWorkspaceId"));
+        }, 180);
+      });
+    }
+    grid.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "col-span-full rounded border border-border bg-surface p-6 text-center text-sm text-secondary-text",
+      textContent: "Loading business locations…",
+    }));
+    const search = document.getElementById("locations-search")?.value.trim() || "";
+    let locations;
+    try {
+      const params = new URLSearchParams({ pageSize: "100", search });
+      ({ locations } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/locations?${params}`));
+    } catch (error) {
+      grid.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "col-span-full rounded border border-negative bg-negative-light p-6 text-center text-sm text-negative-text",
+        textContent: `Could not load business locations: ${error.message}`,
+      }));
+      throw error;
+    }
+    cachedLocations.clear();
+    locations.forEach((location) => cachedLocations.set(String(location.id), location));
+    const count = document.getElementById("locations-count");
+    if (count) count.textContent = `${locations.length} location${locations.length === 1 ? "" : "s"}`;
+    if (!locations.length) {
+      grid.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "col-span-full rounded border border-border bg-surface p-6 text-center text-sm text-secondary-text",
+        textContent: "No business locations have been added.",
+      }));
+      return;
+    }
+    grid.replaceChildren(...locations.map((location) => {
+      const card = document.createElement("article");
+      card.className = "bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full";
+      const details = document.createElement("div");
+      details.className = "flex flex-col gap-3";
+      const title = document.createElement("h3");
+      title.className = "font-headline text-headline-sm text-on-surface";
+      title.textContent = location.name;
+      const address = document.createElement("p");
+      address.className = "text-sm text-secondary-text mt-1";
+      const addressData = typeof location.address === "object" ? location.address : {};
+      address.textContent = addressData.street || (typeof location.address === "string" ? location.address : "") ||
+        Object.values(addressData).filter(Boolean).join(", ") || "Address not provided";
+      const status = document.createElement("p");
+      status.className = "text-sm text-secondary-text";
+      status.textContent = `${location.status === "active" ? "Active" : "Inactive"} · ${Number(location.review_count || 0)} reviews · ${
+        location.average_rating === null ? "No rating yet" : `${Number(location.average_rating).toFixed(2)} average rating`
+      }`;
+      const contacts = document.createElement("p");
+      contacts.className = "text-sm text-secondary-text";
+      contacts.textContent = [location.phone, location.email].filter(Boolean).join(" · ") || "No public contact details";
+      const associated = document.createElement("p");
+      associated.className = "text-sm text-secondary-text";
+      associated.textContent = `Products: ${(location.product_names || []).join(", ") || "none"} · Services: ${(location.service_names || []).join(", ") || "none"}`;
+      const members = document.createElement("p");
+      members.className = "text-xs text-secondary-text";
+      members.textContent = `Location access members: ${(location.member_user_ids || []).length}`;
+      details.append(title, address, status, contacts, associated, members);
+      const actions = document.createElement("footer");
+      actions.className = "pt-3 border-t border-border flex items-center justify-end gap-3";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.dataset.editLocation = String(location.id);
+      edit.className = "font-label text-label-md text-primary";
+      edit.textContent = "Edit";
+      const createLink = document.createElement("button");
+      createLink.type = "button";
+      createLink.dataset.locationReviewLink = String(location.id);
+      createLink.className = "font-label text-label-md text-primary";
+      createLink.textContent = "Review link";
+      const deactivate = document.createElement("button");
+      deactivate.type = "button";
+      deactivate.dataset.deleteLocation = String(location.id);
+      deactivate.className = "font-label text-label-md text-negative-text";
+      deactivate.textContent = "Deactivate";
+      actions.append(edit, createLink, deactivate);
+      card.append(details, actions);
+      return card;
+    }));
+    if (grid.dataset.locationActionsBound === "true") return;
+    grid.dataset.locationActionsBound = "true";
+    grid.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-edit-location], button[data-delete-location], button[data-location-review-link]");
+      if (!button) return;
+      const id = button.dataset.editLocation || button.dataset.deleteLocation || button.dataset.locationReviewLink;
+      const apiUrl = `/api/workspaces/${encodeURIComponent(localStorage.getItem("verity.activeWorkspaceId"))}/catalog/locations/${encodeURIComponent(id)}`;
+      if (button.dataset.locationReviewLink) {
+        const location = cachedLocations.get(String(button.dataset.locationReviewLink));
+        if (!location) return showToast("Location is no longer available. Reload the page.");
+        try {
+          const { url } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/review-links`, {
+            method: "POST",
+            body: JSON.stringify({ locationId: location.id, label: `${location.name} review link` }),
+          });
+          const content = document.createElement("p");
+          content.className = "break-all text-sm text-secondary-text";
+          content.textContent = `Copy and share this location-specific link: ${url}`;
+          showDialog("Review link created", content);
+        } catch (error) {
+          showToast(error.message);
+        }
+        return;
+      }
+      if (button.dataset.deleteLocation) {
+        if (!confirm("Deactivate this location? Existing order and review records will be retained.")) return;
+        try {
+          await apiRequest(apiUrl, { method: "DELETE" });
+          await loadBusinessLocations(localStorage.getItem("verity.activeWorkspaceId"));
+        } catch (error) {
+          showToast(error.message);
+        }
+        return;
+      }
+      const current = cachedLocations.get(String(id));
+      if (!current) return showToast("Location data is no longer available. Reload the page.");
+      let currentAddress = current.address;
+      if (typeof currentAddress === "string") {
+        try {
+          currentAddress = JSON.parse(currentAddress);
+        } catch {
+          currentAddress = { street: currentAddress };
+        }
+      }
+      const form = document.createElement("form");
+      form.className = "grid gap-3";
+      const makeInput = (labelText, value, type = "text") => {
+        const label = document.createElement("label");
+        label.className = "grid gap-1 text-sm";
+        label.append(document.createTextNode(labelText));
+        const input = document.createElement("input");
+        input.type = type;
+        input.value = value || "";
+        input.className = "rounded border border-border px-3 py-2";
+        label.append(input);
+        return { label, input };
+      };
+      const name = makeInput("Location name", current.name);
+      name.input.required = true;
+      const street = makeInput("Street address", currentAddress?.street || (typeof current.address === "string" ? current.address : ""));
+      const phone = makeInput("Public phone", current.phone, "tel");
+      const email = makeInput("Public email", current.email, "email");
+      const timezone = makeInput("Timezone", current.timezone || "UTC");
+      const hours = document.createElement("textarea");
+      hours.rows = 3;
+      hours.className = "rounded border border-border px-3 py-2 text-sm";
+      hours.value = JSON.stringify(current.operating_hours || {}, null, 2);
+      const hoursLabel = document.createElement("label");
+      hoursLabel.className = "grid gap-1 text-sm";
+      hoursLabel.append(document.createTextNode("Operating hours (JSON)"), hours);
+      const status = document.createElement("select");
+      status.className = "rounded border border-border px-3 py-2";
+      for (const value of ["active", "inactive"]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value;
+        option.selected = value === current.status;
+        status.append(option);
+      }
+      const memberIds = makeInput("Assigned workspace member IDs (comma-separated)", (current.member_user_ids || []).join(","));
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "rounded bg-primary px-4 py-2 text-sm text-on-primary";
+      save.textContent = "Save location";
+      form.append(name.label, street.label, phone.label, email.label, timezone.label, hoursLabel, status, memberIds.label, save);
+      form.addEventListener("submit", async (submitEvent) => {
+        submitEvent.preventDefault();
+        try {
+          let operatingHours;
+          try {
+            operatingHours = JSON.parse(hours.value || "{}");
+          } catch {
+            return showToast("Operating hours must be valid JSON.");
+          }
+          await apiRequest(apiUrl, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: name.input.value.trim(),
+              address: { ...currentAddress, street: street.input.value.trim() },
+              phone: phone.input.value.trim(),
+              email: email.input.value.trim(),
+              timezone: timezone.input.value.trim(),
+              operatingHours,
+              status: status.value,
+              memberUserIds: memberIds.input.value.split(",").map((value) => value.trim()).filter(Boolean),
+            }),
+          });
+          form.closest("[role=presentation]")?.remove();
+          await loadBusinessLocations(localStorage.getItem("verity.activeWorkspaceId"));
+          showToast("Location updated.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      showDialog("Edit business location", form);
+    });
+  }
+
+  const catalogState = {
+    products: { page: 1, items: [] },
+    services: { page: 1, items: [] },
+    orders: { page: 1, items: [] },
+    customers: { page: 1, items: [] },
+  };
+  let catalogSearchTimer = null;
+  let activeCatalogCustomerId = null;
+
+  function catalogPath(workspaceId, resource, suffix = "") {
+    return `/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/${resource}${suffix}`;
+  }
+
+  function appendCatalogCell(row, value, className = "px-3 py-3 text-sm text-on-surface") {
+    const cell = document.createElement("td");
+    cell.className = className;
+    cell.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
+    row.append(cell);
+    return cell;
+  }
+
+  function bindDebouncedCatalogFilter(element, callback) {
+    if (!element || element.dataset.catalogFilterBound === "true") return;
+    element.dataset.catalogFilterBound = "true";
+    element.addEventListener("input", () => {
+      clearTimeout(catalogSearchTimer);
+      catalogSearchTimer = setTimeout(callback, 180);
+    });
+    element.addEventListener("change", callback);
+  }
+
+  function setCatalogPagination(resource, pagination) {
+    const status = document.getElementById(`${resource}-page-status`);
+    const total = Number(pagination?.total || 0);
+    const page = Number(pagination?.page || 1);
+    const pageSize = Number(pagination?.pageSize || 25);
+    if (status) status.textContent = total
+      ? `Page ${page} · ${Math.min((page - 1) * pageSize + 1, total)}–${Math.min(page * pageSize, total)} of ${total}`
+      : "No matching records";
+    const previous = document.getElementById(`${resource}-prev`);
+    const next = document.getElementById(`${resource}-next`);
+    if (previous) previous.disabled = page <= 1;
+    if (next) next.disabled = page * pageSize >= total;
+  }
+
+  function setEmptyTable(tbody, columns, message, isError = false) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = columns;
+    cell.className = `p-5 text-center text-sm ${isError ? "text-negative-text" : "text-secondary-text"}`;
+    cell.textContent = message;
+    row.append(cell);
+    tbody.replaceChildren(row);
+  }
+
+  async function loadCatalogResource(workspaceId, resource) {
+    const tbody = document.getElementById(`${resource}-tbody`);
+    if (!tbody) return;
+    const columns = resource === "products" ? 6 : resource === "services" ? 6 : 7;
+    setEmptyTable(tbody, columns, `Loading ${resource}…`);
+    const params = new URLSearchParams({
+      page: String(catalogState[resource].page),
+      pageSize: "25",
+      search: document.getElementById(`${resource}-search`)?.value.trim() || "",
+      status: document.getElementById(`${resource}-status`)?.value || "",
+    });
+    if (resource === "products") params.set("category", document.getElementById("products-category")?.value.trim() || "");
+    if (resource === "orders") params.set("sort", document.getElementById("orders-sort")?.value || "order_date");
+    let response;
+    try {
+      response = await apiRequest(`${catalogPath(workspaceId, resource)}?${params}`);
+    } catch (error) {
+      setEmptyTable(tbody, columns, `Could not load ${resource}: ${error.message}`, true);
+      throw error;
+    }
+    const records = response[resource] || [];
+    catalogState[resource].items = records;
+    setCatalogPagination(resource, response.pagination);
+    if (!records.length) {
+      setEmptyTable(tbody, columns, `No ${resource} found. Create a record or adjust the filters.`);
+      return;
+    }
+    tbody.replaceChildren(...records.map((item) => {
+      const row = document.createElement("tr");
+      row.className = "border-t border-border hover:bg-background";
+      if (resource === "products") {
+        appendCatalogCell(row, `${item.name}${item.brand ? ` · ${item.brand}` : ""}`);
+        appendCatalogCell(row, [item.sku, item.model].filter(Boolean).join(" · "));
+        appendCatalogCell(row, [
+          item.indicative_price === null ? "" : `${item.currency} ${Number(item.indicative_price).toFixed(2)}`,
+          item.availability?.replaceAll("_", " "),
+          item.status,
+        ].filter(Boolean).join(" · "));
+        appendCatalogCell(row, (item.location_ids || []).length ? `${item.location_ids.length} locations` : "Workspace-wide");
+        appendCatalogCell(row, item.review_count ? `${Number(item.average_rating).toFixed(2)} / 5 · ${item.review_count}` : "No reviews");
+        const actions = document.createElement("td");
+        actions.className = "px-3 py-3 text-right";
+        const edit = document.createElement("button");
+        edit.type = "button"; edit.dataset.productEdit = String(item.id); edit.className = "mr-3 text-primary"; edit.textContent = "Edit";
+        const preview = document.createElement("button");
+        preview.type = "button"; preview.dataset.catalogPreview = `products|${item.public_slug || ""}`; preview.className = "mr-3 text-primary"; preview.textContent = "Preview";
+        const link = document.createElement("button");
+        link.type = "button"; link.dataset.productReviewLink = String(item.id); link.className = "mr-3 text-primary"; link.textContent = "Review link";
+        const archive = document.createElement("button");
+        archive.type = "button"; archive.dataset.productArchive = String(item.id); archive.className = "text-negative-text"; archive.textContent = "Archive";
+        if (item.status === "archived") archive.disabled = true;
+        actions.append(edit, preview, link, archive);
+        row.append(actions);
+      } else if (resource === "services") {
+        appendCatalogCell(row, item.name);
+        appendCatalogCell(row, item.category);
+        appendCatalogCell(row, item.indicative_price === null ? "Not set" : `${item.currency} ${Number(item.indicative_price).toFixed(2)}`);
+        appendCatalogCell(row, (item.location_ids || []).length ? `${item.location_ids.length} locations` : "Workspace-wide");
+        appendCatalogCell(row, item.review_count ? `${Number(item.average_rating).toFixed(2)} / 5 · ${item.review_count}` : "No reviews");
+        const actions = document.createElement("td");
+        actions.className = "px-3 py-3 text-right";
+        const edit = document.createElement("button");
+        edit.type = "button"; edit.dataset.serviceEdit = String(item.id); edit.className = "mr-3 text-primary"; edit.textContent = "Edit";
+        const preview = document.createElement("button");
+        preview.type = "button"; preview.dataset.catalogPreview = `services|${item.public_slug || ""}`; preview.className = "mr-3 text-primary"; preview.textContent = "Preview";
+        const link = document.createElement("button");
+        link.type = "button"; link.dataset.serviceReviewLink = String(item.id); link.className = "mr-3 text-primary"; link.textContent = "Review link";
+        const archive = document.createElement("button");
+        archive.type = "button"; archive.dataset.serviceArchive = String(item.id); archive.className = "text-negative-text"; archive.textContent = "Archive";
+        if (item.status === "archived") archive.disabled = true;
+        actions.append(edit, preview, link, archive);
+        row.append(actions);
+      } else {
+        appendCatalogCell(row, item.external_reference);
+        appendCatalogCell(row, item.customer_name);
+        appendCatalogCell(row, `${item.order_date ? new Date(item.order_date).toLocaleDateString() : "Date not recorded"}${item.location_id ? ` · Location ${item.location_id}` : ""}`);
+        appendCatalogCell(row, `${item.item_count} item${item.item_count === 1 ? "" : "s"}`);
+        const statusCell = document.createElement("td");
+        statusCell.className = "px-3 py-3";
+        const statusSelect = document.createElement("select");
+        statusSelect.dataset.orderStatus = String(item.id);
+        statusSelect.className = "max-w-32 rounded border-border py-1 text-xs";
+        for (const status of ["pending", "confirmed", "fulfilled", "cancelled", "refunded"]) {
+          const option = document.createElement("option");
+          option.value = status; option.textContent = status; option.selected = status === item.status;
+          statusSelect.append(option);
+        }
+        statusCell.append(statusSelect);
+        row.append(statusCell);
+        appendCatalogCell(row, item.has_review ? "Review submitted" : item.invitation_status ? `Invite: ${item.invitation_status}` : "No review");
+        const actions = document.createElement("td");
+        actions.className = "px-3 py-3";
+        const detail = document.createElement("button");
+        detail.type = "button"; detail.dataset.orderDetail = String(item.id); detail.className = "mr-2 text-primary"; detail.textContent = "Details";
+        const invite = document.createElement("button");
+        invite.type = "button"; invite.dataset.orderInvite = String(item.id); invite.className = "text-primary"; invite.textContent = "Invite";
+        invite.disabled = Boolean(item.invitation_status) || item.status === "pending" || item.status === "cancelled" || item.status === "refunded";
+        actions.append(detail, invite);
+        row.append(actions);
+      }
+      return row;
+    }));
+  }
+
+  function fillSelect(select, items, placeholder, labelForItem = (item) => item.name) {
+    if (!select) return;
+    select.replaceChildren(new Option(placeholder, ""));
+    items.forEach((item) => {
+      const option = new Option(labelForItem(item), String(item.id));
+      select.append(option);
+    });
+  }
+
+  function catalogFormData(form, resource) {
+    const data = Object.fromEntries(new FormData(form).entries());
+    if (resource === "products" || resource === "services") {
+      data.indicativePrice = data.indicativePrice === "" ? null : Number(data.indicativePrice);
+      data.locationIds = Array.from(form.elements.locationIds.selectedOptions, (option) => option.value);
+      data.currency = (data.currency || "USD").trim().toUpperCase();
+      if (resource === "products") {
+        data.images = (data.images || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+        data.variants = (data.variants || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+          const [name, sku] = line.split("|").map((part) => part.trim());
+          return { name, sku: sku || "" };
+        });
+      }
+    }
+    return data;
+  }
+
+  async function createCatalogReviewLink(workspaceId, resource, item) {
+    const locationId = (item.location_ids || [])[0] || null;
+    const body = resource === "products" ? { productId: item.id, locationId, label: `${item.name} review link` }
+      : { serviceId: item.id, locationId, label: `${item.name} review link` };
+    const { url } = await apiRequest(catalogPath(workspaceId, "review-links"), {
+      method: "POST", body: JSON.stringify(body),
+    });
+    const content = document.createElement("p");
+    content.className = "break-all text-sm text-secondary-text";
+    content.textContent = `Copy and share this ${resource === "products" ? "product" : "service"} review link: ${url}`;
+    showDialog("Review link created", content);
+  }
+
+  async function showCatalogPreview(resource, publicSlug) {
+    if (!publicSlug) return showToast("This listing has no public preview.");
+    const modal = document.getElementById("catalog-preview");
+    const content = document.getElementById("catalog-preview-content");
+    const title = document.getElementById("catalog-preview-title");
+    content.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "text-sm text-secondary-text", textContent: "Loading public preview…",
+    }));
+    modal.hidden = false;
+    try {
+      const result = await apiRequest(`/api/public/catalog/${resource}/${encodeURIComponent(publicSlug)}`);
+      const listing = result.listing;
+      title.textContent = listing.name;
+      const details = document.createElement("div");
+      details.className = "grid gap-3";
+      const category = document.createElement("p");
+      category.className = "text-sm text-secondary-text";
+      category.textContent = [listing.brand, listing.category].filter(Boolean).join(" · ") || "Business listing";
+      const description = document.createElement("p");
+      description.className = "whitespace-pre-wrap text-sm";
+      description.textContent = listing.description || "No description published.";
+      const rating = document.createElement("p");
+      rating.className = "text-sm font-medium";
+      rating.textContent = listing.review_count ? `${Number(listing.average_rating).toFixed(2)} / 5 from ${listing.review_count} published reviews` : "No published reviews yet.";
+      details.append(category, description, rating);
+      for (const imageUrl of listing.images || []) {
+        const image = document.createElement("img");
+        image.src = imageUrl;
+        image.alt = listing.name;
+        image.loading = "lazy";
+        image.className = "max-h-64 rounded object-contain";
+        details.prepend(image);
+      }
+      content.replaceChildren(details);
+    } catch (error) {
+      content.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "text-sm text-negative-text", textContent: `Preview unavailable: ${error.message}`,
+      }));
+    }
+  }
+
+  async function loadReviewCollectionLinks(workspaceId) {
+    const container = document.getElementById("review-links-list");
+    if (!container) return;
+    try {
+      const { links } = await apiRequest(catalogPath(workspaceId, "review-links"));
+      if (!links.length) {
+        container.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "py-3 text-sm text-secondary-text", textContent: "No collection links have been created.",
+        }));
+        return;
+      }
+      container.replaceChildren(...links.map((link) => {
+        const row = document.createElement("div");
+        row.className = "flex flex-wrap items-center justify-between gap-3 py-3 text-sm";
+        const title = document.createElement("p");
+        title.className = "font-medium";
+        title.textContent = `${link.label} · ${[link.location_name, link.product_name, link.service_name].filter(Boolean).join(" / ") || "Business-wide"} · ${link.status}`;
+        row.append(title);
+        if (link.status === "active") {
+          const revoke = document.createElement("button");
+          revoke.type = "button"; revoke.dataset.reviewLinkRevoke = String(link.id);
+          revoke.className = "text-negative-text"; revoke.textContent = "Revoke";
+          row.append(revoke);
+        }
+        return row;
+      }));
+    } catch (error) {
+      container.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "py-3 text-sm text-negative-text", textContent: `Could not load review links: ${error.message}`,
+      }));
+    }
+  }
+
+  async function loadCatalogManagement(workspaceId) {
+    if (!document.querySelector("[data-catalog-panel]")) return;
+    const tabs = document.querySelectorAll("[data-catalog-tab]");
+    tabs.forEach((tab) => {
+      if (tab.dataset.bound === "true") return;
+      tab.dataset.bound = "true";
+      tab.addEventListener("click", () => {
+        tabs.forEach((item) => {
+          const active = item === tab;
+          item.classList.toggle("border-primary", active);
+          item.classList.toggle("text-primary", active);
+          item.classList.toggle("font-semibold", active);
+          item.classList.toggle("border-transparent", !active);
+          item.classList.toggle("text-secondary-text", !active);
+        });
+        document.querySelectorAll("[data-catalog-panel]").forEach((panel) => {
+          panel.hidden = panel.dataset.catalogPanel !== tab.dataset.catalogTab;
+        });
+      });
+    });
+    for (const [resource, inputId] of [["products", "product-add-toggle"], ["services", "service-add-toggle"], ["orders", "order-add-toggle"]]) {
+      const toggle = document.getElementById(inputId);
+      const form = document.getElementById(resource === "products" ? "product-form" : resource === "services" ? "service-form" : "order-form");
+      if (!toggle || !form || toggle.dataset.bound === "true") continue;
+      toggle.dataset.bound = "true";
+      toggle.addEventListener("click", () => { form.hidden = !form.hidden; });
+      form.querySelector("[data-form-cancel]")?.addEventListener("click", () => {
+        form.reset(); delete form.dataset.editId; form.hidden = true;
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const editId = form.dataset.editId;
+        try {
+          let result;
+          if (resource === "orders") {
+            const data = Object.fromEntries(new FormData(form).entries());
+            const productId = data.productId || "";
+            const serviceId = data.serviceId || "";
+            if (Boolean(productId) === Boolean(serviceId)) {
+              return showToast("Select exactly one product or service for this order.");
+            }
+            const name = productId
+              ? catalogState.products.items.find((item) => String(item.id) === productId)?.name
+              : catalogState.services.items.find((item) => String(item.id) === serviceId)?.name;
+            const sku = productId
+              ? catalogState.products.items.find((item) => String(item.id) === productId)?.sku || ""
+              : "";
+            result = await apiRequest(catalogPath(workspaceId, "orders"), {
+              method: "POST",
+              body: JSON.stringify({
+                externalReference: data.externalReference, customerId: data.customerId || null,
+                locationId: data.locationId || null, orderDate: data.orderDate || null,
+                fulfilledAt: data.fulfilledAt || null, status: data.status, currency: data.currency,
+                items: [{ productId: productId || null, serviceId: serviceId || null, name, sku,
+                  quantity: Number(data.quantity), unitPrice: Number(data.unitPrice) }],
+              }),
+            });
+          } else {
+            const data = catalogFormData(form, resource);
+            result = await apiRequest(catalogPath(workspaceId, resource, editId ? `/${encodeURIComponent(editId)}` : ""), {
+              method: editId ? "PATCH" : "POST", body: JSON.stringify(data),
+            });
+          }
+          form.reset(); delete form.dataset.editId; form.hidden = true;
+          await Promise.all([
+            loadCatalogResource(workspaceId, resource),
+            ...(resource === "products" || resource === "services" ? [loadCatalogSelectOptions(workspaceId)] : []),
+            resource === "orders" ? loadCatalogResource(workspaceId, "orders") : Promise.resolve(),
+          ]);
+          showToast(editId ? "Catalog record updated." : "Record saved.");
+          return result;
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+    }
+
+    for (const resource of ["products", "services", "orders"]) {
+      bindDebouncedCatalogFilter(document.getElementById(`${resource}-search`), () => {
+        catalogState[resource].page = 1;
+        void loadCatalogResource(workspaceId, resource).catch((error) => showToast(error.message));
+      });
+      bindDebouncedCatalogFilter(document.getElementById(`${resource}-status`), () => {
+        catalogState[resource].page = 1;
+        void loadCatalogResource(workspaceId, resource).catch((error) => showToast(error.message));
+      });
+      document.getElementById(`${resource}-prev`)?.addEventListener("click", () => {
+        catalogState[resource].page = Math.max(1, catalogState[resource].page - 1);
+        void loadCatalogResource(workspaceId, resource).catch((error) => showToast(error.message));
+      });
+      document.getElementById(`${resource}-next`)?.addEventListener("click", () => {
+        catalogState[resource].page += 1;
+        void loadCatalogResource(workspaceId, resource).catch((error) => showToast(error.message));
+      });
+    }
+    bindDebouncedCatalogFilter(document.getElementById("products-category"), () => {
+      catalogState.products.page = 1;
+      void loadCatalogResource(workspaceId, "products").catch((error) => showToast(error.message));
+    });
+    document.getElementById("orders-sort")?.addEventListener("change", () => {
+      void loadCatalogResource(workspaceId, "orders").catch((error) => showToast(error.message));
+    });
+    document.getElementById("products-export").href = `${catalogPath(workspaceId, "products")}?export=csv`;
+    document.getElementById("orders-export").href = `${catalogPath(workspaceId, "orders")}?export=csv`;
+    document.querySelectorAll("[data-csv-import]").forEach((input) => {
+      if (input.dataset.bound === "true") return;
+      input.dataset.bound = "true";
+      input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const result = await apiRequest(catalogPath(workspaceId, `import/${input.dataset.csvImport}`), {
+            method: "POST", body: await file.text(), headers: { "Content-Type": "text/csv" },
+          });
+          showToast(`Imported ${result.imported} record${result.imported === 1 ? "" : "s"}.`);
+          await loadCatalogResource(workspaceId, input.dataset.csvImport);
+          await loadCatalogSelectOptions(workspaceId);
+        } catch (error) {
+          showToast(error.message);
+        } finally {
+          input.value = "";
+        }
+      });
+    });
+    for (const resource of ["products", "services"]) {
+      const tbody = document.getElementById(`${resource}-tbody`);
+      tbody?.addEventListener("click", async (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const item = catalogState[resource].items.find((record) => String(record.id) === String(
+          button.dataset.productEdit || button.dataset.serviceEdit || button.dataset.productArchive ||
+          button.dataset.serviceArchive || button.dataset.productReviewLink || button.dataset.serviceReviewLink ||
+          (button.dataset.catalogPreview || "").split("|")[1],
+        ));
+        try {
+          if (button.dataset.productEdit || button.dataset.serviceEdit) {
+            if (!item) return;
+            const form = document.getElementById(resource === "products" ? "product-form" : "service-form");
+            form.hidden = false; form.dataset.editId = String(item.id);
+            for (const [key, value] of Object.entries({
+              name: item.name, brand: item.brand, category: item.category, sku: item.sku, model: item.model,
+              indicativePrice: item.indicative_price ?? "", currency: item.currency || "USD",
+              availability: item.availability || "unknown", status: item.status,
+              description: item.description || "", images: (item.images || []).join("\n"),
+              variants: (item.variants || []).map((variant) => `${variant.name} | ${variant.sku || ""}`).join("\n"),
+              externalId: item.external_id || "",
+            })) {
+              const field = form.elements.namedItem(key);
+              if (field) field.value = value;
+            }
+            await loadCatalogSelectOptions(workspaceId);
+            const locationSelect = form.elements.namedItem("locationIds");
+            if (locationSelect) Array.from(locationSelect.options).forEach((option) => {
+              option.selected = (item.location_ids || []).map(String).includes(option.value);
+            });
+            form.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else if (button.dataset.productArchive || button.dataset.serviceArchive) {
+            if (!item || !confirm(`Archive "${item.name}"? Existing orders and reviews will remain.`)) return;
+            await apiRequest(catalogPath(workspaceId, resource, `/${encodeURIComponent(item.id)}`), { method: "DELETE" });
+            await loadCatalogResource(workspaceId, resource);
+            await loadCatalogSelectOptions(workspaceId);
+            showToast(`${resource === "products" ? "Product" : "Service"} archived.`);
+          } else if (button.dataset.catalogPreview) {
+            const [type, publicSlug] = button.dataset.catalogPreview.split("|");
+            await showCatalogPreview(type, publicSlug);
+          } else if (button.dataset.productReviewLink || button.dataset.serviceReviewLink) {
+            if (item) await createCatalogReviewLink(workspaceId, resource, item);
+          }
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+    }
+    document.getElementById("orders-tbody")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      try {
+        if (button.dataset.orderInvite) {
+          const result = await apiRequest(catalogPath(workspaceId, "orders", `/${encodeURIComponent(button.dataset.orderInvite)}/invitation`), { method: "POST", body: JSON.stringify({}) });
+          showToast(result.message);
+          await loadCatalogResource(workspaceId, "orders");
+        }
+        if (button.dataset.orderDetail) {
+          const result = await apiRequest(catalogPath(workspaceId, "orders", `/${encodeURIComponent(button.dataset.orderDetail)}`));
+          const body = document.createElement("div");
+          body.className = "grid gap-2 text-sm";
+          body.append(Object.assign(document.createElement("p"), { textContent: `Order ${result.order.external_reference} · ${result.order.status}` }));
+          result.items.forEach((item) => body.append(Object.assign(document.createElement("p"), {
+            className: "border-t border-border pt-2",
+            textContent: `${item.item_name} · ${item.quantity} × ${result.order.currency} ${Number(item.unit_price).toFixed(2)}`,
+          })));
+          showDialog("Order details", body);
+        }
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+    document.getElementById("orders-tbody")?.addEventListener("change", async (event) => {
+      const select = event.target.closest("select[data-order-status]");
+      if (!select) return;
+      try {
+        await apiRequest(catalogPath(workspaceId, "orders", `/${encodeURIComponent(select.dataset.orderStatus)}`), {
+          method: "PATCH", body: JSON.stringify({ status: select.value }),
+        });
+        showToast("Order status saved.");
+      } catch (error) {
+        showToast(error.message);
+        await loadCatalogResource(workspaceId, "orders");
+      }
+    });
+    document.getElementById("review-links-list")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-review-link-revoke]");
+      if (!button || !confirm("Revoke this review link? New submissions will no longer be accepted.")) return;
+      try {
+        await apiRequest(catalogPath(workspaceId, "review-links", `/${encodeURIComponent(button.dataset.reviewLinkRevoke)}`), { method: "DELETE" });
+        await loadReviewCollectionLinks(workspaceId);
+        showToast("Review link revoked.");
+      } catch (error) { showToast(error.message); }
+    });
+    document.getElementById("refresh-review-links")?.addEventListener("click", () => {
+      void loadReviewCollectionLinks(workspaceId);
+    });
+    document.getElementById("catalog-preview-close")?.addEventListener("click", () => {
+      document.getElementById("catalog-preview").hidden = true;
+    });
+    document.getElementById("catalog-preview")?.addEventListener("click", (event) => {
+      if (event.target.id === "catalog-preview") event.currentTarget.hidden = true;
+    });
+    await loadCatalogSelectOptions(workspaceId);
+    await Promise.all([
+      loadCatalogResource(workspaceId, "products"),
+      loadCatalogResource(workspaceId, "services"),
+      loadCatalogResource(workspaceId, "orders"),
+      loadReviewCollectionLinks(workspaceId),
+    ]);
+  }
+
+  async function loadCatalogSelectOptions(workspaceId) {
+    const [locationResult, customerResult, productResult, serviceResult] = await Promise.all([
+      apiRequest(catalogPath(workspaceId, "locations?pageSize=100&status=active")),
+      apiRequest(catalogPath(workspaceId, "customers?pageSize=100")),
+      apiRequest(catalogPath(workspaceId, "products?status=active&pageSize=100")),
+      apiRequest(catalogPath(workspaceId, "services?status=active&pageSize=100")),
+    ]);
+    const locations = locationResult.locations || [];
+    catalogState.products.items = productResult.products || catalogState.products.items;
+    catalogState.services.items = serviceResult.services || catalogState.services.items;
+    fillSelect(document.getElementById("product-locations"), locations, "Choose product locations");
+    fillSelect(document.getElementById("service-locations"), locations, "Choose service locations");
+    fillSelect(document.getElementById("order-location"), locations, "No location");
+    fillSelect(document.getElementById("order-customer"), customerResult.customers || [], "No linked customer",
+      (item) => `${item.name || "Customer"} · ${item.id}`);
+    fillSelect(document.getElementById("order-product"), (productResult.products || []).filter((item) => item.status === "active"),
+      "Select product", (item) => `${item.name}${item.sku ? ` · ${item.sku}` : ""}`);
+    fillSelect(document.getElementById("order-service"), (serviceResult.services || []).filter((item) => item.status === "active"),
+      "Select service");
+    const productSelect = document.getElementById("order-product");
+    const serviceSelect = document.getElementById("order-service");
+    if (productSelect && serviceSelect && productSelect.dataset.bound !== "true") {
+      productSelect.dataset.bound = "true";
+      serviceSelect.dataset.bound = "true";
+      productSelect.addEventListener("change", () => { if (productSelect.value) serviceSelect.value = ""; });
+      serviceSelect.addEventListener("change", () => { if (serviceSelect.value) productSelect.value = ""; });
+    }
+  }
+
+  async function loadCustomerDirectory(workspaceId) {
+    const tbody = document.getElementById("customers-tbody");
+    if (!tbody) return;
+    setEmptyTable(tbody, 7, "Loading customers…");
+    const params = new URLSearchParams({
+      page: String(catalogState.customers.page), pageSize: "25",
+      search: document.getElementById("customers-search")?.value.trim() || "",
+      consent: document.getElementById("customers-consent-filter")?.value || "",
+    });
+    try {
+      const result = await apiRequest(`${catalogPath(workspaceId, "customers")}?${params}`);
+      catalogState.customers.items = result.customers || [];
+      setCatalogPagination("customers", result.pagination);
+      if (!catalogState.customers.items.length) {
+        setEmptyTable(tbody, 7, "No customer records yet. Add a customer or import a CSV.");
+        return;
+      }
+      tbody.replaceChildren(...catalogState.customers.items.map((customer) => {
+        const row = document.createElement("tr");
+        row.className = "border-t border-border hover:bg-background";
+        appendCatalogCell(row, `${customer.name || "Unnamed customer"}${customer.erased_at ? " · erased" : ""}`);
+        appendCatalogCell(row, [customer.email, customer.phone].filter(Boolean).join(" · ") || "No contact");
+        appendCatalogCell(row, customer.consent_status?.replaceAll("_", " "));
+        appendCatalogCell(row, customer.order_count);
+        appendCatalogCell(row, customer.review_count);
+        appendCatalogCell(row, customer.invitation_count);
+        const actions = document.createElement("td");
+        actions.className = "px-3 py-3 text-right";
+        const view = document.createElement("button");
+        view.type = "button"; view.dataset.customerView = String(customer.id); view.className = "mr-3 text-primary"; view.textContent = "History / contact";
+        const consent = document.createElement("select");
+        consent.dataset.customerConsent = String(customer.id);
+        consent.className = "mr-2 rounded border-border py-1 text-xs";
+        for (const value of ["unknown", "opted_in", "opted_out"]) {
+          const option = new Option(value.replaceAll("_", " "), value);
+          option.selected = customer.consent_status === value;
+          consent.append(option);
+        }
+        actions.append(consent, view);
+        if (!customer.erased_at) {
+          const erase = document.createElement("button");
+          erase.type = "button"; erase.dataset.customerErase = String(customer.id); erase.className = "text-negative-text"; erase.textContent = "Erase PII";
+          actions.append(erase);
+        }
+        row.append(actions);
+        return row;
+      }));
+    } catch (error) {
+      setEmptyTable(tbody, 7, `Could not load customers: ${error.message}`, true);
+      throw error;
+    }
+  }
+
+  async function openCustomerHistory(workspaceId, customerId) {
+    activeCatalogCustomerId = String(customerId);
+    const modal = document.getElementById("customer-details");
+    const content = document.getElementById("customer-details-content");
+    content.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "text-sm text-secondary-text", textContent: "Loading customer history…",
+    }));
+    modal.hidden = false;
+    try {
+      const result = await apiRequest(catalogPath(workspaceId, "customers",
+        `/${encodeURIComponent(customerId)}?history=1`));
+      const customer = result.customer;
+      const detail = document.createElement("div");
+      detail.className = "grid gap-1 text-sm";
+      detail.append(
+        Object.assign(document.createElement("p"), {
+          textContent: `${customer.name || "Customer"} · ${customer.consent_status.replaceAll("_", " ")}`,
+        }),
+        Object.assign(document.createElement("p"), {
+          id: "customer-private-contact",
+          textContent: `Email: ${customer.email || "Not recorded"} · Phone: ${customer.phone || "Not recorded"}`,
+        }),
+        Object.assign(document.createElement("p"), {
+          textContent: `Source: ${customer.source || "unknown"}`,
+        }),
+      );
+      const revealContact = document.createElement("button");
+      revealContact.type = "button";
+      revealContact.className = "justify-self-start text-sm text-primary underline";
+      revealContact.textContent = "Reveal contact details";
+      revealContact.addEventListener("click", async () => {
+        try {
+          const privateResult = await apiRequest(catalogPath(workspaceId, "customers",
+            `/${encodeURIComponent(customerId)}?includeContact=1`));
+          const contact = privateResult.customer;
+          detail.querySelector("#customer-private-contact").textContent =
+            `Email: ${contact.email || "Not recorded"} · Phone: ${contact.phone || "Not recorded"}`;
+          revealContact.remove();
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      detail.append(revealContact);
+      const heading = document.createElement("h3");
+      heading.className = "mt-4 font-semibold";
+      heading.textContent = "Orders, reviews, invitations and interactions";
+      detail.append(heading);
+      const timeline = [
+        ...(result.orders || []).map((item) => ({ date: item.order_date, text: `Order ${item.external_reference} · ${item.status}` })),
+        ...(result.reviews || []).map((item) => ({ date: item.created_at, text: `Review · ${item.rating}/5 · ${item.status}` })),
+        ...(result.invitations || []).map((item) => ({ date: item.created_at, text: `Review invitation · ${item.status}` })),
+        ...(result.interactions || []).map((item) => ({ date: item.created_at, text: `${item.interaction_type}: ${item.summary}` })),
+      ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+      if (!timeline.length) detail.append(Object.assign(document.createElement("p"), {
+        className: "mt-2 text-sm text-secondary-text", textContent: "No customer activity recorded yet.",
+      }));
+      timeline.forEach((item) => {
+        const entry = document.createElement("p");
+        entry.className = "border-t border-border py-2 text-sm";
+        entry.textContent = `${item.date ? new Date(item.date).toLocaleString() : "Date not recorded"} · ${item.text}`;
+        detail.append(entry);
+      });
+      content.replaceChildren(detail);
+    } catch (error) {
+      content.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "text-sm text-negative-text", textContent: `Customer details unavailable: ${error.message}`,
+      }));
+      if (error.message.includes("permission")) showToast(error.message);
+    }
+  }
+
+  async function loadCustomerManagement(workspaceId) {
+    if (!document.getElementById("customers-tbody")) return;
+    const search = document.getElementById("customers-search");
+    const consent = document.getElementById("customers-consent-filter");
+    bindDebouncedCatalogFilter(search, () => {
+      catalogState.customers.page = 1;
+      void loadCustomerDirectory(workspaceId).catch((error) => showToast(error.message));
+    });
+    bindDebouncedCatalogFilter(consent, () => {
+      catalogState.customers.page = 1;
+      void loadCustomerDirectory(workspaceId).catch((error) => showToast(error.message));
+    });
+    document.getElementById("customers-prev")?.addEventListener("click", () => {
+      catalogState.customers.page = Math.max(1, catalogState.customers.page - 1);
+      void loadCustomerDirectory(workspaceId).catch((error) => showToast(error.message));
+    });
+    document.getElementById("customers-next")?.addEventListener("click", () => {
+      catalogState.customers.page += 1;
+      void loadCustomerDirectory(workspaceId).catch((error) => showToast(error.message));
+    });
+    document.getElementById("customers-export").href = `${catalogPath(workspaceId, "customers")}?export=csv`;
+    document.getElementById("customers-import")?.addEventListener("change", async (event) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const result = await apiRequest(catalogPath(workspaceId, "import/customers"), {
+          method: "POST", body: await file.text(), headers: { "Content-Type": "text/csv" },
+        });
+        showToast(`Imported or matched ${result.imported} customer record${result.imported === 1 ? "" : "s"}.`);
+        await loadCustomerDirectory(workspaceId);
+      } catch (error) {
+        showToast(error.message);
+      } finally { input.value = ""; }
+    });
+    document.getElementById("customer-create")?.addEventListener("click", async () => {
+      try {
+        const result = await apiRequest(catalogPath(workspaceId, "customers"), {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("customer-name").value.trim(),
+            email: document.getElementById("customer-email").value.trim(),
+            phone: document.getElementById("customer-phone").value.trim(),
+            consentStatus: document.getElementById("customer-consent").value,
+          }),
+        });
+        ["customer-name", "customer-email", "customer-phone"].forEach((id) => { document.getElementById(id).value = ""; });
+        document.getElementById("customer-consent").value = "unknown";
+        await loadCustomerDirectory(workspaceId);
+        showToast(result.merged ? "Existing customer matched and updated." : "Customer saved.");
+      } catch (error) { showToast(error.message); }
+    });
+    document.getElementById("customers-tbody")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.customerView) {
+        await openCustomerHistory(workspaceId, button.dataset.customerView);
+      } else if (button.dataset.customerErase) {
+        const customer = catalogState.customers.items.find((item) => String(item.id) === button.dataset.customerErase);
+        if (!customer || !confirm(`Permanently erase contact details for ${customer.name || "this customer"}? Order and review records will be retained.`)) return;
+        try {
+          await apiRequest(catalogPath(workspaceId, "customers", `/${encodeURIComponent(button.dataset.customerErase)}`), { method: "DELETE" });
+          await loadCustomerDirectory(workspaceId);
+          showToast("Customer contact details erased.");
+        } catch (error) { showToast(error.message); }
+      }
+    });
+    document.getElementById("customers-tbody")?.addEventListener("change", async (event) => {
+      const select = event.target.closest("select[data-customer-consent]");
+      if (!select) return;
+      try {
+        await apiRequest(catalogPath(workspaceId, "customers", `/${encodeURIComponent(select.dataset.customerConsent)}`), {
+          method: "PATCH", body: JSON.stringify({ consentStatus: select.value }),
+        });
+        showToast("Consent status saved.");
+      } catch (error) { showToast(error.message); }
+    });
+    document.getElementById("customer-details-close")?.addEventListener("click", () => {
+      document.getElementById("customer-details").hidden = true;
+      activeCatalogCustomerId = null;
+    });
+    document.getElementById("customer-details")?.addEventListener("click", (event) => {
+      if (event.target.id === "customer-details") event.currentTarget.hidden = true;
+    });
+    document.getElementById("customer-interaction-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!activeCatalogCustomerId) return showToast("Select a customer first.");
+      try {
+        await apiRequest(catalogPath(workspaceId, "customers",
+          `/${encodeURIComponent(activeCatalogCustomerId)}/interactions`), {
+          method: "POST",
+          body: JSON.stringify({
+            type: document.getElementById("customer-interaction-type").value,
+            summary: document.getElementById("customer-interaction-summary").value.trim(),
+            locationId: document.getElementById("customer-interaction-location").value || null,
+          }),
+        });
+        document.getElementById("customer-interaction-summary").value = "";
+        await openCustomerHistory(workspaceId, activeCatalogCustomerId);
+        showToast("Customer interaction saved.");
+      } catch (error) { showToast(error.message); }
+    });
+    const locationResult = await apiRequest(catalogPath(workspaceId, "locations?pageSize=100&status=active"));
+    fillSelect(document.getElementById("customer-interaction-location"), locationResult.locations || [], "Workspace-wide interaction (owners/admins)");
+    await loadCustomerDirectory(workspaceId);
+  }
+
+  async function loadWorkspaceSettings(workspaceId, workspaceName) {
+    const result = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/settings`);
+    const settings = result.settings || {};
+    const name = document.getElementById("ws-name");
+    if (name) name.value = result.workspaceName || settings.workspaceName || workspaceName;
+    const timezone = document.getElementById("ws-tz");
+    if (timezone && settings.timezone) timezone.value = settings.timezone;
+    const language = document.getElementById("ws-lang");
+    if (language && settings.language) language.value = settings.language;
+    const checkboxes = document.querySelectorAll("main input[type=checkbox]");
+    const securityKeys = ["requireTwoFactor", "requireModerationApproval", "automaticSessionTimeout"];
+    checkboxes.forEach((field, index) => {
+      const value = settings.security?.[securityKeys[index]];
+      if (typeof value === "boolean") field.checked = value;
+    });
+  }
+
+  async function loadReputationTools(workspaceId) {
+    const result = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/widgets/definitions`);
+    const main = document.querySelector("main");
+    if (!main) return;
+    main.querySelectorAll("tbody").forEach((tbody) => {
+      if (!result.definitions.length) appendEmptyRow(tbody, tbody.closest("table")?.rows[0]?.cells.length || 1, "No reputation widgets are configured.");
+      else {
+        tbody.replaceChildren(...result.definitions.map((widget) => {
+          const row = document.createElement("tr");
+          const values = [widget.name, widget.widget_type, widget.status || "configured"];
+          for (const value of values) {
+            const cell = document.createElement("td");
+            cell.className = "px-4 py-3.5 text-sm text-on-surface";
+            cell.textContent = value;
+            row.append(cell);
+          }
+          return row;
+        }));
+      }
+    });
+  }
+
+  function renderMonthlyCharts(result) {
+    const monthly = result.monthly || [];
+    for (const [id, field] of [["chart-rating-view", "average_rating"], ["chart-volume-view", "reviews"]]) {
+      const container = document.getElementById(id);
+      if (!container) continue;
+      container.hidden = false;
+      if (!monthly.length) {
+        container.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "py-12 text-center text-sm text-secondary-text",
+          textContent: "No review data is available for this period.",
+        }));
+        continue;
+      }
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 680 220");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", field === "reviews" ? "Review volume by month" : "Average review rating by month");
+      svg.setAttribute("class", "w-full h-auto");
+      const values = monthly.map((item) => Number(item[field]) || 0);
+      const max = Math.max(...values, field === "reviews" ? 1 : 5);
+      const min = field === "reviews" ? 0 : Math.min(...values, 1);
+      const points = values.map((value, index) => {
+        const x = values.length === 1 ? 340 : 48 + index * (608 / (values.length - 1));
+        const y = 180 - ((value - min) / Math.max(max - min, 1)) * 140;
+        return `${x},${y}`;
+      }).join(" ");
+      for (const y of [40, 85, 130, 180]) {
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", "40");
+        line.setAttribute("x2", "660");
+        line.setAttribute("y1", String(y));
+        line.setAttribute("y2", String(y));
+        line.setAttribute("stroke", "#E3E8F2");
+        svg.append(line);
+      }
+      const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      polyline.setAttribute("points", points);
+      polyline.setAttribute("fill", "none");
+      polyline.setAttribute("stroke", "#2457D6");
+      polyline.setAttribute("stroke-width", "3");
+      svg.append(polyline);
+      monthly.forEach((item, index) => {
+        const point = points.split(" ")[index].split(",");
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", point[0]);
+        circle.setAttribute("cy", point[1]);
+        circle.setAttribute("r", "5");
+        circle.setAttribute("fill", "#2457D6");
+        svg.append(circle);
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", point[0]);
+        label.setAttribute("y", "205");
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("fill", "#5A657A");
+        label.setAttribute("font-size", "11");
+        label.textContent = new Date(item.month).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+        svg.append(label);
+      });
+      container.replaceChildren(svg);
+    }
+  }
+
+  function renderDashboardBreakdowns(result) {
+    const metrics = result.metrics || {};
+    const publishedCount = Number(metrics.publishedRangeReviews || 0);
+    const verifiedCount = Number(metrics.verifiedReviews || 0);
+    const unverifiedCount = Number(metrics.unverifiedReviews || 0);
+    const verifiedPercent = publishedCount ? Math.round(verifiedCount / publishedCount * 100) : 0;
+    const unverifiedPercent = publishedCount ? 100 - verifiedPercent : 0;
+    setText("#verified-summary-percent", publishedCount ? `${verifiedPercent}% verified` : "No published reviews");
+    setText("#verified-summary-count", `Verified: ${verifiedCount.toLocaleString()}`);
+    setText("#unverified-summary-count", `Unverified: ${unverifiedCount.toLocaleString()}`);
+    const verifiedBar = document.getElementById("verified-summary-bar");
+    const unverifiedBar = document.getElementById("unverified-summary-bar");
+    if (verifiedBar) verifiedBar.style.width = `${verifiedPercent}%`;
+    if (unverifiedBar) unverifiedBar.style.width = `${unverifiedPercent}%`;
+
+    const distribution = result.ratingDistribution || [];
+    const counts = new Map(distribution.map((item) => [Number(item.rating), Number(item.count)]));
+    const total = distribution.reduce((sum, item) => sum + Number(item.count), 0);
+    setText("#rating-distribution-total", `${total.toLocaleString()} reviews in selected period`);
+    document.querySelectorAll("[data-rating-count]").forEach((countElement) => {
+      const rating = Number(countElement.dataset.ratingCount);
+      const count = counts.get(rating) || 0;
+      countElement.textContent = count.toLocaleString();
+      const bar = document.querySelector(`[data-rating-bar="${rating}"]`);
+      if (bar) bar.style.width = `${total ? count / total * 100 : 0}%`;
+    });
+  }
+
+  async function loadCollectionOverview(workspaceId) {
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}/collection`;
+    const from = document.getElementById("collection-from")?.value || "";
+    const to = document.getElementById("collection-to")?.value || "";
+    const range = new URLSearchParams();
+    if (from) range.set("from", from);
+    if (to) range.set("to", to);
+    const [campaignResult, invitationResult, statsResult, formResult] = await Promise.all([
+      apiRequest(`${root}/campaigns`),
+      apiRequest(`${root}/invitations`),
+      apiRequest(`${root}/stats${range.size ? `?${range}` : ""}`),
+      apiRequest(`${root}/forms`),
+    ]);
+    const stats = statsResult.stats;
+    const sent = Number(stats.sent) || 0;
+    const delivered = Number(stats.delivered) || 0;
+    const setStat = (key, value) => {
+      const element = document.querySelector(`[data-collection-stat="${key}"]`);
+      if (element) element.textContent = value;
+    };
+    setStat("sent", sent.toLocaleString());
+    setStat("delivered", `${delivered.toLocaleString()} (${sent ? (100 * delivered / sent).toFixed(1) : "0.0"}%)`);
+    setStat("delivery-rate", "Provider-confirmed delivery only");
+    setStat("conversion", `${Number(stats.conversionRate).toFixed(1)}%`);
+    setStat("completed", Number(stats.completed).toLocaleString());
+    setStat("scans", `${Number(stats.scans).toLocaleString()} QR scans`);
+
+    const tbody = document.querySelector("main table tbody");
+    if (tbody) {
+      tbody.replaceChildren();
+      const rows = [
+        ...(campaignResult.campaigns || []).map((item) => ({
+          name: item.name, channel: item.channel, date: item.starts_at || item.created_at,
+          status: item.status, generated: `${item.completed_count || 0} / ${item.sent_count || 0}`, campaign: item,
+        })),
+        ...(invitationResult.invitations || []).map((item) => ({
+          name: item.customer_name || item.email || item.phone || "Customer",
+          channel: item.channel, date: item.sent_at || item.created_at,
+          status: item.status, generated: item.completed_at ? "1" : "0",
+        })),
+      ].slice(0, 100);
+      if (!rows.length) appendEmptyRow(tbody, 5, "No campaigns or invitations have been recorded.");
+      rows.forEach((item) => {
+        const row = document.createElement("tr");
+        row.className = "hover:bg-surface-hover";
+        [item.name, item.channel, item.date ? new Date(item.date).toLocaleDateString() : "—",
+          item.status, item.generated].forEach((value) => {
+          const cell = document.createElement("td");
+          cell.className = "px-4 py-3.5 text-sm text-on-surface";
+          cell.textContent = String(value || "—");
+          row.append(cell);
+        });
+        if (item.campaign) {
+          const actions = document.createElement("div");
+          actions.className = "mt-2 flex flex-wrap gap-2";
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "rounded border border-border px-2 py-1 text-xs";
+          edit.textContent = "Edit";
+          edit.addEventListener("click", () => void editReviewCampaign(workspaceId, item.campaign));
+          const duplicate = document.createElement("button");
+          duplicate.type = "button";
+          duplicate.className = "rounded border border-border px-2 py-1 text-xs";
+          duplicate.textContent = "Duplicate";
+          duplicate.addEventListener("click", async () => {
+            try {
+              await apiRequest(`${root}/campaigns`, {
+                method: "POST",
+                body: JSON.stringify({
+                  name: `${item.campaign.name} (copy)`, channel: item.campaign.channel,
+                  audience: item.campaign.audience || [], settings: item.campaign.settings || {},
+                }),
+              });
+              await loadCollectionOverview(workspaceId);
+              showToast("Campaign duplicated as a draft.");
+            } catch (error) {
+              showToast(error.message);
+            }
+          });
+          actions.append(edit, duplicate);
+          row.lastElementChild.append(actions);
+        }
+        tbody.append(row);
+      });
+    }
+
+    const form = (formResult.forms || []).find((item) => item.status === "published") ||
+      (formResult.forms || []).find((item) => item.status === "draft");
+    const name = document.getElementById("review-form-name");
+    const dimension = document.getElementById("review-form-dimension");
+    const question = document.getElementById("review-form-question");
+    const formStatus = document.getElementById("review-form-status");
+    if (form) {
+      name.value = form.name;
+      dimension.value = (form.dimensions || []).map((item) => item.label).join("\n");
+      question.value = (form.questions || []).map((item) => item.label).join("\n");
+      formStatus.textContent = `Current form: ${form.name} (${form.status}).`;
+    }
+    const apply = document.getElementById("collection-range-apply");
+    if (apply && !apply.dataset.connected) {
+      apply.dataset.connected = "true";
+      apply.addEventListener("click", () => {
+        if (from && to && from > to) return showToast("The start date must be on or before the end date.");
+        void loadCollectionOverview(workspaceId).catch((error) => showToast(error.message));
+      });
+      document.getElementById("collection-range-clear")?.addEventListener("click", () => {
+        document.getElementById("collection-from").value = "";
+        document.getElementById("collection-to").value = "";
+        void loadCollectionOverview(workspaceId).catch((error) => showToast(error.message));
+      });
+    }
+    const create = document.getElementById("create-campaign-btn");
+    if (create && !create.dataset.connected) {
+      create.dataset.connected = "true";
+      create.addEventListener("click", () => void createReviewCampaign(workspaceId));
+    }
+    const save = document.getElementById("review-form-save");
+    if (save && !save.dataset.connected) {
+      save.dataset.connected = "true";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          const definition = {
+            name: name.value.trim(), status: "published",
+            dimensions: dimension.value.split("\n").map((label) => label.trim()).filter(Boolean)
+              .map((label, index) => ({ id: `rating-dimension-${index + 1}`, label, required: false })),
+            questions: question.value.split("\n").map((label) => label.trim()).filter(Boolean)
+              .map((label, index) => ({ id: `question-${index + 1}`, label, type: "text", required: false })),
+          };
+          if (form) {
+            await apiRequest(`${root}/forms/${encodeURIComponent(form.id)}`, {
+              method: "PATCH", body: JSON.stringify(definition),
+            });
+          } else {
+            await apiRequest(`${root}/forms`, { method: "POST", body: JSON.stringify(definition) });
+          }
+          formStatus.textContent = "Review form published. New links can select this form.";
+          showToast("Review form published.");
+          await loadCollectionOverview(workspaceId);
+        } catch (error) {
+          formStatus.textContent = error.message;
+        } finally {
+          save.disabled = false;
+        }
+      });
+    }
+  }
+
+  async function createReviewCampaign(workspaceId) {
+    const form = document.createElement("form");
+    form.className = "grid gap-3";
+    const name = document.createElement("input");
+    name.required = true;
+    name.minLength = 2;
+    name.maxLength = 160;
+    name.placeholder = "Campaign name";
+    name.className = "rounded border border-border px-3 py-2";
+    const channel = document.createElement("select");
+    channel.className = "rounded border border-border px-3 py-2";
+    [["email", "Email"], ["whatsapp", "WhatsApp"], ["sms", "SMS"]].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      channel.append(option);
+    });
+    const schedule = document.createElement("input");
+    schedule.type = "datetime-local";
+    schedule.className = "rounded border border-border px-3 py-2";
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "rounded bg-primary px-4 py-2 text-on-primary";
+    save.textContent = "Save campaign";
+    form.append(name, channel, schedule, save);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      save.disabled = true;
+      try {
+        await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/campaigns`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: name.value.trim(), channel: channel.value,
+            startsAt: schedule.value ? new Date(schedule.value).toISOString() : "",
+            audience: [],
+          }),
+        });
+        form.closest("[role=dialog]")?.parentElement?.remove();
+        await loadCollectionOverview(workspaceId);
+        showToast("Campaign saved.");
+      } catch (error) {
+        showToast(error.message);
+        save.disabled = false;
+      }
+    });
+    showDialog("Create review campaign", form);
+  }
+
+  async function editReviewCampaign(workspaceId, campaign) {
+    const form = document.createElement("form");
+    form.className = "grid gap-3";
+    const name = document.createElement("input");
+    name.required = true;
+    name.minLength = 2;
+    name.maxLength = 160;
+    name.value = campaign.name;
+    name.className = "rounded border border-border px-3 py-2";
+    const status = document.createElement("select");
+    status.className = "rounded border border-border px-3 py-2";
+    ["draft", "scheduled", "active", "paused", "completed", "cancelled", "archived"].forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      option.selected = campaign.status === value;
+      status.append(option);
+    });
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "rounded bg-primary px-4 py-2 text-on-primary";
+    save.textContent = "Save changes";
+    form.append(name, status, save);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/campaigns/${encodeURIComponent(campaign.id)}`, {
+          method: "PATCH", body: JSON.stringify({ name: name.value.trim(), status: status.value }),
+        });
+        form.closest("[role=dialog]")?.parentElement?.remove();
+        await loadCollectionOverview(workspaceId);
+        showToast("Campaign updated.");
+      } catch (error) {
+        showToast(error.message);
+      }
+    });
+    showDialog("Edit campaign", form);
+  }
+
+  async function loadReviewInvitationComposer(workspaceId) {
+    const root = `/api/workspaces/${encodeURIComponent(workspaceId)}`;
+    const collection = `${root}/collection`;
+    const [providers, campaigns, customers, orders, locations, invitations, profile] = await Promise.all([
+      apiRequest(`${collection}/provider-status`),
+      apiRequest(`${collection}/campaigns`),
+      apiRequest(`${root}/catalog/customers?pageSize=100`),
+      apiRequest(`${root}/catalog/orders?pageSize=100`),
+      apiRequest(`${root}/catalog/locations?status=active&pageSize=100`),
+      apiRequest(`${collection}/invitations`),
+      apiRequest(`${root}/profile`),
+    ]);
+    document.getElementById("inv-preview-business-name").textContent = profile.profile?.business_name ||
+      profile.profile?.businessName || "Business profile";
+    const campaignSelect = document.getElementById("inv-campaign");
+    (campaigns.campaigns || []).forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      campaignSelect.append(option);
+    });
+    const customerSelect = document.getElementById("inv-customer");
+    (customers.customers || []).forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = `${item.name} · consent ${item.consent_status || "unknown"}`;
+      customerSelect.append(option);
+    });
+    const orderSelect = document.getElementById("inv-order");
+    (orders.orders || []).filter((item) => ["confirmed", "fulfilled"].includes(item.status)).forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = `${item.external_reference || `Order ${item.id}`} · ${item.status}`;
+      orderSelect.append(option);
+    });
+    const locationSelect = document.getElementById("inv-location");
+    (locations.locations || []).forEach((item) => {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      locationSelect.append(option);
+    });
+    const channel = () => document.querySelector(".ch-btn.bg-surface")?.dataset.channel || "email";
+    const renderProviderStatus = () => {
+      const channelName = channel() === "whatsapp" ? "WhatsApp" : channel().toUpperCase();
+      const setting = providers.providers[channel()];
+      document.getElementById("inv-provider-status").textContent = setting.configured
+        ? `${channelName} is configured. Invitations are queued; delivery is confirmed only by the provider.`
+        : `${channelName} is not configured. Saving creates a draft; no message is sent. Missing: ${setting.missing.join(", ")}.`;
+    };
+    document.querySelectorAll(".ch-btn").forEach((button) => {
+      button.addEventListener("click", renderProviderStatus);
+    });
+    document.getElementById("inv-msg").addEventListener("input", (event) => {
+      document.getElementById("preview-msg-body").textContent =
+        event.target.value.replaceAll("{{customer_name}}", "there") || "Your invitation preview will appear here.";
+    });
+    customerSelect.addEventListener("change", () => {
+      document.getElementById("inv-contact").value = "";
+    });
+    const result = document.getElementById("inv-result");
+    const saveDraft = async (item) => apiRequest(`${collection}/invitations`, {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+    const sendButton = document.getElementById("send-inv-btn");
+    if (!sendButton.dataset.connected) {
+      sendButton.dataset.connected = "true";
+      sendButton.addEventListener("click", async () => {
+        const selectedCustomer = (customers.customers || []).find((item) => String(item.id) === customerSelect.value);
+        const channelValue = channel();
+        const contact = document.getElementById("inv-contact").value.trim();
+        if (!selectedCustomer && !contact && !orderSelect.value) return showToast("Choose a customer, eligible order or enter contact details.");
+        if (!document.getElementById("inv-consent").checked) return showToast("Confirm the customer's explicit channel consent.");
+        const schedule = document.getElementById("inv-schedule").value;
+        const contactIsPhone = channelValue !== "email";
+        sendButton.disabled = true;
+        result.textContent = "Saving invitation…";
+        try {
+          const saved = await saveDraft({
+            customerName: selectedCustomer?.name || "",
+            customerId: selectedCustomer?.id || undefined,
+            orderId: orderSelect.value || undefined,
+            locationId: locationSelect.value || undefined,
+            campaignId: campaignSelect.value || undefined,
+            channel: channelValue,
+            email: contactIsPhone ? "" : contact,
+            phone: contactIsPhone ? contact : "",
+            consentConfirmed: true,
+            message: document.getElementById("inv-msg").value.trim(),
+            scheduledAt: schedule ? new Date(schedule).toISOString() : "",
+            send: providers.providers[channelValue].configured,
+          });
+          result.replaceChildren(document.createTextNode(
+            saved.delivery === "queued" || saved.delivery === "scheduled"
+              ? `Invitation ${saved.delivery}; no delivery has been confirmed yet. `
+              : "Invitation saved as a draft; no message was sent. ",
+          ));
+          const link = document.createElement("a");
+          link.href = saved.reviewUrl;
+          link.textContent = "Copy secure review link";
+          link.className = "underline";
+          link.addEventListener("click", async (event) => {
+            event.preventDefault();
+            try {
+              await navigator.clipboard.writeText(saved.reviewUrl);
+              showToast("Review link copied.");
+            } catch {
+              result.textContent = `Review link: ${saved.reviewUrl}`;
+            }
+          });
+          result.append(link);
+          showToast(saved.delivery === "queued" ? "Invitation queued." : "Draft saved.");
+        } catch (error) {
+          result.textContent = error.message;
+        } finally {
+          sendButton.disabled = false;
+        }
+      });
+    }
+    const csvInput = document.getElementById("inv-csv");
+    if (csvInput && !csvInput.dataset.connected) {
+      csvInput.dataset.connected = "true";
+      csvInput.addEventListener("change", async () => {
+        const file = csvInput.files?.[0];
+        if (!file) return;
+        try {
+          const rows = parseSimpleCsv(await file.text());
+          if (rows.length < 2) throw new Error("CSV needs a header and at least one data row.");
+          const headers = rows[0].map((value) => value.toLowerCase().trim());
+          let created = 0;
+          for (const cells of rows.slice(1)) {
+            const record = Object.fromEntries(headers.map((key, index) => [key, cells[index] || ""]));
+            if (!["true", "yes", "1"].includes(String(record.consent_confirmed).toLowerCase())) {
+              throw new Error("Every row must confirm consent_confirmed=true.");
+            }
+            const channelValue = ["email", "whatsapp", "sms"].includes(record.channel)
+              ? record.channel : (record.email ? "email" : channel());
+            await saveDraft({
+              customerName: record.customer_name || record.name || "",
+              email: channelValue === "email" ? record.email || "" : "",
+              phone: channelValue !== "email" ? record.phone || "" : "",
+              channel: channelValue, consentConfirmed: true, send: false,
+              campaignId: campaignSelect.value || undefined,
+              message: document.getElementById("inv-msg").value.trim(),
+            });
+            created += 1;
+          }
+          result.textContent = `${created} consent-confirmed invitations imported as drafts.`;
+        } catch (error) {
+          result.textContent = `CSV import stopped: ${error.message}`;
+        } finally {
+          csvInput.value = "";
+        }
+      });
+    }
+    const history = document.getElementById("invitation-history");
+    history.replaceChildren();
+    if (!(invitations.invitations || []).length) {
+      const empty = document.createElement("p");
+      empty.className = "text-sm text-secondary-text";
+      empty.textContent = "No invitations have been created.";
+      history.append(empty);
+    } else {
+      (invitations.invitations || []).slice(0, 10).forEach((item) => {
+        const entry = document.createElement("p");
+        entry.className = "rounded border border-border px-3 py-2 text-sm text-secondary-text";
+        entry.textContent = `${item.customer_name || item.email || item.phone || "Customer"} · ${item.channel} · ${item.status}${item.last_error ? ` · ${item.last_error}` : ""}`;
+        history.append(entry);
+      });
+    }
+    renderProviderStatus();
+  }
+
+  function parseSimpleCsv(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+      if (quoted && char === '"' && text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (char === '"') quoted = !quoted;
+      else if (char === "," && !quoted) {
+        row.push(cell.trim());
+        cell = "";
+      } else if ((char === "\n" || char === "\r") && !quoted) {
+        if (char === "\r" && text[index + 1] === "\n") index += 1;
+        row.push(cell.trim());
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        cell = "";
+      } else cell += char;
+    }
+    if (quoted) throw new Error("CSV contains an unclosed quoted field.");
+    row.push(cell.trim());
+    if (row.some(Boolean)) rows.push(row);
+    return rows;
+  }
+
+  async function loadWorkspacePageData(session) {
+    const workspaceId = session.activeWorkspaceId;
+    if (!workspaceId) {
+      for (const [id, columnCount] of [
+        ["dashboard-reviews-tbody", 5],
+        ["reviews-tbody", 7],
+        ["customer-issues-tbody", 6],
+      ]) {
+        const tbody = document.getElementById(id);
+        if (!tbody) continue;
+        tbody.hidden = false;
+        appendEmptyRow(tbody, columnCount, "Select a business workspace to view records.");
+      }
+      const actionItems = document.getElementById("dashboard-action-items");
+      if (actionItems) {
+        actionItems.hidden = false;
+        actionItems.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "text-sm text-secondary-text",
+          textContent: "Select a business workspace to view outstanding actions.",
+        }));
+      }
+      return;
+    }
+    try {
+      try {
+        await loadWorkspaceNavigationCounts(workspaceId);
+      } catch (error) {
+        showWorkspaceError(error);
+      }
+      if (["business_overview_dashboard", "analytics_overview"].includes(page)) {
+        const metrics = await loadDashboardMetrics(page === "analytics_overview"
+          ? document.getElementById("range-filter")?.value || "90d"
+          : document.querySelector(".range-btn.bg-primary-light")?.dataset.range || "30d");
+        renderMonthlyCharts(metrics);
+        if (page === "business_overview_dashboard") {
+          await loadDashboardActionCenter(workspaceId, metrics.metrics);
+          await loadDashboardReviews();
+          await loadWorkspaceNotifications(workspaceId);
+          document.querySelectorAll(".range-btn").forEach((button) => {
+            button.addEventListener("click", async () => {
+              try {
+                const updated = await loadDashboardMetrics(button.dataset.range);
+                renderMonthlyCharts(updated);
+                await loadDashboardActionCenter(workspaceId, updated.metrics);
+              } catch (error) {
+                showWorkspaceError(error);
+              }
+            });
+          });
+        } else {
+          document.getElementById("range-filter")?.addEventListener("change", async (event) => {
+            try {
+              const updated = await loadDashboardMetrics(event.target.value);
+              renderMonthlyCharts(updated);
+            } catch (error) {
+              showWorkspaceError(error);
+            }
+          });
+        }
+      }
+      if (page === "notifications_activity") await loadWorkspaceNotifications(workspaceId);
+      if (["business_profile_overview", "edit_business_information"].includes(page)) {
+        await loadBusinessProfile(workspaceId, session.workspaces.find((item) => String(item.id) === String(workspaceId))?.name || "Business");
+      }
+      if (page === "business_locations_overview") await loadBusinessLocations(workspaceId);
+      if (page === "catalog_management") await loadCatalogManagement(workspaceId);
+      if (page === "customer_management") await loadCustomerManagement(workspaceId);
+      if (page === "workspace_settings") await loadWorkspaceSettings(workspaceId, session.workspaces.find((item) => String(item.id) === String(workspaceId))?.name || "Business");
+      if (page === "all_reviews") {
+        await loadReviews();
+        await loadReviewQuestions(workspaceId);
+        document.querySelectorAll("#review-search, #filter-rating, #filter-category, #filter-status").forEach((field) => {
+          field.addEventListener("input", scheduleReviewReload);
+          field.addEventListener("change", scheduleReviewReload);
+        });
+        document.querySelectorAll(".rev-tab").forEach((tab) => tab.addEventListener("click", () => {
+          scheduleReviewReload();
+          document.querySelectorAll(".rev-tab").forEach((item) => {
+            const active = item === tab;
+            item.classList.toggle("border-primary", active);
+            item.classList.toggle("text-primary", active);
+            item.classList.toggle("border-transparent", !active);
+            item.classList.toggle("text-secondary-text", !active);
+          });
+        }));
+        document.querySelectorAll("[data-review-sort]").forEach((header) => {
+          header.addEventListener("click", () => {
+            const nextSort = header.dataset.reviewSort;
+            reviewDirection = reviewSort === nextSort && reviewDirection === "desc" ? "asc" : "desc";
+            reviewSort = nextSort;
+            scheduleReviewReload();
+          });
+        });
+        document.getElementById("export-csv-btn")?.addEventListener("click", () => {
+          const params = reviewFilterParams();
+          params.delete("page");
+          params.delete("pageSize");
+          params.set("sort", reviewSort);
+          params.set("direction", reviewDirection);
+          params.set("export", "csv");
+          window.location.assign(`${workspaceApiPath("reviews")}?${params}`);
+        });
+        document.getElementById("question-search")?.addEventListener("input", () => {
+          clearTimeout(reviewLoadTimer);
+          reviewLoadTimer = setTimeout(() => void loadReviewQuestions(workspaceId), 180);
+        });
+      }
+      if (["competitor_overview", "competitor_comparison", "competitor_sentiment_benchmark"].includes(page)) {
+        await loadCompetitors();
+      }
+      if (page === "team_management") await loadTeamMembers(workspaceId);
+      if (page === "customer_feedback_issue_tracking") await loadCustomerIssues(workspaceId);
+      if (page === "issue_resolution_details") await loadIssueDetail(workspaceId);
+      if (page === "reputation_tools_overview") await loadReputationTools(workspaceId);
+      if (page === "review_collection_overview") {
+        await loadCollectionOverview(workspaceId);
+      }
+      if (page === "send_review_invitations") await loadReviewInvitationComposer(workspaceId);
+      if (page === "automation_rules") {
+        const collection = `/api/workspaces/${encodeURIComponent(workspaceId)}/collection`;
+        const [{ automations }, { runs }, { templates }] = await Promise.all([
+          apiRequest(`${collection}/automations`),
+          apiRequest(`${collection}/automation-runs`),
+          apiRequest(`${collection}/templates`),
+        ]);
+        const main = document.querySelector("main");
+        const createButton = document.getElementById("create-automation-btn");
+        if (createButton && !createButton.dataset.connected) {
+          createButton.dataset.connected = "true";
+          createButton.addEventListener("click", () => {
+            const form = document.createElement("form");
+            form.className = "grid gap-3";
+            const addField = (title, control) => {
+              const label = document.createElement("label");
+              label.className = "grid gap-1.5 text-sm font-medium";
+              label.textContent = title;
+              control.className = "rounded border border-border px-3 py-2";
+              label.append(control);
+              form.append(label);
+              return control;
+            };
+            const name = addField("Rule name", document.createElement("input"));
+            name.required = true;
+            name.minLength = 2;
+            name.maxLength = 160;
+            const trigger = addField("Trigger", document.createElement("select"));
+            [["order_fulfilled", "Order fulfilled"], ["product_delivered", "Product delivered"], ["service_completed", "Service completed"]]
+              .forEach(([value, label]) => trigger.append(new Option(label, value)));
+            const channel = addField("Channel", document.createElement("select"));
+            [["email", "Email"], ["whatsapp", "WhatsApp"], ["sms", "SMS"]]
+              .forEach(([value, label]) => channel.append(new Option(label, value)));
+            const delay = addField("Invitation delay (hours)", document.createElement("input"));
+            delay.type = "number"; delay.min = "0"; delay.max = "720"; delay.value = "48";
+            const followUp = addField("Follow-up delay (hours, 0 disables)", document.createElement("input"));
+            followUp.type = "number"; followUp.min = "0"; followUp.max = "720"; followUp.value = "0";
+            const maxFollowUps = addField("Maximum follow-ups", document.createElement("select"));
+            [0, 1, 2].forEach((value) => maxFollowUps.append(new Option(String(value), String(value))));
+            const template = addField("Message template (optional)", document.createElement("select"));
+            template.append(new Option("Default invitation", ""));
+            (templates || []).filter((item) => item.status === "active").forEach((item) => {
+              template.append(new Option(item.name, String(item.id)));
+            });
+            const save = document.createElement("button");
+            save.type = "submit";
+            save.className = "mt-3 rounded bg-primary px-4 py-2 text-sm text-on-primary";
+            save.textContent = "Save rule";
+            form.append(save);
+            form.addEventListener("submit", async (event) => {
+              event.preventDefault();
+              if (!form.reportValidity()) return;
+              save.disabled = true;
+              try {
+                await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/automations`, {
+                  method: "POST",
+                  body: JSON.stringify({
+                    name: name.value.trim(),
+                    triggerType: trigger.value,
+                    actionType: "send_review_invitation",
+                    config: {
+                      channel: channel.value,
+                      delayHours: Number(delay.value),
+                      followUpHours: Number(followUp.value),
+                      maxFollowUps: Number(maxFollowUps.value),
+                      templateId: template.value ? Number(template.value) : null,
+                    },
+                  }),
+                });
+                form.closest("[role=dialog]")?.parentElement?.remove();
+                await loadWorkspacePageData(session);
+                showToast("Automation rule saved.");
+              } catch (error) {
+                showToast(error.message);
+                save.disabled = false;
+              }
+            });
+            showDialog("Create automation rule", form);
+          });
+        }
+        if (main) {
+          main.querySelectorAll("article").forEach((article) => article.remove());
+          main.querySelectorAll("[data-automation-empty], [data-automation-runs]").forEach((node) => node.remove());
+          if (!automations.length) {
+            const empty = document.createElement("p");
+            empty.className = "rounded border border-border bg-surface p-5 text-sm text-secondary-text";
+            empty.textContent = "No automation rules are configured.";
+            empty.dataset.automationEmpty = "true";
+            main.append(empty);
+          } else {
+            automations.filter((item) => item.status !== "archived").forEach((automation) => {
+              const card = document.createElement("article");
+              card.className = "bg-surface border border-border rounded-md p-5 shadow-sm";
+              const title = document.createElement("h2");
+              title.className = "font-headline text-headline-sm text-on-surface";
+              title.textContent = automation.name;
+              const details = document.createElement("p");
+              details.className = "mt-2 text-sm text-secondary-text";
+              details.textContent = `${automation.trigger_type.replaceAll("_", " ")} → unbiased review invitation · ${automation.status} · ${automation.config?.channel || "email"} · ${automation.config?.delayHours || 0}h delay`;
+              const enabled = document.createElement("input");
+              enabled.type = "checkbox";
+              enabled.checked = automation.status === "active";
+              enabled.setAttribute("aria-label", `Enable ${automation.name}`);
+              enabled.addEventListener("change", async () => {
+                try {
+                  await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/automations/${encodeURIComponent(automation.id)}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: enabled.checked ? "active" : "paused" }),
+                  });
+                  details.textContent = `${automation.trigger_type} → ${automation.action_type} · ${enabled.checked ? "active" : "paused"}`;
+                } catch (error) {
+                  enabled.checked = !enabled.checked;
+                  showToast(error.message);
+                }
+              });
+              const remove = document.createElement("button");
+              remove.type = "button";
+              remove.className = "mt-3 rounded border border-border px-3 py-1 text-sm text-negative-text";
+              remove.textContent = "Archive rule";
+              remove.addEventListener("click", async () => {
+                if (!confirm(`Archive the "${automation.name}" rule? Its execution history will be retained.`)) return;
+                try {
+                  await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/automations/${encodeURIComponent(automation.id)}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: "archived" }),
+                  });
+                  await loadWorkspacePageData(session);
+                } catch (error) {
+                  showToast(error.message);
+                }
+              });
+              const label = document.createElement("label");
+              label.className = "mt-3 flex items-center gap-2 text-sm text-secondary-text";
+              label.append(enabled, document.createTextNode("Enabled"));
+              card.append(title, details, label, remove);
+              main.append(card);
+            });
+          }
+          const history = document.createElement("section");
+          history.dataset.automationRuns = "true";
+          history.className = "rounded border border-border bg-surface p-5";
+          const heading = document.createElement("h2");
+          heading.className = "font-headline text-headline-sm text-on-surface";
+          heading.textContent = "Execution history";
+          history.append(heading);
+          if (!runs.length) {
+            const empty = document.createElement("p");
+            empty.className = "mt-2 text-sm text-secondary-text";
+            empty.textContent = "No automation executions have been recorded.";
+            history.append(empty);
+          } else {
+            runs.forEach((run) => {
+              const entry = document.createElement("p");
+              entry.className = "mt-2 rounded border border-border px-3 py-2 text-sm text-secondary-text";
+              entry.textContent = `${run.status} · order ${run.order_id || "—"} · ${run.detail} · ${new Date(run.created_at).toLocaleString()}`;
+              history.append(entry);
+            });
+          }
+          main.append(history);
+        }
+      }
+      if (page === "review_detail_response") await loadReviewDetail();
+      clearWorkspaceError();
+    } catch (error) {
+      showWorkspaceError(error);
+    }
+  }
+
+  let currentReviewId = null;
+  let currentResponseId = null;
+  let currentResponseStatus = null;
+  let currentQuestionId = null;
+  async function loadReviewDetail() {
+    currentReviewId = new URLSearchParams(location.search).get("reviewId");
+    const main = document.querySelector("main");
+    if (!currentReviewId) {
+      if (main) {
+        const empty = document.createElement("p");
+        empty.className = "rounded border border-border bg-surface p-5 text-sm text-secondary-text";
+        empty.textContent = "Choose a review from the Reviews page to view and respond.";
+        main.prepend(empty);
+      }
+      return;
+    }
+    const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+    const result = await apiRequest(`${workspaceApiPath("reviews")}?reviewId=${encodeURIComponent(currentReviewId)}`);
+    const review = result.reviews[0];
+    if (!review) throw new Error("Review not found in this workspace.");
+    setText("#review-number", `Review #${review.id}`);
+    setText("#review-customer-name", review.customer_name || "Customer");
+    setText("#review-meta", [
+      new Date(review.created_at).toLocaleString(),
+      review.product_name ? `Product: ${review.product_name}` : "",
+      review.service_name ? `Service: ${review.service_name}` : "",
+      review.category || "",
+    ].filter(Boolean).join(" · "));
+    setText("#review-rating", `${Number(review.rating).toFixed(1)} / 5`);
+    setText("#review-title", review.title || "Customer review");
+    setText("#review-body", review.body || "No review text was provided.");
+    const verificationLabel = review.purchase_verification_method === "merchant_order_match"
+      ? "Merchant-confirmed purchase"
+      : review.purchase_verification_method === "independent"
+        ? "Independently verified purchase"
+        : review.is_verified ? "Verified (method not recorded)" : "Not purchase-verified";
+    setText("#review-verification", verificationLabel);
+    setText("#review-response-state", review.status === "pending" ? "Awaiting moderation"
+      : review.has_response ? "Responded" : "Awaiting response");
+    const verification = document.getElementById("review-verification");
+    verification?.classList.toggle("bg-positive-light", review.is_verified);
+    verification?.classList.toggle("text-on-positive-light", review.is_verified);
+    const purchaseStatus = review.purchase_verification === "verified"
+      ? verificationLabel
+      : review.purchase_verification === "manual_review" || review.purchase_verification === "submitted"
+        ? "Pending manual verification review"
+        : review.purchase_verification || "Not verified";
+    setText("#review-purchase-status", purchaseStatus);
+    setText("#review-purchase-ref", "Reference is protected; no customer order details are exposed.");
+    const textarea = document.getElementById("composer-text");
+    if (textarea) textarea.placeholder = "Write a response for this review...";
+    const base = `/api/workspaces/${encodeURIComponent(workspaceId)}/reviews/${encodeURIComponent(currentReviewId)}`;
+    const [responseResult, notesResult, tagsResult, mediaResult, updatesResult, disputesResult, membersResult, templatesResult] =
+      await Promise.all([
+        apiRequest(`${base}/responses`),
+        apiRequest(`${base}/notes`),
+        apiRequest(`${base}/tags`),
+        apiRequest(`${base}/media`),
+        apiRequest(`${base}/updates`),
+        apiRequest(`${base}/disputes`),
+        apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`),
+        apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/review-response-templates`),
+      ]);
+    const responses = responseResult.responses || [];
+    const activeResponse = responses.filter((item) => ["draft", "published"].includes(item.status)).sort((a, b) =>
+      new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0];
+    currentResponseId = activeResponse?.id || null;
+    currentResponseStatus = activeResponse?.status || null;
+    if (textarea) textarea.value = activeResponse?.body || "";
+    setText("#char-counter", `${textarea?.value.length || 0} / 5,000 characters`);
+
+    const assignee = document.getElementById("assign-select");
+    if (assignee) {
+      assignee.replaceChildren(new Option("Unassigned", ""));
+      for (const member of membersResult.members || []) {
+        const option = new Option(`${member.user_id} · ${member.role.replaceAll("_", " ")}`, member.user_id);
+        assignee.append(option);
+      }
+      assignee.value = review.assigned_user_id || "";
+      if (assignee.dataset.bound !== "true") {
+        assignee.dataset.bound = "true";
+        assignee.addEventListener("change", async () => {
+          try {
+            await apiRequest(`${base}/assignment`, {
+              method: "PATCH",
+              body: JSON.stringify({ assignedUserId: assignee.value }),
+            });
+            showToast("Review assignment saved.");
+          } catch (error) {
+            showToast(error.message);
+          }
+        });
+      }
+    }
+
+    const templateSelect = document.getElementById("template-select");
+    if (templateSelect) {
+      templateSelect.replaceChildren(new Option("Insert saved template…", ""));
+      for (const template of templatesResult.templates || []) {
+        const option = new Option(template.name, String(template.id));
+        option.dataset.templateBody = template.body;
+        templateSelect.append(option);
+      }
+      if (templateSelect.dataset.bound !== "true") {
+        templateSelect.dataset.bound = "true";
+        templateSelect.addEventListener("change", () => {
+          const templateBody = templateSelect.selectedOptions[0]?.dataset.templateBody;
+          if (templateBody && textarea) {
+            textarea.value = templateBody;
+            setText("#char-counter", `${textarea.value.length} / 5,000 characters`);
+          }
+        });
+      }
+    }
+
+    const historyList = document.getElementById("response-history");
+    if (historyList) {
+      const entries = [
+        ...responses.map((item) => ({ ...item, recorded_at: item.updated_at })),
+        ...(responseResult.history || []),
+      ].sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime());
+      historyList.replaceChildren(...(entries.length ? entries.map((item) => {
+        const entry = document.createElement("article");
+        entry.className = "rounded border border-border p-3";
+        const label = document.createElement("p");
+        label.className = "text-xs uppercase text-secondary-text";
+        label.textContent = `${item.status} · ${new Date(item.recorded_at).toLocaleString()}`;
+        const body = document.createElement("p");
+        body.className = "mt-1 whitespace-pre-wrap text-sm text-on-surface";
+        body.textContent = item.body;
+        entry.append(label, body);
+        return entry;
+      }) : [Object.assign(document.createElement("p"), { textContent: "No response history yet." })]));
+    }
+
+    const notesList = document.getElementById("review-internal-notes");
+    if (notesList) {
+      notesList.replaceChildren(...(notesResult.notes.length ? notesResult.notes.map((note) => {
+        const entry = document.createElement("p");
+        entry.className = "rounded bg-surface-subtle p-2 whitespace-pre-wrap";
+        entry.textContent = `${note.author_user_id} · ${new Date(note.created_at).toLocaleString()}: ${note.body}`;
+        return entry;
+      }) : [Object.assign(document.createElement("p"), { textContent: "No internal notes yet." })]));
+    }
+
+    const tagsList = document.getElementById("review-tags");
+    if (tagsList) {
+      tagsList.replaceChildren(...(tagsResult.tags.length ? tagsResult.tags.map((tag) => {
+        const chip = document.createElement("span");
+        chip.className = "inline-flex items-center gap-1 rounded bg-primary-light px-2 py-1 text-on-primary-light";
+        chip.textContent = tag.name;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove ${tag.name} tag`);
+        remove.textContent = "×";
+        remove.addEventListener("click", async () => {
+          try {
+            await apiRequest(`${base}/tags/${encodeURIComponent(tag.id)}`, { method: "DELETE" });
+            await loadReviewDetail();
+          } catch (error) {
+            showToast(error.message);
+          }
+        });
+        chip.append(remove);
+        return chip;
+      }) : [Object.assign(document.createElement("p"), { textContent: "No tags." })]));
+    }
+
+    const mediaList = document.getElementById("review-media-list");
+    if (mediaList) {
+      const publicMedia = (mediaResult.media || []).filter((item) => item.visibility === "public" && item.public_url);
+      mediaList.replaceChildren(...(publicMedia.length ? publicMedia.map((media) => {
+        const image = document.createElement("img");
+        image.src = media.public_url;
+        image.alt = `Customer-submitted ${media.media_type}`;
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.className = "max-h-40 max-w-full rounded border border-border object-contain";
+        return image;
+      }) : [Object.assign(document.createElement("p"), {
+        textContent: "No customer media is available. Private media requires a configured secure storage service.",
+      })]));
+    }
+
+    const updatesList = document.getElementById("review-updates-list");
+    if (updatesList) {
+      updatesList.replaceChildren(...(updatesResult.updates.length ? updatesResult.updates.map((update) => {
+        const item = document.createElement("p");
+        item.className = "rounded bg-surface-subtle p-2 whitespace-pre-wrap";
+        item.textContent = `${new Date(update.created_at).toLocaleString()}: ${update.body}`;
+        return item;
+      }) : [Object.assign(document.createElement("p"), { textContent: "No customer updates." })]));
+    }
+
+    const disputesList = document.getElementById("review-disputes");
+    if (disputesList) {
+      disputesList.replaceChildren(...(disputesResult.disputes.length ? disputesResult.disputes.map((dispute) => {
+        const item = document.createElement("article");
+        item.className = "rounded bg-surface-subtle p-3";
+        const status = document.createElement("p");
+        status.className = "font-medium";
+        status.textContent = `Report #${dispute.id}: ${dispute.status.replaceAll("_", " ")}`;
+        const details = document.createElement("p");
+        details.className = "mt-1 whitespace-pre-wrap";
+        details.textContent = `${dispute.reason} · ${dispute.details}${dispute.moderation_decision ? ` · Decision: ${dispute.moderation_decision}` : ""}${dispute.moderation_reason ? ` — ${dispute.moderation_reason}` : ""}`;
+        item.append(status, details);
+        if (["decision_upheld", "decision_removed"].includes(dispute.status)) {
+          const appeal = document.createElement("button");
+          appeal.type = "button";
+          appeal.className = "mt-2 rounded border border-border px-3 py-1.5 text-sm";
+          appeal.textContent = "Submit appeal";
+          appeal.addEventListener("click", () => openReviewAppealDialog(base, dispute.id));
+          item.append(appeal);
+        }
+        return item;
+      }) : [Object.assign(document.createElement("p"), { textContent: "No policy reports submitted." })]));
+    }
+    await apiRequest(`${base}/state`, {
+      method: "PATCH",
+      body: JSON.stringify({ read: true }),
+    });
+
+    const noteForm = document.getElementById("review-note-form");
+    if (noteForm && noteForm.dataset.bound !== "true") {
+      noteForm.dataset.bound = "true";
+      noteForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("review-note-input");
+      if (!input.value.trim()) return;
+      try {
+        await apiRequest(`${base}/notes`, { method: "POST", body: JSON.stringify({ body: input.value.trim() }) });
+        input.value = "";
+        await loadReviewDetail();
+        showToast("Internal note saved.");
+      } catch (error) {
+        showToast(error.message);
+      }
+      });
+    }
+    const tagForm = document.getElementById("review-tag-form");
+    if (tagForm && tagForm.dataset.bound !== "true") {
+      tagForm.dataset.bound = "true";
+      tagForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("review-tag-input");
+      if (!input.value.trim()) return;
+      try {
+        await apiRequest(`${base}/tags`, { method: "POST", body: JSON.stringify({ name: input.value.trim() }) });
+        input.value = "";
+        await loadReviewDetail();
+      } catch (error) {
+        showToast(error.message);
+      }
+      });
+    }
+  }
+
+  function appendDialogField(form, title, input) {
+    const label = document.createElement("label");
+    label.className = "mb-3 block text-sm font-medium text-on-surface";
+    label.textContent = title;
+    input.className = "mt-1 block w-full rounded border border-border px-3 py-2 text-sm";
+    label.append(input);
+    form.append(label);
+  }
+
+  function openResponseTemplateDialog(workspaceId) {
+    const form = document.createElement("form");
+    const name = document.createElement("input");
+    name.type = "text";
+    name.required = true;
+    name.minLength = 2;
+    name.maxLength = 120;
+    name.placeholder = "Template name";
+    const body = document.createElement("textarea");
+    body.required = true;
+    body.maxLength = 5000;
+    body.rows = 5;
+    body.value = document.getElementById("composer-text")?.value || "";
+    appendDialogField(form, "Template name", name);
+    appendDialogField(form, "Response text", body);
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
+    submit.textContent = "Save template";
+    form.append(submit);
+    showDialog("Save response template", form);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const { template } = await apiRequest(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/review-response-templates`,
+          { method: "POST", body: JSON.stringify({ name: name.value.trim(), body: body.value.trim() }) },
+        );
+        const option = new Option(template.name, String(template.id));
+        option.dataset.templateBody = template.body;
+        document.getElementById("template-select")?.append(option);
+        form.closest('[role="dialog"]')?.parentElement?.remove();
+        showToast("Response template saved.");
+      } catch (error) {
+        showToast(error.message);
+        submit.disabled = false;
+      }
+    });
+  }
+
+  function openReviewDisputeDialog(base) {
+    const form = document.createElement("form");
+    const reason = document.createElement("select");
+    for (const [value, label] of [
+      ["spam", "Spam or fake engagement"],
+      ["conflict_of_interest", "Conflict of interest"],
+      ["harassment", "Harassment or hate speech"],
+      ["personal_information", "Private personal information"],
+      ["other", "Other policy violation"],
+    ]) reason.append(new Option(label, value));
+    const details = document.createElement("textarea");
+    details.required = true;
+    details.minLength = 10;
+    details.maxLength = 5000;
+    details.rows = 5;
+    details.placeholder = "Describe the specific policy violation and any supporting context.";
+    appendDialogField(form, "Report reason", reason);
+    appendDialogField(form, "Supporting information (10–5,000 characters)", details);
+    const guidance = document.createElement("p");
+    guidance.className = "mb-3 text-xs text-secondary-text";
+    guidance.textContent = "Submitting a report does not remove a review or mean a moderation decision has been made.";
+    form.append(guidance);
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
+    submit.textContent = "Submit policy report";
+    form.append(submit);
+    showDialog("Report review for policy moderation", form);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        await apiRequest(`${base}/disputes`, {
+          method: "POST",
+          body: JSON.stringify({ reason: reason.value, details: details.value.trim() }),
+        });
+        form.closest('[role="dialog"]')?.parentElement?.remove();
+        await loadReviewDetail();
+        showToast("Policy report submitted. No moderation decision has been made.");
+      } catch (error) {
+        showToast(error.message);
+        submit.disabled = false;
+      }
+    });
+  }
+
+  function openReviewAppealDialog(base, disputeId) {
+    const form = document.createElement("form");
+    const details = document.createElement("textarea");
+    details.required = true;
+    details.minLength = 10;
+    details.maxLength = 5000;
+    details.rows = 5;
+    details.placeholder = "Explain why the moderation decision should be reconsidered.";
+    appendDialogField(form, "Appeal details (10–5,000 characters)", details);
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
+    submit.textContent = "Submit appeal";
+    form.append(submit);
+    showDialog("Appeal moderation decision", form);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        await apiRequest(`${base}/disputes/${encodeURIComponent(disputeId)}/appeal`, {
+          method: "PATCH",
+          body: JSON.stringify({ details: details.value.trim() }),
+        });
+        form.closest('[role="dialog"]')?.parentElement?.remove();
+        await loadReviewDetail();
+        showToast("Appeal submitted.");
+      } catch (error) {
+        showToast(error.message);
+        submit.disabled = false;
+      }
+    });
+  }
+
+  async function openCreateReviewIssueDialog(workspaceId, reviewId) {
+    const { members } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`);
+    const form = document.createElement("form");
+    const summary = document.createElement("textarea");
+    summary.required = true;
+    summary.minLength = 3;
+    summary.maxLength = 5000;
+    summary.rows = 4;
+    summary.placeholder = "Describe the customer issue and requested follow-up.";
+    const category = document.createElement("select");
+    for (const value of ["delivery", "product_quality", "billing", "customer_service", "other"]) {
+      category.append(new Option(value.replaceAll("_", " "), value));
+    }
+    const priority = document.createElement("select");
+    for (const value of ["low", "medium", "high", "urgent"]) {
+      priority.append(new Option(value, value));
+    }
+    const assignee = document.createElement("select");
+    assignee.append(new Option("Unassigned", ""));
+    for (const member of members || []) {
+      assignee.append(new Option(`${member.user_id} · ${member.role.replaceAll("_", " ")}`, member.user_id));
+    }
+    appendDialogField(form, "Issue summary", summary);
+    appendDialogField(form, "Category", category);
+    appendDialogField(form, "Priority", priority);
+    appendDialogField(form, "Assigned member", assignee);
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
+    submit.textContent = "Create issue";
+    form.append(submit);
+    showDialog("Create customer issue", form);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const { issue } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues`, {
+          method: "POST",
+          body: JSON.stringify({
+            businessReviewId: reviewId,
+            summary: summary.value.trim(),
+            category: category.value,
+            priority: priority.value,
+            assignedUserId: assignee.value,
+          }),
+        });
+        location.assign(`/screens/issue_resolution_details.html?issueId=${encodeURIComponent(issue.id)}`);
+      } catch (error) {
+        showToast(error.message);
+        submit.disabled = false;
+      }
+    });
   }
 
   function authRequest(path, payload) {
@@ -410,11 +3494,18 @@
           throw new Error("Enter your name and business, and accept the business terms.");
         }
         await authRequest("sign-up/email", { name, email, password });
-        await saveRecord("business_profile", {
-          businessName: company,
-          ownerName: name,
-          ownerEmail: email,
-          role: document.getElementById("signup-role").value,
+        const workspace = await apiRequest("/api/workspaces", {
+          method: "POST",
+          body: JSON.stringify({ name: company }),
+        });
+        localStorage.setItem("verity.activeWorkspaceId", String(workspace.workspace.id));
+        await apiRequest(workspaceApiPath("profile"), {
+          method: "PATCH",
+          body: JSON.stringify({
+            businessName: company,
+            publicEmail: email,
+            category: document.getElementById("signup-role").value,
+          }),
         });
         setAuthFeedback(form, "Your account is ready. Continue to claim or create your business profile.");
         location.assign("/screens/find_claim_business.html");
@@ -559,23 +3650,6 @@
     }
   }
 
-  function showManagedActions() {
-    if (publicPages.has(page)) return;
-    const resource = resourcesByPage[page];
-    if (!resource) return;
-    const title = document.querySelector("main h1, main h2")?.textContent?.trim() || "record";
-    const action = document.createElement("button");
-    action.type = "button";
-    action.className = "mx-4 mb-4 rounded border border-border bg-surface px-3 py-2 text-sm font-medium text-primary hover:bg-surface-hover sm:mx-6 lg:mx-8";
-    action.textContent = `Add saved ${resource.replaceAll("_", " ").replace(/s$/, "")}`;
-    action.addEventListener("click", () => {
-      openCreateRecord(resource, { name: "", status: "Active", notes: "" }, `Add ${title} record`);
-    });
-    const main = document.querySelector("main");
-    if (main) main.prepend(action);
-    void renderSavedRecords(resource);
-  }
-
   function initializeQrCode() {
     if (page !== "qr_code_generator") return;
     const branch = document.getElementById("qr-branch");
@@ -583,39 +3657,127 @@
     const destination = document.getElementById("qr-url");
     const image = document.getElementById("qr-code-image");
     const status = document.getElementById("qr-code-status");
+    const targetType = document.getElementById("qr-target-type");
+    const targetId = document.getElementById("qr-target-id");
+    const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
     let activeSvg = "";
-    let updateTimer;
+    let activeId = "";
 
     async function generate() {
-      status.textContent = "Generating a secure review link…";
+      status.textContent = "Creating a secure review link…";
       status.hidden = false;
       image.classList.add("hidden");
       try {
         const result = await apiRequest("/api/qr-codes", {
           method: "POST",
           body: JSON.stringify({
+            targetType: targetType.value,
+            targetId: targetId.value || undefined,
             branchName: branch.value,
             headline: headline.value.trim(),
+            dark: document.getElementById("qr-dark").value,
+            light: document.getElementById("qr-light").value,
+            formId: document.getElementById("qr-form").value || undefined,
           }),
         });
+        activeId = String(result.id);
         activeSvg = result.svg;
         destination.value = result.shareUrl;
         image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeSvg)}`;
         image.classList.remove("hidden");
         status.hidden = true;
+        document.getElementById("preview-branch-name").textContent = result.branchName;
+        document.getElementById("preview-headline").textContent = headline.value.trim();
+        await loadCodes();
+        showToast("QR code saved.");
       } catch (error) {
         activeSvg = "";
         status.textContent = error.message;
+        status.hidden = false;
       }
     }
 
-    function scheduleGenerate() {
-      clearTimeout(updateTimer);
-      updateTimer = setTimeout(() => void generate(), 350);
+    async function loadCodes() {
+      const { qrCodes } = await apiRequest(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/collection/qr-codes`,
+      );
+      const list = document.getElementById("saved-qr-list");
+      list.replaceChildren();
+      if (!qrCodes.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "No QR codes have been created for this workspace.";
+        list.append(empty);
+        return;
+      }
+      qrCodes.forEach((code) => {
+        const row = document.createElement("div");
+        row.className = "flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3";
+        const details = document.createElement("span");
+        details.textContent = `${code.label} · ${Number(code.scan_count).toLocaleString()} scans · ${code.status}`;
+        const actions = document.createElement("div");
+        actions.className = "flex gap-2";
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "rounded border border-border px-3 py-1 text-on-surface";
+        preview.textContent = "Use";
+        preview.addEventListener("click", () => {
+          activeId = String(code.id);
+          activeSvg = code.svg;
+          destination.value = code.public_url;
+          image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeSvg)}`;
+          image.classList.remove("hidden");
+          status.hidden = true;
+          headline.value = code.headline;
+          document.getElementById("preview-branch-name").textContent = code.label;
+          document.getElementById("preview-headline").textContent = code.headline;
+        });
+        actions.append(preview);
+        if (code.status === "active") {
+          const archive = document.createElement("button");
+          archive.type = "button";
+          archive.className = "rounded border border-border px-3 py-1 text-negative-text";
+          archive.textContent = "Archive";
+          archive.addEventListener("click", async () => {
+            if (!confirm(`Archive the "${code.label}" QR code? Existing links will stop accepting reviews.`)) return;
+            try {
+              await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/qr-codes/${encodeURIComponent(code.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ status: "archived" }),
+              });
+              await loadCodes();
+            } catch (error) {
+              showToast(error.message);
+            }
+          });
+          actions.append(archive);
+        }
+        row.append(details, actions);
+        list.append(row);
+      });
     }
 
-    branch.addEventListener("change", scheduleGenerate);
-    headline.addEventListener("input", scheduleGenerate);
+    targetType.addEventListener("change", () => {
+      const type = targetType.value;
+      branch.parentElement.hidden = type !== "location";
+      targetId.hidden = !["product", "service"].includes(type);
+      targetId.replaceChildren();
+      const options = type === "product" ? window.verityProducts || [] : window.verityServices || [];
+      options.forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = item.name;
+        targetId.append(option);
+      });
+    });
+    headline.addEventListener("input", () => {
+      document.getElementById("preview-headline").textContent = headline.value.trim() || "Share your honest experience";
+    });
+    targetId.addEventListener("change", () => {
+      const items = targetType.value === "product" ? window.verityProducts || [] : window.verityServices || [];
+      const chosen = items.find((item) => String(item.id) === targetId.value);
+      if (chosen) document.getElementById("preview-branch-name").textContent = chosen.name;
+    });
+    document.getElementById("generate-qr-btn").addEventListener("click", () => void generate());
     document.getElementById("copy-url-btn").addEventListener("click", async () => {
       if (!destination.value) return showToast("Generate a review link first.");
       try {
@@ -628,20 +3790,55 @@
     document.getElementById("download-svg-btn").addEventListener("click", () => {
       if (!activeSvg) return showToast("Generate a QR code first.");
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([activeSvg], { type: "image/svg+xml" }));
-      link.download = "verity-review-qr.svg";
+      const objectUrl = URL.createObjectURL(new Blob([activeSvg], { type: "image/svg+xml" }));
+      link.href = objectUrl;
+      link.download = `verity-review-qr-${activeId || "code"}.svg`;
       link.click();
-      URL.revokeObjectURL(link.href);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     });
     document.getElementById("download-png-btn").addEventListener("click", () => {
       if (!activeSvg) return showToast("Generate a QR code first.");
+      const objectUrl = URL.createObjectURL(new Blob([activeSvg], { type: "image/svg+xml" }));
+      const qrImage = new Image();
+      qrImage.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1024;
+        const context = canvas.getContext("2d");
+        context.drawImage(qrImage, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(objectUrl);
+          if (!blob) return showToast("The QR image could not be exported.");
+          const downloadUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = downloadUrl;
+          link.download = `verity-review-qr-${activeId || "code"}.png`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        }, "image/png");
+      };
+      qrImage.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        showToast("The QR image could not be exported.");
+      };
+      qrImage.src = objectUrl;
+    });
+    document.getElementById("print-qr-btn").addEventListener("click", () => {
+      if (!activeSvg) return showToast("Select or create a QR code first.");
       window.print();
     });
     void (async () => {
       try {
-        const { records } = await apiRequest("/api/records?resource=business_locations");
-        const locationNames = records
-          .map(({ data }) => data.name || data.locationName || data.branchName)
+        const [locationResult, productsResult, servicesResult, formResult] = await Promise.all([
+          apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/locations?status=active&pageSize=100`),
+          apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/products?status=active&pageSize=100`),
+          apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/services?status=active&pageSize=100`),
+          apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/collection/forms`),
+        ]);
+        const locations = locationResult.locations || [];
+        window.verityProducts = productsResult.products || [];
+        window.verityServices = servicesResult.services || [];
+        const locationNames = locations
+          .map((location) => location.name)
           .filter((name) => typeof name === "string" && name.trim());
         if (locationNames.length) {
           branch.replaceChildren(...locationNames.map((name) => {
@@ -650,12 +3847,20 @@
             option.textContent = name;
             return option;
           }));
-          document.getElementById("preview-branch-name").textContent = branch.value;
         }
+        const formSelect = document.getElementById("qr-form");
+        (formResult.forms || []).filter((form) => form.status === "published").forEach((form) => {
+          const option = document.createElement("option");
+          option.value = form.id;
+          option.textContent = form.name;
+          formSelect.append(option);
+        });
+        targetType.dispatchEvent(new Event("change"));
+        await loadCodes();
       } catch (error) {
-        showToast(`Could not load saved locations: ${error.message}`);
+        status.textContent = `Saved QR codes could not be loaded: ${error.message}`;
+        status.hidden = false;
       }
-      await generate();
     })();
   }
 
@@ -667,10 +3872,158 @@
   }
 
   async function saveWithToast(resource, data, message) {
+    if (resource === "business_profile") {
+      const profile = {
+        businessName: data["biz-name"] || data.businessName || data.name || "",
+        website: data["biz-website"] || data.website || "",
+        category: data["biz-industry"] || data.category || "",
+        description: data["biz-desc"] || data.description || "",
+        publicEmail: data["biz-email"] || data.publicEmail || "",
+        publicPhone: data["biz-phone"] || data.publicPhone || "",
+        address: { street: data["biz-addr"] || data.address || "" },
+        founded: data["biz-founded"] || "",
+        instagram: data["biz-ig"] || "",
+        linkedIn: data["biz-li"] || "",
+      };
+      await apiRequest(workspaceApiPath("profile"), {
+        method: "PATCH",
+        body: JSON.stringify(profile),
+      });
+      showToast(`${message} Consumer profile sync requires the Verity website integration.`);
+      return;
+    }
+    if (resource === "workspace_settings") {
+      const main = document.querySelector("main");
+      const settings = {
+        workspaceName: document.getElementById("ws-name")?.value.trim() || "",
+        timezone: document.getElementById("ws-tz")?.value || "",
+        language: document.getElementById("ws-lang")?.value || "",
+        security: Array.from(main?.querySelectorAll('input[type="checkbox"]') || [], (field, index) => ({
+          key: ["requireTwoFactor", "requireModerationApproval", "automaticSessionTimeout"][index],
+          enabled: field.checked,
+        })).reduce((result, item) => ({ ...result, [item.key]: item.enabled }), {}),
+        notifications: Array.from(main?.querySelectorAll('input[type="checkbox"]') || [], (field, index) => ({
+          key: `notification_${index + 1}`,
+          enabled: field.checked,
+        })).reduce((result, item) => ({ ...result, [item.key]: item.enabled }), {}),
+      };
+      await apiRequest(workspaceApiPath("settings"), {
+        method: "PATCH",
+        body: JSON.stringify(settings),
+      });
+      showToast(message);
+      return;
+    }
+    if (resource === "competitors") {
+      const name = typeof data.name === "string" ? data.name : "";
+      await apiRequest(workspaceApiPath("competitors"), {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      await loadCompetitors();
+      showToast(message);
+      return;
+    }
+    if (resource === "business_locations") {
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/locations`, {
+        method: "POST",
+        body: JSON.stringify({ name: data.name, address: { street: data.address } }),
+      });
+      showToast(message);
+      return;
+    }
     await saveRecord(resource, data);
     await renderSavedRecords(resource);
     showToast(message);
   }
+
+  async function loadPublicReviewForm() {
+    const form = document.getElementById("write-review-form");
+    const error = document.getElementById("review-link-error");
+    if (!form) return;
+    const token = new URLSearchParams(location.search).get("token") || "";
+    if (!token) {
+      error.textContent = "This review link is missing or invalid.";
+      error.hidden = false;
+      form.hidden = true;
+      return;
+    }
+    try {
+      const { businessName, targetName, form: configuration } = await apiRequest(
+        `/api/public/review-form?token=${encodeURIComponent(token)}`,
+      );
+      if (businessName) document.getElementById("review-page-heading").textContent = `Review ${businessName}`;
+      if (targetName) {
+        const target = document.getElementById("review-target-name");
+        target.textContent = `Review target: ${targetName}`;
+        target.hidden = false;
+      }
+      const container = document.getElementById("review-custom-fields");
+      for (const [index, dimension] of (configuration.dimensions || []).entries()) {
+        const key = dimension.id || `dimension-${index + 1}`;
+        const fieldset = document.createElement("fieldset");
+        const legend = document.createElement("legend");
+        legend.className = "mb-2 text-sm font-medium";
+        legend.textContent = dimension.label;
+        const choices = document.createElement("div");
+        choices.className = "flex flex-wrap gap-3";
+        for (let rating = 1; rating <= 5; rating += 1) {
+          const label = document.createElement("label");
+          label.className = "flex items-center gap-1 text-sm";
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = `review-dimension-${key}`;
+          input.value = String(rating);
+          input.dataset.reviewAnswer = key;
+          input.required = dimension.required === true;
+          label.append(input, document.createTextNode(String(rating)));
+          choices.append(label);
+        }
+        fieldset.append(legend, choices);
+        container.append(fieldset);
+      }
+      for (const [index, question] of (configuration.questions || []).entries()) {
+        const key = question.id || `question-${index + 1}`;
+        const label = document.createElement("label");
+        label.className = "grid gap-1.5 text-sm font-medium";
+        label.textContent = question.label;
+        let input;
+        if (question.type === "choice") {
+          input = document.createElement("select");
+          input.className = "rounded border border-border-strong px-3 py-2 font-normal";
+          const empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = "Choose an option";
+          input.append(empty);
+          for (const choice of question.options || []) {
+            const option = document.createElement("option");
+            option.value = choice;
+            option.textContent = choice;
+            input.append(option);
+          }
+        } else {
+          input = document.createElement("textarea");
+          input.rows = 2;
+          input.maxLength = 1000;
+          input.className = "rounded border border-border-strong px-3 py-2 font-normal";
+        }
+        input.dataset.reviewAnswer = key;
+        input.required = question.required === true;
+        label.append(input);
+        container.append(label);
+      }
+      if (error) error.hidden = true;
+    } catch (loadError) {
+      if (error) {
+        error.textContent = loadError.message;
+        error.hidden = false;
+      }
+      form.hidden = true;
+    }
+  }
+
+  if (page === "write_a_review") void loadPublicReviewForm();
 
   document.addEventListener("submit", (event) => {
     const form = event.target;
@@ -690,13 +4043,22 @@
       error.hidden = true;
       success.hidden = true;
       submit.disabled = true;
+      const feedbackAnswers = {};
+      document.querySelectorAll("[data-review-answer]").forEach((field) => {
+        if (field.type === "radio" && !field.checked) return;
+        feedbackAnswers[field.dataset.reviewAnswer] = field.value;
+      });
       void apiRequest("/api/public/reviews", {
         method: "POST",
         body: JSON.stringify({
           token: new URLSearchParams(location.search).get("token"),
           customerName: document.getElementById("review-customer-name").value.trim(),
+          email: document.getElementById("review-customer-email")?.value.trim() || "",
+          phone: document.getElementById("review-customer-phone")?.value.trim() || "",
+          orderReference: document.getElementById("review-order-reference")?.value.trim() || "",
           rating: Number(form.querySelector('[name="review-rating"]:checked')?.value),
           reviewText: document.getElementById("review-text").value.trim(),
+          feedbackAnswers,
         }),
       }).then(() => {
         success.hidden = false;
@@ -755,7 +4117,19 @@
       event.stopImmediatePropagation();
       const note = document.getElementById("internal-note").value.trim();
       if (!note) return showToast("Write a note before saving.");
-      void saveWithToast("issues", { caseId: page, type: "internal-note", note }, "Internal note saved.");
+      if (!currentIssueId) return showToast("Select a customer issue before adding a note.");
+      void apiRequest(
+        `/api/workspaces/${encodeURIComponent(localStorage.getItem("verity.activeWorkspaceId"))}/issues/${encodeURIComponent(currentIssueId)}/events`,
+        {
+          method: "POST",
+          body: JSON.stringify({ eventType: "internal_note", message: note }),
+        },
+      ).then(() => {
+        form.reset();
+        return loadIssueDetail(localStorage.getItem("verity.activeWorkspaceId"));
+      }).then(() => {
+        showToast("Internal note saved.");
+      }).catch((error) => showToast(error.message));
     }
   }, true);
 
@@ -764,6 +4138,21 @@
     if (link && (link.textContent.trim().toLowerCase().includes("sign out") || link.textContent.trim().toLowerCase() === "sign out")) {
       event.preventDefault();
       void signOut().catch((error) => showToast(error.message));
+      return;
+    }
+    if (link?.dataset.notificationId) {
+      event.preventDefault();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      void (async () => {
+        try {
+          await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/notifications/${encodeURIComponent(link.dataset.notificationId)}/read`, {
+            method: "PATCH",
+          });
+          location.assign(link.href);
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
       return;
     }
 
@@ -784,64 +4173,166 @@
       const name = document.getElementById("new-loc-name").value.trim();
       const address = document.getElementById("new-loc-addr").value.trim();
       if (!name || !address) return showToast("Enter a branch name and street address.");
-      void saveWithToast("business_locations", { name, address, status: "Active" }, "Location saved.");
-      document.getElementById("add-loc-modal")?.classList.add("hidden");
+      let operatingHours;
+      try {
+        operatingHours = JSON.parse(document.getElementById("new-loc-hours").value || "{}");
+      } catch {
+        return showToast("Operating hours must be valid JSON.");
+      }
+      if (!operatingHours || Array.isArray(operatingHours) || typeof operatingHours !== "object") {
+        return showToast("Operating hours must be a JSON object.");
+      }
+      void (async () => {
+        const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+        try {
+          await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/catalog/locations`, {
+            method: "POST",
+            body: JSON.stringify({
+              name,
+              address: { street: address },
+              phone: document.getElementById("new-loc-phone").value.trim(),
+              email: document.getElementById("new-loc-email").value.trim(),
+              timezone: document.getElementById("new-loc-timezone").value.trim() || "UTC",
+              operatingHours,
+            }),
+          });
+          document.getElementById("add-loc-modal")?.classList.add("hidden");
+          for (const field of ["new-loc-name", "new-loc-addr", "new-loc-phone", "new-loc-email", "new-loc-hours"]) {
+            document.getElementById(field).value = "";
+          }
+          document.getElementById("new-loc-timezone").value = "UTC";
+          await loadBusinessLocations(workspaceId);
+          showToast("Location saved.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
     } else if (id === "send-inv-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       const contact = document.getElementById("inv-contact").value.trim();
       const message = document.getElementById("inv-msg").value.trim();
       if (!contact) return showToast("Enter a customer email address or phone number.");
-      void saveWithToast("review_invitations", {
-        campaign: document.getElementById("inv-campaign")?.value || "Customer invitation",
-        contact,
-        message,
-        channel: document.querySelector(".ch-btn.bg-primary")?.textContent.trim() || "Email",
-        status: "Queued locally — delivery provider not configured",
-      }, "Invitation saved to the queue. Connect an email/SMS provider to deliver it.");
+      const isEmail = contact.includes("@");
+      void (async () => {
+        await apiRequest(`/api/workspaces/${encodeURIComponent(localStorage.getItem("verity.activeWorkspaceId"))}/collection/invitations`, {
+          method: "POST",
+          body: JSON.stringify({
+            customerName: document.getElementById("inv-name")?.value.trim() || "",
+            email: isEmail ? contact : "",
+            phone: isEmail ? "" : contact,
+            scheduledAt: "",
+          }),
+        });
+        showToast("Invitation saved as a draft. Email/SMS delivery credentials are not configured.");
+      })().catch((error) => showToast(error.message));
     } else if (["publish-btn", "save-draft-btn", "publish-reply-btn"].includes(id)) {
       event.preventDefault(); event.stopImmediatePropagation();
       const text = document.getElementById("composer-text")?.value.trim() || document.getElementById("reply-textarea")?.value.trim();
       if (!text) return showToast("Write a reply before saving.");
-      const state = id === "save-draft-btn" ? "Draft" : "Awaiting platform connection";
-      void saveWithToast("review_responses", { reviewId: "VR-2026-4912", response: text, status: state }, `Reply saved: ${state}.`);
+      if (!currentReviewId) return showToast("Select a real review before saving a response.");
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      const status = id === "publish-btn" || id === "publish-reply-btn" ? "published" : "draft";
+      const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/reviews/${encodeURIComponent(currentReviewId)}/responses`;
+      void (async () => {
+        try {
+          const updateExisting = Boolean(currentResponseId && (status === "published" || currentResponseStatus === "draft"));
+          const result = await apiRequest(updateExisting ? `${endpoint}/${encodeURIComponent(currentResponseId)}` : endpoint, {
+            method: updateExisting ? "PATCH" : "POST",
+            body: JSON.stringify({ body: text, status }),
+          });
+          currentResponseId = result.response?.id || currentResponseId;
+          currentResponseStatus = status;
+          await loadReviewDetail();
+          showToast(status === "published"
+            ? "Response published to the public profile API. External consumer-site sync requires that site to consume the API."
+            : "Response draft saved.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
+    } else if (id === "archive-response-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!currentReviewId || !currentResponseId) return showToast("There is no saved response to archive.");
+      if (!window.confirm("Archive this response? It will no longer be published.")) return;
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      void (async () => {
+        try {
+          await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/reviews/${encodeURIComponent(currentReviewId)}/responses/${encodeURIComponent(currentResponseId)}`, {
+            method: "DELETE",
+          });
+          currentResponseId = null;
+          currentResponseStatus = null;
+          await loadReviewDetail();
+          showToast("Response archived.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
     } else if (id === "moderation-btn" || id === "report-review-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
-      void saveWithToast("review_responses", {
-        reviewId: "VR-2026-4912",
-        type: "moderation-request",
-        status: "Saved locally — platform moderation is not connected",
-      }, "Moderation request saved locally. No platform request was sent.");
+      if (!currentReviewId) return showToast("Select a real review before submitting a report.");
+      openReviewDisputeDialog(`/api/workspaces/${encodeURIComponent(localStorage.getItem("verity.activeWorkspaceId"))}/reviews/${encodeURIComponent(currentReviewId)}`);
     } else if (id === "publish-reply-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
+    } else if (id === "save-response-template-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      openResponseTemplateDialog(workspaceId);
+    } else if (id === "create-review-issue-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+      if (!currentReviewId) return showToast("Select a real review before creating an issue.");
+      void openCreateReviewIssueDialog(workspaceId, currentReviewId).catch((error) => showToast(error.message));
     } else if (id === "confirm-add-comp") {
       event.preventDefault(); event.stopImmediatePropagation();
       const field = document.querySelector("#add-competitor-panel input");
       if (!field?.value.trim()) return showToast("Enter a competitor name or domain.");
-      void saveWithToast("competitors", { name: field.value.trim(), status: "Tracked" }, "Competitor added.");
-      field.value = "";
-      document.getElementById("add-competitor-panel")?.classList.add("hidden");
+      void saveWithToast("competitors", { name: field.value.trim() }, "Competitor added.")
+        .then(() => {
+          field.value = "";
+          document.getElementById("add-competitor-panel")?.classList.add("hidden");
+        })
+        .catch((error) => showToast(error.message));
     } else if (id === "mark-all-read-btn" || id === "mark-read-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       void (async () => {
         try {
-          const { records } = await apiRequest("/api/records?resource=notifications");
-          if (!records.length) {
-            showToast("There are no saved notifications to mark as read.");
-            return;
-          }
-          const readAt = new Date().toISOString();
-          await Promise.all(records.map((record) =>
-            saveRecord("notifications", { ...record.data, status: "Read", readAt }, "PATCH", record.id),
-          ));
-          await renderSavedRecords("notifications");
-          showToast(`${records.length} saved notification${records.length === 1 ? "" : "s"} marked as read.`);
+          const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+          const { read } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/notifications/read-all`, {
+            method: "PATCH",
+          });
+          await loadWorkspaceNotifications(workspaceId);
+          showToast(`${read} notification${read === 1 ? "" : "s"} marked as read.`);
         } catch (error) {
           showToast(error.message);
         }
       })();
     } else if (id === "mark-resolved-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
-      void saveWithToast("issues", { caseId: "ISS-409", status: "Resolved", resolvedAt: new Date().toISOString() }, "Issue resolution saved.");
+      if (!currentIssueId) return showToast("Select a customer issue before resolving it.");
+      if (!window.confirm("Mark this issue resolved by the business? This does not mark it as customer-confirmed.")) return;
+      void saveIssueStatus("resolved");
+    } else if (id === "save-issue-status-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const status = document.getElementById("issue-status-select")?.value;
+      if (status === "resolved" && !window.confirm("Mark this issue resolved by the business? This does not mark it as customer-confirmed.")) return;
+      void saveIssueStatus(status);
+    } else if (id === "save-issue-assignment-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (!currentIssueId) return showToast("Select a customer issue before assigning it.");
+      void (async () => {
+        const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+        try {
+          await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/issues/${encodeURIComponent(currentIssueId)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ assignedUserId: document.getElementById("issue-assignment-select")?.value || "" }),
+          });
+          await loadIssueDetail(workspaceId);
+          showToast("Issue assignment saved.");
+        } catch (error) {
+          showToast(error.message);
+        }
+      })();
     } else if (id === "confirm-verify-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       void saveWithToast("verification", { type: "business-ownership", status: "Submitted for manual review" }, "Verification request saved for review.");
@@ -873,13 +4364,58 @@
         return;
       }
       if (authenticated && result.user?.name) {
+        window.veritySession = result;
         document.querySelectorAll("#profile-btn, [data-current-user-name]").forEach((element) => {
           if (element.id === "profile-btn") element.setAttribute("aria-label", result.user.name);
           else element.textContent = result.user.name;
         });
       }
       if (authenticated) {
-        showManagedActions();
+        if (result.activeWorkspaceId) {
+          localStorage.setItem("verity.activeWorkspaceId", String(result.activeWorkspaceId));
+        } else {
+          localStorage.removeItem("verity.activeWorkspaceId");
+        }
+        document.querySelectorAll("[data-workspace]").forEach((element) => element.remove());
+        if (Array.isArray(result.workspaces) && result.workspaces.length) {
+          const workspaceMenu = document.getElementById("workspace-menu");
+          result.workspaces.forEach((workspace) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.dataset.workspace = `${workspace.name}|${workspace.role}`;
+            button.textContent = workspace.name;
+            button.addEventListener("click", async () => {
+              try {
+                await apiRequest("/api/workspaces/active", {
+                  method: "PUT",
+                  body: JSON.stringify({ workspaceId: workspace.id }),
+                });
+                localStorage.setItem("verity.activeWorkspaceId", String(workspace.id));
+                location.reload();
+              } catch (error) {
+                showToast(error.message);
+              }
+            });
+            workspaceMenu?.append(button);
+          });
+        }
+        const activeWorkspace = result.workspaces?.find((workspace) =>
+          String(workspace.id) === String(result.activeWorkspaceId));
+        if (activeWorkspace) {
+          document.querySelectorAll("[data-current-workspace-name]").forEach((element) => {
+            element.textContent = activeWorkspace.name;
+          });
+          document.querySelectorAll("[data-current-workspace-role]").forEach((element) => {
+            element.textContent = activeWorkspace.role.replaceAll("_", " ");
+          });
+        }
+        if (activeWorkspace) {
+          const workspaceLabel = document.querySelector("#workspace-btn p:first-of-type");
+          if (workspaceLabel) workspaceLabel.textContent = activeWorkspace.name;
+          const workspaceDetail = document.querySelector("#workspace-btn p:nth-of-type(2)");
+          if (workspaceDetail) workspaceDetail.textContent = activeWorkspace.role.replaceAll("_", " ");
+        }
+        await loadWorkspacePageData(result);
         initializeQrCode();
       }
     } catch (error) {

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Directory — VERITY</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = { theme: { extend: {
+      colors: { primary: "#2457D6", "primary-hover": "#173EAA", "primary-dark": "#192D59", background: "#F6F8FC", surface: "#FFFFFF", "on-surface": "#19243A", "secondary-text": "#5A657A", border: "#E3E8F2", "negative-text": "#B8322E" },
+      fontFamily: { sans: ["Inter", "sans-serif"] },
+    } } };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="min-h-screen bg-background font-sans text-on-surface">
+  <header class="border-b border-border bg-surface">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <a href="/screens/business_overview_dashboard.html" class="font-bold tracking-tight text-primary-dark">VERITY <span class="font-normal text-secondary-text">/ Business</span></a>
+      <nav class="flex items-center gap-4 text-sm">
+        <a class="text-secondary-text hover:text-primary" href="/screens/business_overview_dashboard.html">Overview</a>
+        <a class="text-secondary-text hover:text-primary" href="/screens/catalog_management.html">Catalog &amp; Orders</a>
+        <a class="font-semibold text-primary" href="/screens/customer_management.html">Customers</a>
+        <a class="text-secondary-text hover:text-primary" href="/screens/business_locations_overview.html">Locations</a>
+      </nav>
+    </div>
+  </header>
+  <main class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6">
+    <section class="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-primary">Workspace CRM</p>
+        <h1 class="mt-1 text-2xl font-semibold">Customer directory</h1>
+        <p class="mt-1 text-sm text-secondary-text">Contact details are masked by default. Access to unmasked information is permission-checked and audited.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="/screens/customer_feedback_issue_tracking.html" class="rounded border border-border bg-surface px-3 py-2 text-sm">Issues &amp; feedback</a>
+        <a href="/screens/send_review_invitations.html" class="rounded border border-border bg-surface px-3 py-2 text-sm">Review invitations</a>
+        <label class="cursor-pointer rounded border border-border bg-surface px-3 py-2 text-sm">Import CSV<input id="customers-import" data-csv-import="customers" type="file" accept=".csv,text/csv" class="sr-only"></label>
+        <a id="customers-export" href="#" class="rounded border border-border bg-surface px-3 py-2 text-sm">Export masked CSV</a>
+      </div>
+    </section>
+
+    <section class="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5" aria-label="Add a customer">
+      <input id="customer-name" maxlength="160" placeholder="Customer name" class="rounded border-border text-sm">
+      <input id="customer-email" type="email" maxlength="254" placeholder="Email" class="rounded border-border text-sm">
+      <input id="customer-phone" type="tel" maxlength="40" placeholder="Phone" class="rounded border-border text-sm">
+      <select id="customer-consent" class="rounded border-border text-sm"><option value="unknown">Consent unknown</option><option value="opted_in">Opted in</option><option value="opted_out">Opted out</option></select>
+      <button type="button" id="customer-create" class="rounded bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover">Add / match customer</button>
+      <p class="text-xs text-secondary-text sm:col-span-2 lg:col-span-5">Duplicates are matched by normalized email or phone. CSV consent defaults to unknown; do not infer opt-in.</p>
+    </section>
+
+    <section class="grid gap-2 sm:grid-cols-3">
+      <input id="customers-search" placeholder="Search customer names" class="rounded border-border bg-surface text-sm">
+      <select id="customers-consent-filter" class="rounded border-border bg-surface text-sm"><option value="">All consent statuses</option><option value="unknown">Unknown</option><option value="opted_in">Opted in</option><option value="opted_out">Opted out</option></select>
+      <p id="customers-page-status" class="self-center text-sm text-secondary-text">Loading customer records…</p>
+    </section>
+
+    <section class="overflow-x-auto rounded-lg border border-border bg-surface">
+      <table class="w-full min-w-[860px] text-left text-sm">
+        <thead class="bg-background text-secondary-text"><tr><th class="p-3">Customer</th><th class="p-3">Masked contact</th><th class="p-3">Consent</th><th class="p-3">Orders</th><th class="p-3">Reviews</th><th class="p-3">Invitations</th><th class="p-3 text-right">Actions</th></tr></thead>
+        <tbody id="customers-tbody"><tr><td class="p-4 text-center text-secondary-text" colspan="7">Loading customer records…</td></tr></tbody>
+      </table>
+    </section>
+    <div class="flex items-center justify-end gap-2 text-sm"><button type="button" id="customers-prev" class="rounded border border-border px-3 py-1.5">Previous</button><button type="button" id="customers-next" class="rounded border border-border px-3 py-1.5">Next</button></div>
+
+    <div id="customer-details" hidden role="dialog" aria-modal="true" aria-labelledby="customer-details-title" class="fixed inset-0 z-50 grid place-items-center bg-primary-dark/40 p-4">
+      <section class="max-h-[85vh] w-full max-w-3xl overflow-auto rounded-lg border border-border bg-surface p-6 shadow-xl">
+        <div class="flex items-center justify-between gap-3"><h2 id="customer-details-title" class="text-lg font-semibold">Customer record</h2><button type="button" id="customer-details-close" class="rounded border border-border px-3 py-1.5 text-sm">Close</button></div>
+        <div id="customer-details-content" class="mt-4"><p class="text-sm text-secondary-text">Loading customer history…</p></div>
+        <form id="customer-interaction-form" class="mt-5 grid gap-2 border-t border-border pt-4 sm:grid-cols-[160px_1fr_auto]">
+          <select id="customer-interaction-type" class="rounded border-border text-sm"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="other">Other</option></select>
+          <input id="customer-interaction-summary" maxlength="5000" required placeholder="Add an internal interaction note" class="rounded border-border text-sm">
+          <button type="submit" class="rounded bg-primary px-3 py-2 text-sm text-white">Save note</button>
+          <select id="customer-interaction-location" class="rounded border-border text-sm sm:col-span-3"><option value="">Workspace-wide interaction (owners/admins)</option></select>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

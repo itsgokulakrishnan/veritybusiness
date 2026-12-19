@@ -307,7 +307,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
-              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">UrbanNest Interiors</h2>
+              <h2 id="business-profile-name" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Business Profile</h2>
               <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-positive-light text-on-positive-light">
                 <span class="material-symbols-outlined text-[14px]" aria-hidden="true">verified</span>
                 <span data-design-text-token="label-md" class="font-label text-label-md">Verified Domain &amp; Email</span>
@@ -338,7 +338,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="/screens/business_profile_overview.html" aria-current="page" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">Overview</a>
           <a href="/screens/edit_business_information.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Business Information</a>
           <a href="/screens/edit_business_information.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Branding &amp; Logo</a>
-          <a href="/screens/business_locations_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Locations (3)</a>
+          <a href="/screens/business_locations_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Locations</a>
           <a href="/screens/business_ownership_verification.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Verification</a>
           <a href="/screens/business_profile_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Public Profile Preview</a>
         </nav>
@@ -377,32 +377,30 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   </div>
                   <div>
                     <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Company Information</h3>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Home Furnishings &amp; Interior Architecture</p>
+                    <p id="business-profile-category" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Business category not set</p>
                   </div>
                 </div>
                 <a href="/screens/edit_business_information.html" class="font-label text-label-md text-primary hover:text-primary-hover">Edit Details</a>
               </header>
 
-              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">
-                UrbanNest Interiors designs and manufactures bespoke solid-wood furniture, modular upholstery, and architectural lighting for residential and boutique commercial spaces across North America.
-              </p>
+              <p id="business-profile-description" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Add a business description to complete your public profile.</p>
 
               <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border">
                 <div>
                   <dt data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Primary Website</dt>
-                  <dd data-design-text-token="body-md" class="font-body text-body-md text-primary mt-0.5">https://urbannestinteriors.com</dd>
+                  <dd id="business-profile-website" data-design-text-token="body-md" class="font-body text-body-md text-primary mt-0.5">Not provided</dd>
                 </div>
                 <div>
                   <dt data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Public Support Email</dt>
-                  <dd data-design-text-token="body-md" class="font-body text-body-md text-on-surface mt-0.5">care@urbannestinteriors.com</dd>
+                  <dd id="business-profile-email" data-design-text-token="body-md" class="font-body text-body-md text-on-surface mt-0.5">Not provided</dd>
                 </div>
                 <div>
                   <dt data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Customer Phone</dt>
-                  <dd data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums mt-0.5">+1 (312) 555-0194</dd>
+                  <dd id="business-profile-phone" data-design-text-token="body-md" class="font-body text-body-md text-on-surface tabular-nums mt-0.5">Not provided</dd>
                 </div>
                 <div>
                   <dt data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Headquarters Address</dt>
-                  <dd data-design-text-token="body-md" class="font-body text-body-md text-on-surface mt-0.5">420 W Huron St, Suite 300, Chicago, IL 60654</dd>
+                  <dd id="business-profile-address" data-design-text-token="body-md" class="font-body text-body-md text-on-surface mt-0.5">Not provided</dd>
                 </div>
               </dl>
             </article>

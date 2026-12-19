@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace role</p>
             </div>
           </div>
         </div>
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">V</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-current-user-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Workspace member</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Business team</p>
           </div>
         </div>
       </div>
@@ -255,59 +255,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Automation &amp; Rules</h2>
             <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Automate post-delivery review invitations, critical review escalations, and team assignments.</p>
           </div>
-          <button type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md self-start">
+          <button id="create-automation-btn" type="button" class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-md self-start">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
             <span data-design-text-token="label-md">Create Workflow Rule</span>
           </button>
         </section>
 
-        <!-- Workflow Rules List -->
-        <section class="grid grid-cols-1 gap-4">
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Post-Delivery Review Invitation (48h Delay)</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Active</span>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Trigger: Order marked &#34;Delivered&#34; in ERP → Action: Send unbiased Email / WhatsApp invite after 48 hours.</p>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">512 runs in last 30 days · 98.4% delivery</span>
-            </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
-              <input type="checkbox" checked class="rounded border-border text-primary focus:ring-primary">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Enabled</span>
-            </label>
-          </article>
-
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Critical Review Escalation (1–2 Stars)</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Active</span>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Trigger: Verified review ≤ 2 stars → Action: Create Customer Issue ticket &amp; notify Operations Lead via Slack.</p>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">14 runs in last 30 days · 100% SLA routed</span>
-            </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
-              <input type="checkbox" checked class="rounded border-border text-primary focus:ring-primary">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Enabled</span>
-            </label>
-          </article>
-
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Assembly Topic Auto-Tagging</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Active</span>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Trigger: New review mentions &#34;assembly&#34;, &#34;installer&#34;, or &#34;rescheduled&#34; → Action: Tag Logistics &amp; assign to Chicago Ops.</p>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">28 runs in last 30 days</span>
-            </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
-              <input type="checkbox" checked class="rounded border-border text-primary focus:ring-primary">
-              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Enabled</span>
-            </label>
-          </article>
-        </section>
+        <section class="grid grid-cols-1 gap-4" aria-label="Saved automation rules"></section>
 
       </main>
     </div>

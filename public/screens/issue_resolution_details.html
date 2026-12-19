@@ -140,8 +140,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -240,7 +240,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="hidden sm:inline">Customers</span>
             </a>
             <span class="text-border-strong" aria-hidden="true">/</span>
-            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">Case ISS-409</h1>
+            <h1 id="case-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">Customer Issue</h1>
           </div>
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
@@ -257,17 +257,35 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="flex flex-col gap-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm bg-surface-subtle border border-border px-2 py-0.5 rounded text-on-surface">ISS-409</span>
-              <span id="case-status-badge" data-design-text-token="label-md" class="font-label text-label-md bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Open · High Priority</span>
-              <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified Order</span>
+              <span id="case-number" data-design-text-token="mono-sm" class="font-mono text-mono-sm bg-surface-subtle border border-border px-2 py-0.5 rounded text-on-surface">Issue</span>
+              <span id="case-status-badge" data-design-text-token="label-md" class="font-label text-label-md bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Loading…</span>
             </div>
-            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Assembly Rescheduling Delay — Chicago Flagship</h2>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Opened Dec 14, 2026 · SLA Target: 24 hours (6h 15m remaining)</p>
+            <h2 id="issue-summary" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Loading issue…</h2>
+            <p id="issue-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Loading issue details…</p>
           </div>
           <div class="flex flex-col sm:items-end gap-1">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Assigned Owner</span>
-            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Claire Bennett · Operations Lead</span>
+            <span id="issue-assignee" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Unassigned</span>
           </div>
+        </section>
+
+        <section class="bg-surface border border-border rounded-md p-4 flex flex-wrap items-center gap-3">
+          <label for="issue-status-select" class="text-sm font-medium">Issue status</label>
+          <select id="issue-status-select" class="rounded border border-border px-3 py-2 text-sm">
+            <option value="open">Open</option>
+            <option value="in_progress">In progress</option>
+            <option value="awaiting_customer">Awaiting customer</option>
+            <option value="escalated">Escalated</option>
+            <option value="reopened">Reopened</option>
+            <option value="resolved">Resolved by business</option>
+          </select>
+          <button id="save-issue-status-btn" type="button" class="rounded bg-primary px-3 py-2 text-sm text-on-primary">Save status</button>
+          <label for="issue-assignment-select" class="ml-2 text-sm font-medium">Assigned member</label>
+          <select id="issue-assignment-select" class="rounded border border-border px-3 py-2 text-sm">
+            <option value="">Unassigned</option>
+          </select>
+          <button id="save-issue-assignment-btn" type="button" class="rounded border border-border px-3 py-2 text-sm">Save assignee</button>
+          <span id="issue-confirmation-state" class="text-sm text-secondary-text"></span>
         </section>
 
         <!-- Two-Column Case Workspace -->
@@ -281,16 +299,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
                 <div>
                   <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Linked Customer Review</h3>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Order ORD-9482 · White-Glove Dining Table &amp; Credenza</p>
+                  <p id="linked-review-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">No linked review.</p>
                 </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md bg-negative-light text-on-negative-light px-2 py-0.5 rounded tabular-nums">2.0 / 5 Stars</span>
+                <span id="linked-review-rating" data-design-text-token="label-md" class="font-label text-label-md bg-surface-hover text-secondary-text px-2 py-0.5 rounded tabular-nums">No rating</span>
               </header>
-              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface leading-relaxed">
-                &#34;The walnut dining table itself looks solid, but the third-party assembly crew rescheduled twice on the morning of delivery. We took time off work both days and still had boxes sitting in our hallway for 72 hours before installation was completed.&#34;
-              </p>
+              <p id="linked-review-body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface leading-relaxed">No linked review text.</p>
               <footer class="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2">
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Public reply status: Drafted, awaiting logistics confirmation</span>
-                <a href="/screens/review_detail_response.html" class="text-primary hover:text-primary-hover font-label text-label-md">
+                <span id="linked-review-response-status" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Response status unavailable</span>
+                <a id="linked-review-response-link" href="/screens/all_reviews.html" class="text-primary hover:text-primary-hover font-label text-label-md">
                   <span data-design-text-token="label-md">Open Public Reply Composer</span>
                 </a>
               </footer>
@@ -300,24 +316,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4">
               <header class="flex items-center justify-between gap-2">
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Internal Resolution Timeline</h3>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Private to UrbanNest Team</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Private to this workspace team</span>
               </header>
 
               <div id="resolution-timeline" class="flex flex-col gap-3">
-                <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Claire Bennett (Operations Lead)</span>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 14, 2026 · 14:20</span>
-                  </div>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Escalated carrier delay to Chicago dispatch partner (#MW-Logistics). Requested waived white-glove assembly fee ($185) for customer.</p>
-                </div>
-                <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Verity Automation</span>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 14, 2026 · 09:05</span>
-                  </div>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Auto-created Case ISS-409 from 2-star verified review mentioning &#34;rescheduled&#34; and &#34;assembly&#34;.</p>
-                </div>
+                <p class="text-sm text-secondary-text">Loading resolution history…</p>
               </div>
 
               <form id="note-form" class="pt-3 border-t border-border flex flex-col gap-3">
@@ -342,23 +345,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <dl class="flex flex-col gap-3">
                 <div class="flex items-center justify-between gap-2">
                   <dt data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Customer</dt>
-                  <dd data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Elena R.</dd>
+                  <dd data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Customer</dd>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <dt data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Email</dt>
-                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">e***@chicagomail.com</dd>
+                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">Not shared</dd>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <dt data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Phone</dt>
-                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">+1 (•••) •••-4821</dd>
+                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">Not shared</dd>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <dt data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Order ID</dt>
-                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9482</dd>
+                  <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">Not shared</dd>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <dt data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Branch</dt>
-                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Chicago Flagship</dd>
+                  <dd data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Not recorded</dd>
                 </div>
               </dl>
               <div class="pt-3 border-t border-border">
@@ -401,31 +404,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
       });
 
-      const resolveBtn = document.getElementById('mark-resolved-btn');
-      const statusBadge = document.getElementById('case-status-badge');
-      if (resolveBtn && statusBadge) {
-        resolveBtn.addEventListener('click', function () {
-          statusBadge.textContent = 'Resolved · Closed';
-          statusBadge.className = 'font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded';
-        });
-      }
-
-      const noteForm = document.getElementById('note-form');
-      const noteInput = document.getElementById('internal-note');
-      const timeline = document.getElementById('resolution-timeline');
-      if (noteForm && noteInput && timeline) {
-        noteForm.addEventListener('submit', function (e) {
-          e.preventDefault();
-          const val = noteInput.value.trim();
-          if (!val) return;
-          const item = document.createElement('div');
-          item.className = 'p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1';
-          item.innerHTML = '<div class="flex items-center justify-between gap-2"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Claire Bennett (Operations Lead)</span><span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Just now</span></div><p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text"></p>';
-          item.querySelector('p').textContent = val;
-          timeline.prepend(item);
-          noteInput.value = '';
-        });
-      }
     })();
   </script>
 

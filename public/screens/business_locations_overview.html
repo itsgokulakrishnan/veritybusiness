@@ -271,97 +271,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
         </section>
 
+        <section class="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <input id="locations-search" type="search" placeholder="Search locations by name or address" class="rounded border border-border bg-surface px-3 py-2 text-sm">
+          <p id="locations-count" class="self-center text-sm text-secondary-text"></p>
+        </section>
+
         <!-- Locations Grid -->
-        <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
-          <!-- Location 1 -->
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-3">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <div class="flex items-center gap-2">
-                    <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Chicago Flagship Studio</h3>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm bg-primary-light text-on-primary-light px-1.5 py-0.5 rounded">Main</span>
-                  </div>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-1">420 W Huron St, Suite 300, Chicago, IL 60654</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded shrink-0">Verified</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-border">
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Branch Rating</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">4.7 / 5</p>
-                </div>
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Total Reviews</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">1,620</p>
-                </div>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Phone: +1 (312) 555-0194 · Manager: Claire Bennett</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <button type="button" data-loc-action="Chicago Flagship QR link copied" class="font-label text-label-md text-secondary-text hover:text-on-surface">Copy Review Link</button>
-              <button type="button" data-loc-action="Editing Chicago Flagship Studio" class="font-label text-label-md text-primary hover:text-primary-hover">Edit Location</button>
-            </footer>
-          </article>
-
-          <!-- Location 2 -->
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-3">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Austin Design Showroom</h3>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-1">1104 S Congress Ave, Austin, TX 78704</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded shrink-0">Pending Doc</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-border">
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Branch Rating</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">4.5 / 5</p>
-                </div>
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Total Reviews</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">580</p>
-                </div>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Phone: +1 (512) 555-0148 · Manager: Jordan Brooks</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <button type="button" data-loc-action="Austin Showroom QR link copied" class="font-label text-label-md text-secondary-text hover:text-on-surface">Copy Review Link</button>
-              <button type="button" data-loc-action="Editing Austin Design Showroom" class="font-label text-label-md text-primary hover:text-primary-hover">Edit Location</button>
-            </footer>
-          </article>
-
-          <!-- Location 3 -->
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col justify-between gap-4 h-full">
-            <div class="flex flex-col gap-3">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Seattle Waterfront Gallery</h3>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-1">2108 Western Ave, Seattle, WA 98121</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded shrink-0">Verified</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-border">
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Branch Rating</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">4.6 / 5</p>
-                </div>
-                <div>
-                  <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Total Reviews</p>
-                  <p data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums mt-0.5">250</p>
-                </div>
-              </div>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Phone: +1 (206) 555-0172 · Manager: Priya Nair</p>
-            </div>
-            <footer class="pt-3 border-t border-border flex items-center justify-between">
-              <button type="button" data-loc-action="Seattle Gallery QR link copied" class="font-label text-label-md text-secondary-text hover:text-on-surface">Copy Review Link</button>
-              <button type="button" data-loc-action="Editing Seattle Waterfront Gallery" class="font-label text-label-md text-primary hover:text-primary-hover">Edit Location</button>
-            </footer>
-          </article>
+        <section id="locations-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
         </section>
       </main>
     </div>
@@ -384,6 +300,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div>
           <label for="new-loc-addr" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Street Address</label>
           <input id="new-loc-addr" type="text" placeholder="Street, City, State, ZIP" class="mt-1 w-full rounded border border-border px-3 py-2 text-body-md">
+        </div>
+        <div>
+          <label for="new-loc-phone" class="font-label text-label-md text-on-surface">Public phone (optional)</label>
+          <input id="new-loc-phone" type="tel" maxlength="40" class="mt-1 w-full rounded border border-border px-3 py-2 text-body-md">
+        </div>
+        <div>
+          <label for="new-loc-email" class="font-label text-label-md text-on-surface">Public email (optional)</label>
+          <input id="new-loc-email" type="email" maxlength="254" class="mt-1 w-full rounded border border-border px-3 py-2 text-body-md">
+        </div>
+        <div>
+          <label for="new-loc-timezone" class="font-label text-label-md text-on-surface">Timezone</label>
+          <input id="new-loc-timezone" type="text" value="UTC" maxlength="80" class="mt-1 w-full rounded border border-border px-3 py-2 text-body-md">
+        </div>
+        <div>
+          <label for="new-loc-hours" class="font-label text-label-md text-on-surface">Operating hours (JSON, optional)</label>
+          <textarea id="new-loc-hours" rows="3" placeholder='{"mon":"09:00-17:00"}' class="mt-1 w-full rounded border border-border px-3 py-2 text-body-md"></textarea>
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
@@ -429,13 +361,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         t.classList.remove('hidden');
         setTimeout(function () { t.classList.add('hidden'); }, 2600);
       }
-      document.getElementById('save-loc-modal').addEventListener('click', function () {
-        modal.classList.add('hidden');
-        showToast('New branch location added');
-      });
-      document.querySelectorAll('[data-loc-action]').forEach(function (btn) {
-        btn.addEventListener('click', function () { showToast(btn.getAttribute('data-loc-action')); });
-      });
     })();
   </script>
 

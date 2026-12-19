@@ -5,8 +5,8 @@ const { execFileSync } = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const screensDirectory = path.join(root, "public/screens");
 const screens = fs.readdirSync(screensDirectory).filter((file) => file.endsWith(".html"));
-if (screens.length !== 31) {
-  throw new Error(`Expected 29 Stitch screens and 2 utility screens; found ${screens.length}.`);
+if (screens.length !== 33) {
+  throw new Error(`Expected 33 dashboard screens; found ${screens.length}.`);
 }
 
 for (const screen of screens) {
@@ -28,4 +28,4 @@ for (const file of ["server.js", "public/app.js", "scripts/migrate.js", "lib/dat
   execFileSync(process.execPath, ["--check", path.join(root, file)], { stdio: "inherit" });
 }
 
-console.log(`Build checks passed: 29 Stitch screens, 2 utility screens, local routes, and JavaScript syntax.`);
+console.log(`Build checks passed: ${screens.length} dashboard screens, local routes, and JavaScript syntax.`);

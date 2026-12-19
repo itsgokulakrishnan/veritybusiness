@@ -140,8 +140,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" aria-current="page" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded bg-primary-light text-on-primary-light">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -240,12 +240,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span>All Reviews</span>
             </a>
             <span class="text-border-strong" aria-hidden="true">/</span>
-            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">Review #VR-2026-4912</h1>
+            <h1 id="review-number" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface truncate">Customer Review</h1>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2.5 py-1 rounded">Pending Reply</span>
+          <span id="review-response-state" data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2.5 py-1 rounded">Loading review…</span>
         </div>
       </header>
 
@@ -262,23 +262,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div>
                   <div class="flex items-center gap-2">
-                    <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Devon Patel</h2>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified Purchase</span>
+                    <h2 id="review-customer-name" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Customer</h2>
+                    <span id="review-verification" data-design-text-token="label-sm" class="font-label text-label-sm bg-surface-hover text-secondary-text px-2 py-0.5 rounded">Verification unknown</span>
                   </div>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 15, 2026 · Austin Design Showroom · Delivery &amp; Assembly</p>
+                  <p id="review-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Loading review details…</p>
                 </div>
               </div>
               <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-negative-light text-on-negative-light tabular-nums">
                 <span class="material-symbols-outlined text-[16px] text-negative" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md">2.0 / 5</span>
+                <span id="review-rating" data-design-text-token="label-md" class="font-label text-label-md">— / 5</span>
               </div>
             </header>
 
             <div class="flex flex-col gap-2">
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Delayed sectional delivery with poor tracking</h3>
-              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">
-                Linen sectional delivery was delayed by nine days without proactive tracking updates from support. The sofa itself is well built and the fabric quality matches what we saw in the Austin showroom, but the logistics communication needs real improvement.
-              </p>
+              <h3 id="review-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Customer review</h3>
+              <p id="review-body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Loading review content…</p>
             </div>
           </article>
 
@@ -287,23 +285,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
               <div>
                 <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Public Business Response</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Published visibly under UrbanNest Interiors on your public Verity profile.</p>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Published responses are available through the public profile API. External consumer-site synchronization requires that site to consume the API.</p>
               </div>
               <select id="template-select" aria-label="Saved response templates" class="rounded border border-border bg-surface text-body-sm text-on-surface px-3 py-1.5 focus:border-primary">
                 <option value>Insert Saved Template...</option>
-                <option value="apology">Delivery Delay Apology &amp; Escalation</option>
-                <option value="thanks">Verified Purchase Thank You</option>
-                <option value="followup">Showroom Manager Follow-up</option>
               </select>
+              <button id="save-response-template-btn" type="button" class="rounded border border-border px-3 py-1.5 text-sm">Save as template</button>
             </header>
 
-            <textarea id="composer-text" rows="6" placeholder="Write a transparent, constructive response..." class="w-full rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+            <textarea id="composer-text" rows="6" maxlength="5000" placeholder="Write a transparent, constructive response..." class="w-full rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <span id="char-counter" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">0 / 1,000 characters</span>
+              <span id="char-counter" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">0 / 5,000 characters</span>
               <div class="flex items-center gap-2.5">
                 <button id="save-draft-btn" type="button" class="px-3.5 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Save Draft</button>
                 <button id="publish-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg">Publish Reply</button>
+                <button id="archive-response-btn" type="button" class="px-3.5 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Archive Response</button>
               </div>
             </div>
           </article>
@@ -317,21 +314,47 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="p-3 rounded bg-surface-subtle border border-border flex items-center justify-between">
               <div>
                 <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Order Reference</p>
-                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text mt-0.5">ORD-UN-84921</p>
+                <p id="review-purchase-ref" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text mt-0.5">No order reference provided</p>
               </div>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Matched</span>
+              <span id="review-purchase-status" data-design-text-token="label-sm" class="font-label text-label-sm bg-surface-hover text-secondary-text px-2 py-0.5 rounded">Not verified</span>
             </div>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Verified via automated post-delivery invitation sent Dec 14, 2026.</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Purchase verification is shown only when supported by a workspace order record.</p>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Customer Media</h3>
+            <div id="review-media-list" class="flex flex-wrap gap-2 text-sm text-secondary-text">Loading customer media…</div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Living Review Updates</h3>
+            <div id="review-updates-list" class="flex flex-col gap-2 text-sm text-secondary-text">Loading customer updates…</div>
           </article>
 
           <!-- Internal Assignment -->
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
             <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Team Assignment</h3>
             <select id="assign-select" aria-label="Assign team member" class="w-full rounded border border-border bg-surface text-body-sm text-on-surface px-3 py-2 focus:border-primary">
-              <option selected>Claire Bennett (Operations Lead)</option>
-              <option>Jordan Brooks (Austin Manager)</option>
-              <option>Priya Nair (Customer Care)</option>
+              <option value="">Unassigned</option>
             </select>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Review Tags</h3>
+            <div id="review-tags" class="flex flex-wrap gap-2 text-sm text-secondary-text">Loading tags…</div>
+            <form id="review-tag-form" class="flex gap-2">
+              <input id="review-tag-input" maxlength="60" aria-label="New review tag" placeholder="Add a tag" class="min-w-0 flex-1 rounded border border-border px-2 py-1.5 text-sm">
+              <button type="submit" class="rounded border border-border px-3 py-1.5 text-sm">Add</button>
+            </form>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Internal Team Notes</h3>
+            <div id="review-internal-notes" class="flex flex-col gap-2 text-sm text-secondary-text">Loading notes…</div>
+            <form id="review-note-form" class="flex flex-col gap-2">
+              <textarea id="review-note-input" maxlength="5000" rows="3" required placeholder="Private note for your workspace…" class="w-full rounded border border-border p-2 text-sm"></textarea>
+              <button type="submit" class="self-end rounded bg-primary px-3 py-2 text-sm text-on-primary">Add internal note</button>
+            </form>
           </article>
 
           <!-- Moderation & Reporting (Policy-based, no secret delete) -->
@@ -339,20 +362,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Trust &amp; Moderation</h3>
             <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Genuine customer reviews cannot be deleted. Report only if a review violates Verity content guidelines.</p>
             <button id="moderation-btn" type="button" class="w-full px-3.5 py-2 rounded border border-border bg-surface text-secondary-text hover:text-negative-text hover:border-negative font-label text-label-md">Request Moderation Review</button>
+            <div id="review-disputes" class="flex flex-col gap-2 text-sm text-secondary-text">No moderation report loaded.</div>
           </article>
+
+          <button id="create-review-issue-btn" type="button" class="w-full rounded border border-border bg-surface px-3 py-2 text-sm text-on-surface hover:bg-surface-hover">Create customer issue from this review</button>
 
           <!-- Response History -->
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
             <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Activity History</h3>
-            <div class="flex flex-col gap-2.5 text-secondary-text">
-              <div class="flex items-start justify-between gap-2">
-                <span data-design-text-token="body-sm" class="font-body text-body-sm">Review submitted via verified invite</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums shrink-0">09:14</span>
-              </div>
-              <div class="flex items-start justify-between gap-2">
-                <span data-design-text-token="body-sm" class="font-body text-body-sm">Auto-assigned to Claire Bennett</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums shrink-0">09:15</span>
-              </div>
+            <div id="response-history" class="flex flex-col gap-2.5 text-secondary-text">
+              <p class="text-sm">Loading response history…</p>
             </div>
           </article>
         </div>
@@ -386,34 +405,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
       });
 
-      const templates = {
-        apology: 'Thank you for sharing this feedback, Devon. We sincerely apologize for the nine-day delay and lack of proactive tracking updates on your sectional. Our Austin logistics lead is reviewing order ORD-UN-84921 now—please reach us at care@urbannestinteriors.com so we can make this right.',
-        thanks: 'Thank you for your verified review! We are delighted our team and craftsmanship met your expectations.',
-        followup: 'Hi Devon, Jordan Brooks from our Austin Design Showroom would like to personally follow up on your delivery experience.'
-      };
-
       const composer = document.getElementById('composer-text');
       const counter = document.getElementById('char-counter');
-      function updateCount() { counter.textContent = composer.value.length + ' / 1,000 characters'; }
+      function updateCount() { counter.textContent = composer.value.length + ' / 5,000 characters'; }
       composer.addEventListener('input', updateCount);
-
-      document.getElementById('template-select').addEventListener('change', function (e) {
-        if (templates[e.target.value]) {
-          composer.value = templates[e.target.value];
-          updateCount();
-        }
-      });
-
-      function showToast(msg) {
-        const t = document.getElementById('toast');
-        document.getElementById('toast-msg').textContent = msg;
-        t.classList.remove('hidden');
-        setTimeout(function () { t.classList.add('hidden'); }, 2600);
-      }
-
-      document.getElementById('save-draft-btn').addEventListener('click', function () { showToast('Reply draft saved'); });
-      document.getElementById('publish-btn').addEventListener('click', function () { showToast('Public business reply published'); });
-      document.getElementById('moderation-btn').addEventListener('click', function () { showToast('Moderation review request submitted'); });
     })();
   </script>
 

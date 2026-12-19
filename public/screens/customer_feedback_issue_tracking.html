@@ -140,8 +140,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span id="nav-review-count" data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span id="nav-response-count" data-design-text-token="label-sm" class="font-label text-label-sm">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -282,24 +282,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- KPI Strip -->
         <section aria-label="Customer feedback summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2 h-full">
-            <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Active Feedback Records</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">1,818</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Verified order-linked customers</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Customer Issues</span>
+            <p id="issues-stat-total" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Workspace issue records</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Open Resolution Issues</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-negative-text tabular-nums">7</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">2 high-priority within 24h SLA</span>
+            <p id="issues-stat-open" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-negative-text tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Not yet resolved by the business</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Avg Resolution Time</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">16h 40m</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light">-3h 15m vs prev. month</span>
+            <p id="issues-stat-resolution" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Business-reported resolution, past 90 days</span>
           </article>
           <article class="bg-surface border border-border rounded-md p-4 shadow-sm flex flex-col justify-between gap-2 h-full">
             <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">Resolved Cases (90d)</span>
-            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">94.2%</p>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">49 of 52 issues closed</span>
+            <p id="issues-stat-resolved" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-positive tabular-nums">—</p>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Resolved in the past 90 days</span>
           </article>
         </section>
 
@@ -337,7 +337,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Action</span></th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-border">
+              <tbody id="customer-issues-tbody" hidden class="divide-y divide-border">
                 <tr data-case-status="open" class="hover:bg-surface-hover">
                   <td class="px-4 py-3.5">
                     <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena R.</p>
