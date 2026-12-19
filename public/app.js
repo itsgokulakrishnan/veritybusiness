@@ -2308,6 +2308,44 @@
           download.href = `/api/workspaces/${encodeURIComponent(workspaceId)}/billing/invoices/${encodeURIComponent(invoice.id)}`;
           download.setAttribute("download", "");
           downloadCell.append(download);
+          const evidenceInput = document.createElement("input");
+          evidenceInput.type = "file";
+          evidenceInput.accept = "application/pdf,image/jpeg,image/png";
+          evidenceInput.className = "sr-only";
+          evidenceInput.setAttribute("aria-label", `Choose an invoice or receipt for ${reference}`);
+          const evidenceStatus = document.createElement("span");
+          evidenceStatus.className = "block text-xs text-secondary-text";
+          evidenceStatus.setAttribute("role", "status");
+          const attachButton = (kind) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "ml-2 text-primary hover:text-primary-hover";
+            button.textContent = kind === "invoice" ? "Attach invoice" : "Attach receipt";
+            button.addEventListener("click", () => {
+              evidenceInput.dataset.evidenceKind = kind;
+              evidenceInput.click();
+            });
+            return button;
+          };
+          evidenceInput.addEventListener("change", async () => {
+            const file = evidenceInput.files?.[0];
+            const kind = evidenceInput.dataset.evidenceKind;
+            evidenceInput.value = "";
+            if (!file || !["invoice", "receipt"].includes(kind)) return;
+            evidenceStatus.textContent = "Uploading and scanning…";
+            try {
+              await uploadBusinessEvidence(workspaceId, kind, invoice.id, file);
+              evidenceStatus.textContent = "Document securely stored and scanned.";
+            } catch (error) {
+              evidenceStatus.textContent = error instanceof Error ? error.message : "The document upload failed.";
+            }
+          });
+          downloadCell.append(
+            evidenceInput,
+            attachButton("invoice"),
+            attachButton("receipt"),
+            evidenceStatus,
+          );
           row.append(downloadCell);
           tbody.append(row);
         });
@@ -5777,6 +5815,436 @@
     }
   }, true);
 
+  function makeClaimElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text) element.textContent = text;
+    return element;
+  }
+
+  function setClaimStatus(target, text, error = false) {
+    target.replaceChildren();
+    target.className = error
+      ? "rounded border border-negative/30 bg-negative-light px-4 py-3 text-sm text-negative-text"
+      : "rounded border border-border bg-surface-subtle px-4 py-3 text-sm text-secondary-text";
+    target.setAttribute("role", error ? "alert" : "status");
+    target.textContent = text;
+    target.hidden = false;
+  }
+
+  async function uploadBusinessEvidence(workspaceId, kind, recordId, file) {
+    const reservation = await apiRequest(
+      `/api/business/evidence/upload-url?workspaceId=${encodeURIComponent(workspaceId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          kind,
+          recordId,
+          fileName: file.name,
+          mediaType: file.type,
+          byteSize: file.size,
+        }),
+      },
+    );
+    const upload = await fetch(reservation.uploadUrl, {
+      method: "PUT",
+      credentials: "omit",
+      headers: reservation.requiredHeaders,
+      body: file,
+    });
+    if (!upload.ok) throw new Error("The secure document upload did not complete.");
+    await apiRequest(`/api/business/evidence/${encodeURIComponent(reservation.evidenceId)}/complete`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async function initializeBusinessClaimWorkflows() {
+    const searchInput = document.getElementById("company-search-input");
+    const searchButton = document.getElementById("company-search-btn");
+    const resultContainer = document.getElementById("company-results");
+    const searchCount = document.getElementById("search-count");
+    if (searchInput && searchButton && resultContainer && searchCount) {
+      resultContainer.replaceChildren();
+      resultContainer.hidden = false;
+      const search = async () => {
+        const term = searchInput.value.trim();
+        if (term.length < 2) {
+          resultContainer.replaceChildren();
+          searchCount.textContent = "Enter at least two characters to search the live directory.";
+          return;
+        }
+        searchButton.setAttribute("aria-busy", "true");
+        searchCount.textContent = "Searching live business listings…";
+        resultContainer.replaceChildren();
+        try {
+          const result = await apiRequest(`/api/public/business-listings?q=${encodeURIComponent(term)}`);
+          const businesses = Array.isArray(result.businesses) ? result.businesses : [];
+          searchCount.textContent = `${businesses.length} live listing${businesses.length === 1 ? "" : "s"} found.`;
+          if (!businesses.length) {
+            resultContainer.append(makeClaimElement("p", "rounded border border-border bg-surface px-4 py-6 text-center text-sm text-secondary-text", "No published businesses match this search."));
+            return;
+          }
+          businesses.forEach((business) => {
+            const card = makeClaimElement("article", "rounded-lg border border-border bg-surface p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between");
+            const details = makeClaimElement("div", "min-w-0");
+            details.append(
+              makeClaimElement("h2", "font-headline text-headline-sm text-on-surface", business.name),
+              makeClaimElement(
+                "p",
+                "mt-1 text-sm text-secondary-text",
+                [business.domain, business.category, business.city || business.location].filter(Boolean).join(" · ") || "No public details listed",
+              ),
+              makeClaimElement(
+                "p",
+                "mt-1 text-xs text-secondary-text",
+                `${Number(business.rating || 0).toFixed(1)} rating · ${Number(business.review_count || 0).toLocaleString()} customer reviews`,
+              ),
+            );
+            card.append(details);
+            if (business.claimed) {
+              card.append(makeClaimElement("span", "rounded-full bg-positive-light px-3 py-1 text-xs font-semibold text-on-positive-light", "Already claimed"));
+            } else {
+              const claimLink = makeClaimElement("a", "inline-flex shrink-0 items-center justify-center rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary", "Claim profile");
+              claimLink.href = `/screens/business_ownership_verification.html?companyId=${encodeURIComponent(business.id)}&slug=${encodeURIComponent(business.slug)}`;
+              card.append(claimLink);
+            }
+            resultContainer.append(card);
+          });
+        } catch (error) {
+          searchCount.textContent = "Business directory is unavailable.";
+          resultContainer.append(makeClaimElement("p", "rounded border border-negative/30 bg-negative-light px-4 py-3 text-sm text-negative-text", error.message));
+        } finally {
+          searchButton.removeAttribute("aria-busy");
+        }
+      };
+      searchButton.addEventListener("click", () => void search());
+      searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          void search();
+        }
+      });
+    }
+
+    const ownershipMain = document.getElementById("ownership-main");
+    if (!ownershipMain) return;
+    ownershipMain.hidden = false;
+    ownershipMain.replaceChildren();
+    const session = window.veritySession;
+    const params = new URLSearchParams(location.search);
+    const companyId = params.get("companyId") || "";
+    const status = makeClaimElement("div", "", "");
+    status.hidden = true;
+    if (!/^\d+$/.test(companyId)) {
+      ownershipMain.replaceChildren();
+      const wrapper = makeClaimElement("div", "mx-auto flex max-w-[780px] flex-col gap-5");
+      wrapper.append(
+        makeClaimElement("p", "text-xs font-semibold uppercase text-primary", "Business account access"),
+        makeClaimElement("h1", "font-headline text-headline-lg text-on-surface", "Ownership and account requests"),
+        makeClaimElement("p", "text-sm text-secondary-text", "Claims, identity verification and account reinstatement are separate review processes."),
+      );
+      if (session?.authenticated) {
+        try {
+          const result = await apiRequest("/api/business/account-appeals");
+          const appeals = Array.isArray(result.appeals) ? result.appeals : [];
+          for (const appeal of appeals) {
+            const card = makeClaimElement("section", "grid gap-3 rounded-lg border border-border bg-surface p-5");
+            card.append(
+              makeClaimElement("h2", "font-semibold text-on-surface", String(appeal.workspace_name || "Business account")),
+              makeClaimElement("p", "text-sm text-secondary-text", `Account status: ${String(appeal.account_status)}${appeal.appeal_status ? ` · Latest appeal: ${String(appeal.appeal_status)}` : ""}`),
+            );
+            if (appeal.decision_reason) card.append(makeClaimElement("p", "text-sm text-secondary-text", `Decision: ${String(appeal.decision_reason)}`));
+            if (["submitted", "under_review"].includes(String(appeal.appeal_status))) {
+              card.append(makeClaimElement("p", "text-sm text-secondary-text", "Your appeal is being reviewed."));
+            } else {
+              const form = makeClaimElement("form", "grid gap-3");
+              const label = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Why should the account be reinstated?");
+              const reason = makeClaimElement("textarea", "min-h-24 rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+              reason.required = true;
+              reason.minLength = 10;
+              reason.maxLength = 2000;
+              label.append(reason);
+              const submit = makeClaimElement("button", "w-fit rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary", "Submit reinstatement appeal");
+              submit.type = "submit";
+              form.append(label, submit);
+              form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                submit.disabled = true;
+                try {
+                  await apiRequest("/api/business/account-appeals", {
+                    method: "POST",
+                    body: JSON.stringify({ workspaceId: appeal.workspace_id, reason: reason.value.trim() }),
+                  });
+                  setClaimStatus(status, "Reinstatement appeal submitted. Your public listing and customer reviews remain separate from account access.");
+                  form.reset();
+                } catch (error) {
+                  setClaimStatus(status, error.message || "The appeal could not be submitted.", true);
+                } finally {
+                  submit.disabled = false;
+                }
+              });
+              card.append(form);
+            }
+            wrapper.append(card);
+          }
+          if (!appeals.length) {
+            wrapper.append(makeClaimElement("p", "rounded border border-border bg-surface px-4 py-3 text-sm text-secondary-text", "No suspended or archived business accounts are available for an appeal."));
+          }
+        } catch (error) {
+          wrapper.append(makeClaimElement("p", "rounded border border-negative/30 bg-negative-light px-4 py-3 text-sm text-negative-text", error.message || "Account appeal data could not be loaded."));
+        }
+      } else {
+        wrapper.append(makeClaimElement("p", "rounded border border-border bg-surface px-4 py-3 text-sm text-secondary-text", "Sign in to review account appeals or submit a business ownership claim."));
+      }
+      wrapper.append(status);
+      const link = makeClaimElement("a", "w-fit rounded border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-on-surface", "Search business directory");
+      link.href = "/screens/find_claim_business.html";
+      wrapper.append(link);
+      ownershipMain.append(wrapper);
+      return;
+    }
+    if (!session?.authenticated || !session.activeWorkspaceId) {
+      setClaimStatus(
+        ownershipMain.appendChild(makeClaimElement("div", "", "")),
+        "Sign in and select an active business workspace before submitting a claim.",
+        true,
+      );
+      return;
+    }
+    let business;
+    try {
+      const result = await apiRequest(`/api/public/business-listings?q=${encodeURIComponent(companyId)}`);
+      business = result.businesses?.find((item) => String(item.id) === companyId);
+    } catch (error) {
+      setClaimStatus(
+        ownershipMain.appendChild(makeClaimElement("div", "", "")),
+        error.message || "Business details could not be loaded.",
+        true,
+      );
+      return;
+    }
+    if (!business || business.claimed) {
+      setClaimStatus(
+        ownershipMain.appendChild(makeClaimElement("div", "", "")),
+        business ? "This business listing has already been claimed." : "This published business listing was not found.",
+        true,
+      );
+      return;
+    }
+    let existingClaim;
+    try {
+      const currentClaim = await apiRequest(`/api/business/claims?companyId=${encodeURIComponent(companyId)}`);
+      existingClaim = currentClaim.claim;
+    } catch (error) {
+      setClaimStatus(
+        ownershipMain.appendChild(makeClaimElement("div", "", "")),
+        error.message || "The ownership claim status could not be loaded.",
+        true,
+      );
+      return;
+    }
+
+    const content = makeClaimElement("div", "mx-auto flex max-w-[780px] flex-col gap-5");
+    content.append(
+      makeClaimElement("p", "text-xs font-semibold uppercase text-primary", "Business ownership claim"),
+      makeClaimElement("h1", "font-headline text-headline-lg text-on-surface", `Claim ${business.name}`),
+      makeClaimElement("p", "text-sm text-secondary-text", `${business.domain || "Website not listed"} · ${business.category || "Category not listed"} · ${business.city || business.location || "Location not listed"}`),
+      makeClaimElement("p", "rounded border border-border bg-surface px-4 py-3 text-sm text-secondary-text", "Submitting a claim does not verify business identity or automatically grant account access. A staff member must review the request."),
+    );
+    const claimForm = makeClaimElement("form", "grid gap-3 rounded-lg border border-border bg-surface p-5");
+    const canResubmit = existingClaim?.status === "information_requested";
+    const claimAlreadyActive = existingClaim && !["information_requested", "rejected", "withdrawn"].includes(existingClaim.status);
+    claimForm.append(makeClaimElement("h2", "font-semibold text-on-surface", canResubmit ? "Provide requested claim information" : "Ownership claim"));
+    if (canResubmit) {
+      claimForm.append(makeClaimElement("p", "text-sm text-secondary-text", `Additional information requested: ${existingClaim.information_requested || existingClaim.decision_reason || "See your claim status."}`));
+    }
+    const relationshipLabel = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Your relationship to this business");
+    const relationshipInput = makeClaimElement("textarea", "min-h-24 rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+    relationshipInput.required = true;
+    relationshipInput.maxLength = 300;
+    relationshipLabel.append(relationshipInput);
+    const claimEvidenceLabel = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Supporting ownership evidence (optional)");
+    const claimEvidenceInput = makeClaimElement("input", "rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+    claimEvidenceInput.type = "file";
+    claimEvidenceInput.accept = "application/pdf,image/jpeg,image/png";
+    claimEvidenceLabel.append(claimEvidenceInput);
+    claimForm.append(
+      makeClaimElement("p", "text-xs text-secondary-text", "Private PDF, JPEG, or PNG · 10 MB maximum · scanned before secure storage. Do not upload unrelated personal documents."),
+    );
+    const claimButton = makeClaimElement("button", "w-fit rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary", canResubmit ? "Resubmit claim" : "Submit ownership claim");
+    claimButton.type = "submit";
+    claimForm.append(relationshipLabel, claimEvidenceLabel, claimButton);
+    if (claimAlreadyActive) {
+      claimForm.replaceChildren(
+        makeClaimElement("h2", "font-semibold text-on-surface", "Ownership claim in progress"),
+        makeClaimElement("p", "text-sm text-secondary-text", `Current claim status: ${String(existingClaim.status).replaceAll("_", " ")}. No additional claim can be submitted while this request is open.`),
+      );
+    }
+    claimForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (claimAlreadyActive) return;
+      claimButton.disabled = true;
+      try {
+        const response = await apiRequest(
+          canResubmit ? `/api/business/claims/${encodeURIComponent(existingClaim.id)}` : "/api/business/claims",
+          {
+          method: canResubmit ? "PATCH" : "POST",
+          body: JSON.stringify({
+            companyId: business.id,
+            workspaceId: session.activeWorkspaceId,
+            businessRelationship: relationshipInput.value.trim(),
+          }),
+        });
+        let message = `Claim request ${response.claim.id} submitted for review. Your business is not yet claimed or verified.`;
+        let uploadFailed = false;
+        const file = claimEvidenceInput.files?.[0];
+        if (file) {
+          try {
+            await uploadBusinessEvidence(session.activeWorkspaceId, "business_claim", response.claim.id, file);
+            message += " Supporting evidence was securely stored and scanned.";
+          } catch (uploadError) {
+            uploadFailed = true;
+            message += ` The claim was submitted, but its evidence was not stored: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`;
+          }
+        }
+        setClaimStatus(status, message, uploadFailed);
+        claimForm.reset();
+      } catch (error) {
+        setClaimStatus(status, error.message || "The ownership claim could not be submitted.", true);
+      } finally {
+        claimButton.disabled = false;
+      }
+    });
+
+    const verificationForm = makeClaimElement("form", "grid gap-3 rounded-lg border border-border bg-surface p-5");
+    verificationForm.append(
+      makeClaimElement("h2", "font-semibold text-on-surface", "Business identity verification"),
+      makeClaimElement("p", "text-sm text-secondary-text", "Identity verification is separate from ownership claims, purchase verification and reputation. Requests remain pending until evidence is independently reviewed."),
+    );
+    const methodLabel = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Request type");
+    const methodSelect = makeClaimElement("select", "rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+    [["email", "Business email review"], ["domain", "Website domain review"],
+      ["document", "Business registration document"], ["gstin", "GSTIN with supporting document"]]
+      .forEach(([value, label]) => {
+      const option = makeClaimElement("option", "", label);
+      option.value = value;
+      methodSelect.append(option);
+    });
+    methodLabel.append(methodSelect);
+    const referenceLabel = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Email, website domain, GSTIN, or registration reference");
+    const referenceInput = makeClaimElement("input", "rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+    referenceInput.required = true;
+    referenceInput.maxLength = 254;
+    referenceLabel.append(referenceInput);
+    const verificationEvidenceLabel = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Supporting business evidence (optional)");
+    const verificationEvidenceInput = makeClaimElement("input", "rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+    verificationEvidenceInput.type = "file";
+    verificationEvidenceInput.accept = "application/pdf,image/jpeg,image/png";
+    verificationEvidenceLabel.append(verificationEvidenceInput);
+    const verificationButton = makeClaimElement("button", "w-fit rounded border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-on-surface", "Submit verification request");
+    verificationButton.type = "submit";
+    verificationForm.append(
+      makeClaimElement("p", "text-xs text-secondary-text", "Private PDF, JPEG, or PNG · 10 MB maximum · scanned before secure storage."),
+      methodLabel,
+      referenceLabel,
+      verificationEvidenceLabel,
+      verificationButton,
+    );
+    verificationForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (["document", "gstin"].includes(methodSelect.value) && !verificationEvidenceInput.files?.length) {
+        setClaimStatus(status, "Attach the requested business document before submitting this verification request.", true);
+        return;
+      }
+      verificationButton.disabled = true;
+      try {
+        const response = await apiRequest(`/api/workspaces/${encodeURIComponent(session.activeWorkspaceId)}/business-verifications`, {
+          method: "POST",
+          body: JSON.stringify({ method: methodSelect.value, reference: referenceInput.value.trim() }),
+        });
+        let message = "Verification request submitted. No verification code was sent and no verification result has been recorded.";
+        let uploadFailed = false;
+        const file = verificationEvidenceInput.files?.[0];
+        if (file) {
+          try {
+            await uploadBusinessEvidence(
+              session.activeWorkspaceId,
+              "business_verification",
+              response.verification.id,
+              file,
+            );
+            message += " Supporting evidence was securely stored and scanned; identity status remains pending review.";
+          } catch (uploadError) {
+            uploadFailed = true;
+            message += ` The verification request was submitted, but its evidence was not stored: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`;
+          }
+        }
+        setClaimStatus(status, message, uploadFailed);
+        verificationForm.reset();
+      } catch (error) {
+        setClaimStatus(status, error.message || "The verification request could not be submitted.", true);
+      } finally {
+        verificationButton.disabled = false;
+      }
+    });
+    content.append(status, claimForm, verificationForm);
+    try {
+      const currentVerifications = await apiRequest(
+        `/api/workspaces/${encodeURIComponent(session.activeWorkspaceId)}/business-verifications`,
+      );
+      (Array.isArray(currentVerifications.verifications) ? currentVerifications.verifications : []).forEach((verification) => {
+        const card = makeClaimElement("section", "grid gap-3 rounded-lg border border-border bg-surface p-4");
+        card.append(makeClaimElement(
+          "h3",
+          "font-semibold text-on-surface",
+          `${verification.method} verification · ${String(verification.status).replaceAll("_", " ")}`,
+        ));
+        if (verification.information_requested) {
+          card.append(makeClaimElement(
+            "p",
+            "text-sm text-secondary-text",
+            `Additional information requested: ${verification.information_requested}`,
+          ));
+          const form = makeClaimElement("form", "grid gap-3");
+          const label = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Updated business email or domain");
+          const reference = makeClaimElement("input", "rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+          reference.required = true;
+          reference.maxLength = 254;
+          label.append(reference);
+          const submit = makeClaimElement("button", "w-fit rounded border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-on-surface", "Resubmit details");
+          submit.type = "submit";
+          form.append(label, submit);
+          form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+              await apiRequest(
+                `/api/workspaces/${encodeURIComponent(session.activeWorkspaceId)}/business-verifications/${encodeURIComponent(verification.id)}`,
+                { method: "PATCH", body: JSON.stringify({ reference: reference.value.trim() }) },
+              );
+              setClaimStatus(status, "Updated verification details submitted. No verification result has been recorded.");
+              form.reset();
+            } catch (error) {
+              setClaimStatus(status, error.message || "Verification details could not be updated.", true);
+            } finally {
+              submit.disabled = false;
+            }
+          });
+          card.append(form);
+        }
+        content.append(card);
+      });
+    } catch (error) {
+      verificationForm.append(makeClaimElement(
+        "p",
+        "text-sm text-secondary-text",
+        error.message || "Existing verification requests could not be loaded.",
+      ));
+    }
+    ownershipMain.append(content);
+  }
+
   async function initializeSession() {
     try {
       const result = await apiRequest("/api/session");
@@ -5789,8 +6257,8 @@
         location.replace("/screens/business_overview_dashboard.html");
         return;
       }
+      if (authenticated) window.veritySession = result;
       if (authenticated && result.user?.name) {
-        window.veritySession = result;
         document.querySelectorAll("#profile-btn, [data-current-user-name]").forEach((element) => {
           if (element.id === "profile-btn") element.setAttribute("aria-label", result.user.name);
           else element.textContent = result.user.name;
@@ -5850,5 +6318,5 @@
     }
   }
 
-  void initializeSession();
+  void initializeSession().finally(initializeBusinessClaimWorkflows);
 })();

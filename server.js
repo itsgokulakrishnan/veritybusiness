@@ -5,12 +5,27 @@ const crypto = require("node:crypto");
 const { Pool } = require("pg");
 const QRCode = require("qrcode");
 const { databaseUrlFromEnv } = require("./lib/database-url");
+const { isBusinessWorkspaceAccessible } = require("./lib/workspace-access");
 const { handleCollectionApi } = require("./lib/collection-api");
 const { providerStatus } = require("./lib/review-messaging");
 const { getAnalyticsData, reportDataForType } = require("./lib/analytics");
 const { toCsv, toPdf } = require("./lib/analytics-export");
 const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
 const { processReviewAutomations } = require("./lib/review-automation-worker");
+const {
+  assertEvidenceStorageEnabled,
+  checkR2Buckets,
+  deletePrivateObject,
+  getObjectMetadata,
+  promoteStagedObject,
+  readPrivateObject,
+  signStagedUpload,
+} = require("./lib/r2-storage");
+const { pingClamAv, scanBuffer } = require("./lib/clamav");
+const {
+  sanitizeFileName,
+  validatePrivateEvidence,
+} = require("./lib/evidence-validation");
 const {
   handleCatalogRequest,
   normalizeEmail,
@@ -261,7 +276,7 @@ async function requireWorkspaceAccess(database, userId, workspaceId, allowedRole
     [workspaceId, userId],
   );
   const workspace = result.rows[0];
-  if (!workspace || workspace.membership_status !== "active" || workspace.status === "deleted") return null;
+  if (!workspace || !isBusinessWorkspaceAccessible(workspace.status, workspace.membership_status)) return null;
   if (allowedRoles && !allowedRoles.includes(workspace.role)) return null;
   return workspace;
 }
@@ -274,9 +289,17 @@ async function requireWorkspacePermission(database, userId, workspaceId, permiss
      WHERE m.workspace_id = $1
        AND m.user_id = $2
        AND m.status = 'active'
-       AND w.status <> 'deleted'
+       AND w.status = 'active'
+       AND NOT EXISTS (
+         SELECT 1
+         FROM platform_admin_workspace_restrictions restriction
+         WHERE restriction.workspace_id = w.id
+           AND restriction.permission = $3
+           AND restriction.revoked_at IS NULL
+           AND (restriction.expires_at IS NULL OR restriction.expires_at > now())
+       )
      LIMIT 1`,
-    [workspaceId, userId],
+    [workspaceId, userId, permission],
   );
   if (!result.rowCount) return null;
   const permissionResult = await database.query(
@@ -300,7 +323,7 @@ async function resolveActiveWorkspace(database, userId, requestedWorkspaceId) {
      JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = $1
      WHERE a.user_id = $1
        AND m.status = 'active'
-       AND w.status <> 'deleted'
+       AND w.status = 'active'
      LIMIT 1`,
     [userId],
   );
@@ -312,7 +335,7 @@ async function resolveActiveWorkspace(database, userId, requestedWorkspaceId) {
      JOIN business_workspaces w ON w.id = m.workspace_id
      WHERE m.user_id = $1
        AND m.status = 'active'
-       AND w.status <> 'deleted'
+       AND w.status = 'active'
      ORDER BY w.created_at, w.id
      LIMIT 1`,
     [userId],
@@ -757,7 +780,7 @@ async function handleApi(request, response, pathname, search) {
          JOIN workspace_memberships m ON m.workspace_id = w.id
          WHERE m.user_id = $1
            AND m.status = 'active'
-           AND w.status <> 'deleted'
+           AND w.status = 'active'
          ORDER BY w.created_at, w.id`,
         [session.user.id],
       );
@@ -849,7 +872,7 @@ async function handleApi(request, response, pathname, search) {
                   m.role, m.status AS membership_status
            FROM business_workspaces w
            JOIN workspace_memberships m ON m.workspace_id = w.id
-           WHERE m.user_id = $1 AND m.status = 'active' AND w.status <> 'deleted'
+           WHERE m.user_id = $1 AND m.status = 'active' AND w.status = 'active'
            ORDER BY w.updated_at DESC`,
           [session.user.id],
         );
@@ -919,6 +942,799 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
+  if (pathname === "/api/public/business-listings" && request.method === "GET") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Business listings are temporarily unavailable." });
+      return;
+    }
+    const query = new URL(request.url, "http://localhost").searchParams;
+    const term = (query.get("q") || "").trim().slice(0, 100);
+    if (term.length < 2) {
+      sendJson(response, 400, { error: "Enter at least two characters to search business listings." });
+      return;
+    }
+    try {
+      const result = await pool.query(
+        `SELECT id, slug, name, domain, category, city, location, rating, review_count,
+                (claimed OR workspace_id IS NOT NULL) AS claimed, listing_status
+         FROM public.companies
+         WHERE is_sample = false AND listing_status = 'published'
+           AND (name ILIKE $1 OR domain ILIKE $1 OR city ILIKE $1 OR id::text = $2)
+         ORDER BY CASE WHEN lower(name) = lower($3) THEN 0 ELSE 1 END, name
+         LIMIT 25`,
+        [`%${term}%`, term, term],
+      );
+      sendJson(response, 200, { businesses: result.rows });
+    } catch (error) {
+      console.error("Business listing search failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business listings could not be searched." });
+    }
+    return;
+  }
+
+  const evidenceUploadMatch = pathname.match(/^\/api\/business\/evidence\/([^/]+)(?:\/complete)?$/);
+  if (pathname === "/api/business/evidence/status" && request.method === "GET") {
+    let ready = false;
+    try {
+      await checkR2Buckets();
+      const scannerReady = await pingClamAv();
+      ready = process.env.VERITY_EVIDENCE_STORAGE_READY === "true" && scannerReady;
+    } catch (error) {
+      console.error("Evidence storage health check failed:", error.code || error.message);
+    }
+    sendJson(response, 200, { ready });
+    return;
+  }
+  if (pathname === "/api/business/evidence/upload-url" && request.method === "POST") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Secure evidence uploads are unavailable." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to upload business evidence." });
+        return;
+      }
+      if (process.env.VERITY_EVIDENCE_STORAGE_READY !== "true") {
+        sendJson(response, 503, { error: "Secure evidence storage has not passed its deployment health check." });
+        return;
+      }
+      await checkR2Buckets();
+      if (!(await pingClamAv())) {
+        sendJson(response, 503, { error: "The malware scanner is unavailable. No evidence upload was accepted." });
+        return;
+      }
+      assertEvidenceStorageEnabled();
+      const body = await readJson(request);
+      const kind = [
+        "business_claim", "business_verification", "invoice", "receipt",
+      ].includes(body.kind) ? body.kind : "";
+      const recordId = typeof body.recordId === "string" || typeof body.recordId === "number"
+        ? String(body.recordId)
+        : "";
+      const mediaType = typeof body.mediaType === "string" ? body.mediaType : "";
+      const byteSize = Number(body.byteSize);
+      const fileName = sanitizeFileName(body.fileName);
+      const retentionDays = Number(process.env.VERITY_EVIDENCE_RETENTION_DAYS);
+      if (!kind || !/^\d+$/.test(recordId) ||
+          !Number.isInteger(byteSize) || byteSize < 1 || byteSize > 10 * 1024 * 1024 ||
+          !["application/pdf", "image/jpeg", "image/png"].includes(mediaType) ||
+          !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+        sendJson(response, 400, { error: "Provide a valid evidence type, request, file, and configured retention policy." });
+        return;
+      }
+      const workspaceId = new URL(request.url, "http://localhost").searchParams.get("workspaceId") || "";
+      if (!/^\d+$/.test(workspaceId) ||
+          !(await requireWorkspacePermission(pool, session.user.id, workspaceId, "workspace.manage"))) {
+        sendJson(response, 403, { error: "An authorized business workspace administrator is required." });
+        return;
+      }
+      const record = kind === "business_claim"
+        ? await pool.query(
+            `SELECT id FROM public.business_claims
+             WHERE id = $1 AND workspace_id = $2 AND requester_user_id = $3
+               AND status IN ('submitted', 'under_review', 'resubmitted', 'information_requested', 'disputed')`,
+            [recordId, workspaceId, session.user.id],
+          )
+        : kind === "business_verification"
+          ? await pool.query(
+            `SELECT id FROM public.business_verifications
+             WHERE id = $1 AND workspace_id = $2
+               AND status IN ('submitted', 'under_review', 'resubmitted', 'information_requested')`,
+            [recordId, workspaceId],
+          )
+          : await pool.query(
+            `SELECT id FROM public.billing_records_phase8
+             WHERE id = $1 AND workspace_id = $2`,
+            [recordId, workspaceId],
+          );
+      if (!record.rowCount) {
+        sendJson(response, 404, { error: "The active business request was not found." });
+        return;
+      }
+      const id = crypto.randomUUID();
+      const stagingKey = `staging/business/${id}`;
+      const linkColumn = kind === "business_claim" ? "business_claim_id"
+        : kind === "business_verification" ? "business_verification_id" : "billing_record_id";
+      const inserted = await pool.query(
+        `INSERT INTO public.platform_evidence_objects
+           (id, evidence_kind, workspace_id, ${linkColumn}, staging_key,
+            upload_url_expires_at, file_name, media_type, byte_size, created_by)
+         VALUES ($1, $2, $3, $4, $5, now() + interval '60 seconds', $6, $7, $8, $9)
+         RETURNING id`,
+        [id, kind, workspaceId, recordId, stagingKey, fileName, mediaType, byteSize, session.user.id],
+      );
+      const uploadUrl = await signStagedUpload(stagingKey, mediaType, byteSize);
+      await pool.query(
+        `INSERT INTO public.platform_evidence_access_logs
+           (evidence_id, actor_kind, actor_user_id, action, outcome)
+         VALUES ($1, 'business', $2, 'upload', 'success')`,
+        [inserted.rows[0].id, session.user.id],
+      );
+      sendJson(response, 201, {
+        evidenceId: inserted.rows[0].id,
+        uploadUrl,
+        expiresIn: 60,
+        requiredHeaders: { "Content-Type": mediaType },
+      });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business evidence upload initialization failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Secure evidence upload could not be initialized." });
+    }
+    return;
+  }
+  if (evidenceUploadMatch && evidenceUploadMatch[0].endsWith("/complete") && request.method === "POST") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Secure evidence uploads are unavailable." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    const evidenceId = evidenceUploadMatch[1];
+    if (!/^[0-9a-f-]{36}$/i.test(evidenceId)) {
+      sendJson(response, 400, { error: "Invalid evidence identifier." });
+      return;
+    }
+    let evidence;
+    let session;
+    let promotedKey;
+    try {
+      session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to complete this evidence upload." });
+        return;
+      }
+      if (process.env.VERITY_EVIDENCE_STORAGE_READY !== "true") {
+        sendJson(response, 503, { error: "Secure evidence storage has not passed its deployment health check." });
+        return;
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await client.query(
+          `SELECT id, workspace_id, staging_key, file_name, media_type, byte_size,
+                  storage_status, created_by
+           FROM public.platform_evidence_objects
+           WHERE id = $1 FOR UPDATE`,
+          [evidenceId],
+        );
+        evidence = result.rows[0];
+        if (!evidence || evidence.created_by !== session.user.id ||
+            !(await requireWorkspacePermission(pool, session.user.id, String(evidence.workspace_id), "workspace.manage"))) {
+          await client.query("ROLLBACK");
+          sendJson(response, 404, { error: "Evidence upload not found." });
+          return;
+        }
+        if (evidence.storage_status !== "awaiting_upload" || !evidence.staging_key) {
+          await client.query("ROLLBACK");
+          sendJson(response, 409, { error: "This evidence upload is no longer awaiting completion." });
+          return;
+        }
+        await client.query(
+          `UPDATE public.platform_evidence_objects
+           SET storage_status = 'scanning', updated_at = now() WHERE id = $1`,
+          [evidenceId],
+        );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      const initialMetadata = await getObjectMetadata(evidence.staging_key);
+      if (!Number.isInteger(initialMetadata.contentLength) || initialMetadata.contentLength < 1 ||
+          initialMetadata.contentLength > 10 * 1024 * 1024 ||
+          initialMetadata.contentType !== evidence.media_type) {
+        throw new Error("Uploaded file metadata is invalid.");
+      }
+      const content = await readPrivateObject(evidence.staging_key, 10 * 1024 * 1024);
+      validatePrivateEvidence(content, evidence.media_type);
+      const scan = await scanBuffer(content);
+      const finalMetadata = await getObjectMetadata(evidence.staging_key);
+      if (initialMetadata.etag !== finalMetadata.etag || !scan.clean) {
+        await pool.query(
+          `UPDATE public.platform_evidence_objects
+           SET scan_status = $2, storage_status = 'rejected', scanned_at = now(), updated_at = now()
+           WHERE id = $1`,
+          [evidenceId, scan.clean ? "error" : "infected"],
+        );
+        await pool.query(
+          `INSERT INTO public.platform_evidence_access_logs
+             (evidence_id, actor_kind, actor_user_id, action, outcome, reason)
+           VALUES ($1, 'business', $2, 'scan_rejected', 'denied', $3)`,
+          [evidenceId, session.user.id, scan.clean ? "The staged object changed during scanning." : "Malware was detected."],
+        );
+        sendJson(response, 422, { error: "Evidence was rejected because it changed during scanning or failed the malware scan." });
+        return;
+      }
+      const hash = crypto.createHash("sha256").update(content).digest("hex");
+      promotedKey = `evidence/business/${evidenceId}`;
+      await promoteStagedObject(evidence.staging_key, promotedKey, false);
+      const promoted = await readPrivateObject(promotedKey, 10 * 1024 * 1024);
+      if (crypto.createHash("sha256").update(promoted).digest("hex") !== hash) {
+        await deletePrivateObject(promotedKey);
+        promotedKey = undefined;
+        throw new Error("The promoted evidence object did not match the scanned file.");
+      }
+      const retentionDays = Number(process.env.VERITY_EVIDENCE_RETENTION_DAYS);
+      const finalizationClient = await pool.connect();
+      try {
+        await finalizationClient.query("BEGIN");
+        const updated = await finalizationClient.query(
+          `UPDATE public.platform_evidence_objects
+           SET object_key = $2, staging_key = NULL, upload_url_expires_at = NULL,
+               byte_size = $3, sha256 = $4, scan_status = 'clean',
+               storage_status = 'available',
+               retention_expires_at = now() + ($5::int * interval '1 day'),
+               scanned_at = now(), updated_at = now()
+           WHERE id = $1 AND storage_status = 'scanning'`,
+          [evidenceId, promotedKey, promoted.length, hash, retentionDays],
+        );
+        if (updated.rowCount !== 1) throw new Error("The evidence record changed before finalization.");
+        await finalizationClient.query(
+          `INSERT INTO public.platform_evidence_access_logs
+             (evidence_id, actor_kind, actor_user_id, action, outcome)
+           VALUES ($1, 'business', $2, 'scan_clean', 'success')`,
+          [evidenceId, session.user.id],
+        );
+        await finalizationClient.query("COMMIT");
+      } catch (error) {
+        await finalizationClient.query("ROLLBACK");
+        throw error;
+      } finally {
+        finalizationClient.release();
+      }
+      await deletePrivateObject(evidence.staging_key).catch((cleanupError) => {
+        console.error("Scanned staging object cleanup failed; configured R2 lifecycle will remove it:", cleanupError.code || cleanupError.message);
+      });
+      sendJson(response, 200, { uploaded: true, evidenceId });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      if (evidence) {
+        if (promotedKey) {
+          await deletePrivateObject(promotedKey).catch((cleanupError) => {
+            console.error("Failed evidence promotion cleanup failed:", cleanupError.code || cleanupError.message);
+          });
+        }
+        await pool.query(
+          `UPDATE public.platform_evidence_objects
+           SET storage_status = 'rejected', scan_status = 'error', updated_at = now()
+           WHERE id = $1 AND storage_status = 'scanning'`,
+          [evidenceId],
+        ).catch((cleanupError) => {
+          console.error("Evidence failure state could not be recorded:", cleanupError.code || cleanupError.message);
+        });
+        await pool.query(
+          `INSERT INTO public.platform_evidence_access_logs
+             (evidence_id, actor_kind, actor_user_id, action, outcome, reason)
+           VALUES ($1, 'business', $2, 'scan_rejected', 'failure', 'Upload validation or scanning failed.')`,
+          [evidenceId, session?.user?.id || null],
+        ).catch((logError) => {
+          console.error("Evidence failure audit could not be recorded:", logError.code || logError.message);
+        });
+      }
+      console.error("Business evidence completion failed:", error.code || error.message);
+      sendJson(response, 422, { error: "The evidence upload failed validation or scanning." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/business/claims" && ["GET", "POST"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Business claims are temporarily unavailable." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to submit a business claim." });
+        return;
+      }
+      if (request.method === "GET") {
+        const companyId = new URL(request.url, "http://localhost").searchParams.get("companyId") || "";
+        if (!/^\d+$/.test(companyId)) {
+          sendJson(response, 400, { error: "A business identifier is required." });
+          return;
+        }
+        const active = await resolveActiveWorkspace(pool, session.user.id);
+        if (!active) {
+          sendJson(response, 403, { error: "Select an active business workspace to view ownership claims." });
+          return;
+        }
+        const claim = await pool.query(
+          `SELECT id, status, information_requested, decision_reason, created_at, updated_at
+           FROM public.business_claims
+           WHERE company_id = $1 AND workspace_id = $2
+           ORDER BY created_at DESC LIMIT 1`,
+          [companyId, active.workspaceId],
+        );
+        sendJson(response, 200, { claim: claim.rows[0] || null });
+        return;
+      }
+      const body = await readJson(request);
+      const companyId = typeof body.companyId === "string" || typeof body.companyId === "number"
+        ? String(body.companyId)
+        : "";
+      const workspaceId = typeof body.workspaceId === "string" || typeof body.workspaceId === "number"
+        ? String(body.workspaceId)
+        : "";
+      const relationship = typeof body.businessRelationship === "string"
+        ? body.businessRelationship.trim()
+        : "";
+      if (!/^\d+$/.test(companyId) || !/^\d+$/.test(workspaceId) ||
+          relationship.length < 3 || relationship.length > 300) {
+        sendJson(response, 400, { error: "Select a business and describe your relationship to it." });
+        return;
+      }
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId, ["owner", "admin"]);
+      if (!workspace) {
+        sendJson(response, 403, { error: "An active business owner or administrator must submit the claim." });
+        return;
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const company = await client.query(
+          `SELECT id, slug, name, claimed, workspace_id FROM public.companies
+           WHERE id = $1 AND is_sample = false AND listing_status = 'published'
+           FOR UPDATE`,
+          [companyId],
+        );
+        if (!company.rowCount) {
+          await client.query("ROLLBACK");
+          sendJson(response, 404, { error: "The public business listing was not found." });
+          return;
+        }
+        if (company.rows[0].claimed || company.rows[0].workspace_id) {
+          await client.query("ROLLBACK");
+          sendJson(response, 409, { error: "This business listing is already claimed." });
+          return;
+        }
+        const duplicate = await client.query(
+          `SELECT id FROM public.business_claims
+           WHERE company_id = $1 AND requester_user_id = $2
+             AND status IN ('submitted', 'under_review', 'resubmitted', 'information_requested', 'disputed')`,
+          [companyId, session.user.id],
+        );
+        if (duplicate.rowCount) {
+          await client.query("ROLLBACK");
+          sendJson(response, 409, { error: "You already have an open claim for this business." });
+          return;
+        }
+        const inserted = await client.query(
+          `INSERT INTO public.business_claims
+             (workspace_id, requester_user_id, listing_name, listing_reference,
+              company_id, claimant_name, claimant_email, business_relationship, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'submitted')
+           RETURNING id, status, created_at`,
+          [
+            workspaceId, session.user.id, company.rows[0].name, company.rows[0].slug,
+            companyId, String(session.user.name || "").slice(0, 160),
+            String(session.user.email || "").slice(0, 254).toLowerCase(), relationship,
+          ],
+        );
+        await client.query(
+          `INSERT INTO public.business_claim_history
+             (claim_id, actor_user_id, event_type, from_status, to_status, reason)
+           VALUES ($1, $2, 'submitted', NULL, 'submitted', $3)`,
+          [inserted.rows[0].id, session.user.id, "Business owner submitted an ownership claim."],
+        );
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "business.claim.submit",
+          resource: "business_claim",
+          resourceId: inserted.rows[0].id,
+          metadata: { companyId: Number(companyId) },
+        });
+        await client.query("COMMIT");
+        sendJson(response, 201, { claim: inserted.rows[0] });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business claim submission failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business claim could not be submitted." });
+    }
+    return;
+  }
+
+  const claimResubmissionMatch = pathname.match(/^\/api\/business\/claims\/(\d+)$/);
+  if (claimResubmissionMatch && request.method === "PATCH") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Business claims are temporarily unavailable." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to update a business claim." });
+        return;
+      }
+      const body = await readJson(request);
+      const workspaceId = typeof body.workspaceId === "string" || typeof body.workspaceId === "number"
+        ? String(body.workspaceId)
+        : "";
+      const relationship = typeof body.businessRelationship === "string"
+        ? body.businessRelationship.trim()
+        : "";
+      if (!/^\d+$/.test(workspaceId) || relationship.length < 3 || relationship.length > 300) {
+        sendJson(response, 400, { error: "Provide a valid workspace and business relationship." });
+        return;
+      }
+      const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId, ["owner", "admin"]);
+      if (!workspace) {
+        sendJson(response, 403, { error: "An active business owner or administrator must update this claim." });
+        return;
+      }
+      const claim = await withDatabaseTransaction(pool, async (client) => {
+        const current = await client.query(
+          `SELECT id, status FROM public.business_claims
+           WHERE id = $1 AND workspace_id = $2 FOR UPDATE`,
+          [claimResubmissionMatch[1], workspaceId],
+        );
+        if (!current.rowCount || current.rows[0].status !== "information_requested") {
+          throw Object.assign(new Error("This claim is not awaiting additional information."), { status: 409 });
+        }
+        const updated = await client.query(
+          `UPDATE public.business_claims
+           SET status = 'resubmitted', business_relationship = $1,
+               information_requested = NULL, updated_at = now()
+           WHERE id = $2 RETURNING id, status, updated_at`,
+          [relationship, claimResubmissionMatch[1]],
+        );
+        await client.query(
+          `INSERT INTO public.business_claim_history
+             (claim_id, actor_user_id, event_type, from_status, to_status, reason)
+           VALUES ($1, $2, 'resubmitted', 'information_requested', 'resubmitted', $3)`,
+          [claimResubmissionMatch[1], session.user.id, "Claimant supplied requested information."],
+        );
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "business.claim.resubmit",
+          resource: "business_claim",
+          resourceId: claimResubmissionMatch[1],
+        });
+        return updated.rows[0];
+      });
+      sendJson(response, 200, { claim });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business claim update failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business claim could not be updated." });
+    }
+    return;
+  }
+
+  const verificationSubmissionMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/business-verifications(?:\/(\d+))?$/);
+  if (verificationSubmissionMatch && ["GET", "POST", "PATCH"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Business verification is temporarily unavailable." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to submit business verification." });
+        return;
+      }
+      const workspaceId = verificationSubmissionMatch[1];
+      if (request.method === "GET") {
+        const workspace = await requireWorkspaceAccess(pool, session.user.id, workspaceId);
+        if (!workspace) {
+          sendJson(response, 403, { error: "You do not have access to this active workspace." });
+          return;
+        }
+        const verifications = await pool.query(
+          `SELECT id, method, status, rejection_reason, decision_reason,
+                  information_requested, created_at, updated_at, reviewed_at, expires_at
+           FROM public.business_verifications
+           WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 50`,
+          [workspaceId],
+        );
+        sendJson(response, 200, { verifications: verifications.rows });
+        return;
+      }
+      const permission = await requireWorkspacePermission(
+        pool, session.user.id, workspaceId, "workspace.manage",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "Only an authorized workspace administrator can submit verification." });
+        return;
+      }
+      if (request.method === "PATCH") {
+        const body = await readJson(request);
+        const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+        if (!verificationSubmissionMatch[2] || reference.length < 3 || reference.length > 254) {
+          sendJson(response, 400, { error: "Provide a valid verification request and updated email or domain." });
+          return;
+        }
+        const updated = await withDatabaseTransaction(pool, async (client) => {
+          const current = await client.query(
+            `SELECT id, method, status FROM public.business_verifications
+             WHERE id = $1 AND workspace_id = $2 FOR UPDATE`,
+            [verificationSubmissionMatch[2], workspaceId],
+          );
+          if (!current.rowCount || current.rows[0].status !== "information_requested") {
+            throw Object.assign(new Error("This verification request is not awaiting more information."), { status: 409 });
+          }
+          const method = current.rows[0].method;
+          if (method === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reference)) {
+            throw Object.assign(new Error("Provide a valid business email address."), { status: 400 });
+          }
+          if (method === "domain" && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(reference)) {
+            throw Object.assign(new Error("Provide a valid business website domain."), { status: 400 });
+          }
+          const result = await client.query(
+            `UPDATE public.business_verifications
+             SET status = 'resubmitted', payload = jsonb_set(payload, '{reference}', to_jsonb($1::text)),
+                 information_requested = NULL, updated_at = now()
+             WHERE id = $2 RETURNING id, method, status, updated_at`,
+            [reference.toLowerCase(), verificationSubmissionMatch[2]],
+          );
+          await client.query(
+            `INSERT INTO public.business_verification_history
+               (verification_id, actor_user_id, event_type, from_status, to_status, reason)
+             VALUES ($1, $2, 'resubmitted', 'information_requested', 'resubmitted', $3)`,
+            [verificationSubmissionMatch[2], session.user.id, "Business updated requested verification details."],
+          );
+          await writeAudit(client, {
+            workspaceId,
+            actorUserId: session.user.id,
+            action: "business.verification.resubmit",
+            resource: "business_verification",
+            resourceId: verificationSubmissionMatch[2],
+            metadata: { method },
+          });
+          return result.rows[0];
+        });
+        sendJson(response, 200, { verification: updated });
+        return;
+      }
+      if (verificationSubmissionMatch[2]) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const method = typeof body.method === "string" ? body.method : "";
+      const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+      if (!["email", "domain", "document", "gstin"].includes(method)) {
+        sendJson(response, 400, { error: "Choose an available business identity verification method." });
+        return;
+      }
+      if (reference.length < 3 || reference.length > 254) {
+        sendJson(response, 400, { error: "Provide a valid verification reference." });
+        return;
+      }
+      if (method === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reference)) {
+        sendJson(response, 400, { error: "Provide a valid business email address." });
+        return;
+      }
+      if (method === "domain" && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(reference)) {
+        sendJson(response, 400, { error: "Provide a valid business website domain." });
+        return;
+      }
+      if (method === "gstin" && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i.test(reference)) {
+        sendJson(response, 400, { error: "Provide a GSTIN in the expected 15-character format. No external GST check is performed." });
+        return;
+      }
+      const created = await withDatabaseTransaction(pool, async (client) => {
+        await client.query(
+          `SELECT id FROM public.business_workspaces WHERE id = $1 FOR UPDATE`,
+          [workspaceId],
+        );
+        const pending = await client.query(
+          `SELECT id FROM public.business_verifications
+           WHERE workspace_id = $1 AND method = $2
+             AND status IN ('pending', 'submitted', 'under_review', 'information_requested', 'resubmitted')
+           LIMIT 1`,
+          [workspaceId, method],
+        );
+        if (pending.rowCount) {
+          throw Object.assign(new Error("A request for this verification method is already being reviewed."), { status: 409 });
+        }
+        const inserted = await client.query(
+          `INSERT INTO public.business_verifications (workspace_id, method, status, payload)
+           VALUES ($1, $2, 'submitted', $3::jsonb)
+           RETURNING id, method, status, created_at`,
+          [workspaceId, method, JSON.stringify({ reference: reference.toLowerCase() })],
+        );
+        await client.query(
+          `INSERT INTO public.business_verification_history
+             (verification_id, actor_user_id, event_type, from_status, to_status, reason)
+           VALUES ($1, $2, 'submitted', NULL, 'submitted', $3)`,
+          [inserted.rows[0].id, session.user.id, "Business submitted an identity verification request."],
+        );
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "business.verification.submit",
+          resource: "business_verification",
+          resourceId: inserted.rows[0].id,
+          metadata: { method },
+        });
+        return inserted.rows[0];
+      });
+      sendJson(response, 201, {
+        verification: created,
+        proofVerified: false,
+        notice: "This request is pending review. Submitting a request does not verify the business.",
+      });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business verification submission failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business verification request could not be submitted." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/business/account-appeals" && ["GET", "POST"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Account appeals are temporarily unavailable." });
+      return;
+    }
+    if (request.method === "POST" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage an account appeal." });
+        return;
+      }
+      if (request.method === "GET") {
+        const appeals = await pool.query(
+          `SELECT workspace.id AS workspace_id, workspace.name AS workspace_name,
+                  workspace.status AS account_status, appeal.id AS appeal_id,
+                  appeal.status AS appeal_status, appeal.reason, appeal.decision_reason,
+                  appeal.created_at
+           FROM public.business_workspaces workspace
+           JOIN public.workspace_memberships membership
+             ON membership.workspace_id = workspace.id
+           LEFT JOIN LATERAL (
+             SELECT id, status, reason, decision_reason, created_at
+             FROM public.business_account_appeals
+             WHERE workspace_id = workspace.id
+             ORDER BY created_at DESC LIMIT 1
+           ) appeal ON true
+           WHERE workspace.owner_user_id = $1
+             AND membership.user_id = $1 AND membership.role = 'owner'
+             AND membership.status = 'active'
+             AND workspace.status IN ('suspended', 'archived')
+           ORDER BY workspace.updated_at DESC`,
+          [session.user.id],
+        );
+        sendJson(response, 200, { appeals: appeals.rows });
+        return;
+      }
+      const body = await readJson(request);
+      const workspaceId = typeof body.workspaceId === "string" || typeof body.workspaceId === "number"
+        ? String(body.workspaceId)
+        : "";
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      if (!/^\d+$/.test(workspaceId) || reason.length < 10 || reason.length > 2000) {
+        sendJson(response, 400, { error: "Provide an account and an appeal reason between 10 and 2,000 characters." });
+        return;
+      }
+      const appeal = await withDatabaseTransaction(pool, async (client) => {
+        const workspace = await client.query(
+          `SELECT workspace.id, workspace.status
+           FROM public.business_workspaces workspace
+           JOIN public.workspace_memberships membership ON membership.workspace_id = workspace.id
+           WHERE workspace.id = $1 AND workspace.owner_user_id = $2
+             AND membership.user_id = $2 AND membership.role = 'owner'
+             AND membership.status = 'active'
+             AND workspace.status IN ('suspended', 'archived')
+           FOR UPDATE OF workspace`,
+          [workspaceId, session.user.id],
+        );
+        if (!workspace.rowCount) {
+          throw Object.assign(new Error("No appealable business account was found."), { status: 404 });
+        }
+        const open = await client.query(
+          `SELECT id FROM public.business_account_appeals
+           WHERE workspace_id = $1 AND status IN ('submitted', 'under_review')
+           LIMIT 1`,
+          [workspaceId],
+        );
+        if (open.rowCount) {
+          throw Object.assign(new Error("An account appeal is already under review."), { status: 409 });
+        }
+        const inserted = await client.query(
+          `INSERT INTO public.business_account_appeals
+             (workspace_id, requester_user_id, reason, status)
+           VALUES ($1, $2, $3, 'submitted') RETURNING id, status, created_at`,
+          [workspaceId, session.user.id, reason],
+        );
+        await client.query(
+          `INSERT INTO public.business_account_appeal_history
+             (appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+           VALUES ($1, $2, 'submitted', NULL, 'submitted', $3)`,
+          [inserted.rows[0].id, session.user.id, reason],
+        );
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "business.account_appeal.submit",
+          resource: "business_account_appeal",
+          resourceId: inserted.rows[0].id,
+        });
+        return inserted.rows[0];
+      });
+      sendJson(response, 201, { appeal });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business account appeal failed:", error.code || error.message);
+      sendJson(response, 503, { error: "The account appeal could not be processed." });
+    }
+    return;
+  }
+
   const publicProfileMatch = pathname.match(/^\/api\/public\/profiles\/([a-z0-9-]+)$/i);
   if (publicProfileMatch && request.method === "GET") {
     if (!pool) {
@@ -929,8 +1745,9 @@ async function handleApi(request, response, pathname, search) {
       const workspace = await pool.query(
         `SELECT w.id, w.slug, w.name, p.description, p.category, p.website, p.address
          FROM business_workspaces w
+         JOIN public.companies c ON c.workspace_id = w.id AND c.listing_status = 'published'
          LEFT JOIN business_profiles p ON p.workspace_id = w.id
-         WHERE w.slug = $1 AND w.status = 'active' LIMIT 1`,
+         WHERE w.slug = $1 LIMIT 1`,
         [publicProfileMatch[1]],
       );
       if (!workspace.rowCount) {

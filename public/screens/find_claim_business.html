@@ -139,9 +139,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </nav>
 
       <div class="flex items-center gap-2">
-        <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">claire.bennett@urbannest.co.uk</span>
+        <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">Business account</span>
         <div class="w-7 h-7 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">VA</span>
         </div>
       </div>
     </header>
@@ -161,7 +161,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col sm:flex-row gap-2.5">
             <div class="relative flex-1">
               <span class="material-symbols-outlined text-[19px] text-secondary-text absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
-              <input id="company-search-input" type="search" value="UrbanNest" placeholder="Search company name, domain, or registration ID…" class="w-full rounded border border-border-strong bg-surface pl-9 pr-3 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+              <input id="company-search-input" type="search" placeholder="Search company name, domain, or registration ID…" class="w-full rounded border border-border-strong bg-surface pl-9 pr-3 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
             </div>
             <button id="company-search-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
               <span data-design-text-token="label-lg" class="font-label text-label-lg">Search Directory</span>
@@ -169,13 +169,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <div class="flex items-center justify-between gap-2 pt-1 border-t border-border">
-            <span id="search-count" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Showing 3 matching profiles for “UrbanNest”</span>
-            <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">United Kingdom · Home &amp; Interiors</span>
+            <span id="search-count" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Search the live business directory.</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Only published business listings appear here.</span>
           </div>
         </section>
 
         <!-- Search Results -->
-        <section id="company-results" class="flex flex-col gap-3">
+        <section id="company-results" class="flex flex-col gap-3" hidden>
 
           <!-- Match 1: Unclaimed -->
           <article data-company-card data-name="urbannest interiors urbannest.co.uk london" class="bg-surface border border-primary/40 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -254,11 +254,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="bg-surface-subtle border border-border rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex flex-col gap-0.5">
             <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Don’t see your business listed?</h3>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Register a brand-new company profile and verify domain ownership directly.</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">If your public listing is missing, contact VERITY support to request a listing before claiming it.</p>
           </div>
-          <a href="/screens/business_ownership_verification.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded border border-border-strong bg-surface hover:bg-surface-hover text-on-surface shrink-0 transition-colors duration-state-change">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_business</span>
-            <span data-design-text-token="label-md" class="font-label text-label-md">Create New Business Profile</span>
+          <a href="/screens/help_support.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded border border-border-strong bg-surface hover:bg-surface-hover text-on-surface shrink-0 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">help</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Contact VERITY support</span>
           </a>
         </section>
 
@@ -272,33 +272,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     </footer>
 
   </div>
-
-  <script>
-    (function () {
-      var input = document.getElementById('company-search-input');
-      var btn = document.getElementById('company-search-btn');
-      var cards = Array.prototype.slice.call(document.querySelectorAll('[data-company-card]'));
-      var countEl = document.getElementById('search-count');
-
-      function filterCompanies() {
-        var q = (input.value || '').trim().toLowerCase();
-        var visible = 0;
-        cards.forEach(function (card) {
-          var hay = (card.getAttribute('data-name') || '').toLowerCase();
-          var match = !q || hay.indexOf(q) !== -1;
-          card.hidden = !match;
-          if (match) visible += 1;
-        });
-        if (countEl) {
-          countEl.textContent = 'Showing ' + visible + ' matching profile' + (visible === 1 ? '' : 's') + (q ? ' for “' + input.value.trim() + '”' : '');
-        }
-      }
-
-      if (input) input.addEventListener('input', filterCompanies);
-      if (btn) btn.addEventListener('click', filterCompanies);
-    })();
-  </script>
-
 
   <script src="/app.js" defer></script>
 </body></html>
