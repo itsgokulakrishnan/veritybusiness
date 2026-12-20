@@ -2163,23 +2163,39 @@ async function handleApi(request, response, pathname, search) {
             sendJson(response, 400, { error: "Appeal details must be between 10 and 5,000 characters." });
             return;
           }
-          const appealed = await pool.query(
-            `UPDATE review_disputes
-             SET status = 'appeal_submitted', appeal_details = $4, updated_at = now()
-             WHERE workspace_id = $1 AND review_id = $2 AND id = $3
-               AND status IN ('decision_upheld', 'decision_removed')
-             RETURNING id, reason, details, status, appeal_details, moderation_decision, moderation_reason, created_at, updated_at`,
-            [workspaceId, reviewId, subresourceId, appealDetails],
-          );
-          if (!appealed.rowCount) {
-            sendJson(response, 409, { error: "Only a decided dispute may be appealed." });
-            return;
-          }
-          await writeAudit(pool, {
-            workspaceId, actorUserId: session.user.id, action: "review.dispute.appeal",
-            resource: "review_dispute", resourceId: subresourceId,
+          const appeal = await withDatabaseTransaction(pool, async (client) => {
+            const appealed = await client.query(
+              `UPDATE review_disputes
+               SET status = 'appeal_submitted', appeal_details = $4, updated_at = now()
+               WHERE workspace_id = $1 AND review_id = $2 AND id = $3
+                 AND status IN ('decision_upheld', 'decision_removed')
+               RETURNING id, reason, details, status, appeal_details, moderation_decision, moderation_reason, created_at, updated_at`,
+              [workspaceId, reviewId, subresourceId, appealDetails],
+            );
+            if (!appealed.rowCount) {
+              throw Object.assign(new Error("Only a decided dispute may be appealed."), { status: 409 });
+            }
+            await client.query(
+              `UPDATE public.platform_admin_review_reports
+               SET status = 'escalated', updated_at = now()
+               WHERE legacy_dispute_id = $1`,
+              [subresourceId],
+            );
+            await client.query(
+              `UPDATE public.platform_admin_moderation_cases
+               SET status = 'escalated', updated_at = now(), completed_at = NULL
+               WHERE report_id = (
+                 SELECT id FROM public.platform_admin_review_reports WHERE legacy_dispute_id = $1
+               )`,
+              [subresourceId],
+            );
+            await writeAudit(client, {
+              workspaceId, actorUserId: session.user.id, action: "review.dispute.appeal",
+              resource: "review_dispute", resourceId: subresourceId,
+            });
+            return appealed.rows[0];
           });
-          sendJson(response, 200, { dispute: appealed.rows[0] });
+          sendJson(response, 200, { dispute: appeal });
           return;
         }
         if (request.method === "GET") {
@@ -2204,32 +2220,72 @@ async function handleApi(request, response, pathname, search) {
           sendJson(response, 400, { error: "Choose a report reason and provide supporting details (10–5,000 characters)." });
           return;
         }
-        const active = await pool.query(
-          `SELECT id FROM review_disputes
-           WHERE workspace_id = $1 AND review_id = $2
-             AND status IN ('submitted', 'under_review', 'appeal_submitted')`,
-          [workspaceId, reviewId],
-        );
-        if (active.rowCount) {
-          sendJson(response, 409, { error: "An active report already exists for this review." });
-          return;
-        }
-        const created = await pool.query(
-          `INSERT INTO review_disputes (workspace_id, review_id, reporter_user_id, reason, details)
-           VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, reason, details, status, created_at`,
-          [workspaceId, reviewId, session.user.id, reason, details],
-        );
-        await writeAudit(pool, {
-          workspaceId, actorUserId: session.user.id, action: "review.dispute.submit",
-          resource: "review_dispute", resourceId: created.rows[0].id,
+        const categoryKey = ({
+          fake: "fake_experience",
+          fake_or_fabricated: "fake_experience",
+          spam: "spam_promotion",
+          spam_or_fake_engagement: "spam_promotion",
+          harassment: "harassment_abuse",
+          hate_speech: "harassment_abuse",
+          personal_information: "private_information",
+          private_information: "private_information",
+          conflict_of_interest: "conflict_of_interest",
+          incentivized: "incentivized_manipulated",
+          incentivised: "incentivized_manipulated",
+          irrelevant: "irrelevant_content",
+          copyright: "copyright_violation",
+          impersonation: "impersonation",
+        })[reason.toLowerCase().replaceAll(" ", "_")] || "other_violation";
+        const created = await withDatabaseTransaction(pool, async (client) => {
+          const review = await client.query(
+            `SELECT id FROM business_reviews
+             WHERE workspace_id = $1 AND id = $2 FOR UPDATE`,
+            [workspaceId, reviewId],
+          );
+          if (!review.rowCount) {
+            throw Object.assign(new Error("Review not found in this workspace."), { status: 404 });
+          }
+          const active = await client.query(
+            `SELECT id FROM review_disputes
+             WHERE workspace_id = $1 AND review_id = $2
+               AND status IN ('submitted', 'under_review', 'appeal_submitted')`,
+            [workspaceId, reviewId],
+          );
+          if (active.rowCount) {
+            throw Object.assign(new Error("An active report already exists for this review."), { status: 409 });
+          }
+          const dispute = await client.query(
+            `INSERT INTO review_disputes (workspace_id, review_id, reporter_user_id, reason, details)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, reason, details, status, created_at`,
+            [workspaceId, reviewId, session.user.id, reason, details],
+          );
+          const report = await client.query(
+            `INSERT INTO public.platform_admin_review_reports
+               (review_source, target_type, target_id, reporter_type, reporter_user_id,
+                category_key, details, legacy_dispute_id)
+             VALUES ('business', 'review', $1, 'business', $2, $3, $4, $5)
+             RETURNING id`,
+            [String(reviewId), session.user.id, categoryKey, details, dispute.rows[0].id],
+          );
+          await client.query(
+            `INSERT INTO public.platform_admin_moderation_cases
+               (report_id, review_source, target_type, target_id, category_key, indicator)
+             VALUES ($1, 'business', 'review', $2, $3, 'reported')`,
+            [report.rows[0].id, String(reviewId), categoryKey],
+          );
+          await writeAudit(client, {
+            workspaceId, actorUserId: session.user.id, action: "review.dispute.submit",
+            resource: "review_dispute", resourceId: dispute.rows[0].id,
+          });
+          await writeWorkspaceNotification(client, {
+            workspaceId, category: "review_dispute", title: "Review policy report submitted",
+            body: "A review has been reported for platform moderation.",
+            href: `/screens/review_detail_response.html?reviewId=${encodeURIComponent(reviewId)}`,
+          });
+          return dispute.rows[0];
         });
-        await writeWorkspaceNotification(pool, {
-          workspaceId, category: "review_dispute", title: "Review policy report submitted",
-          body: "A review has been reported for platform moderation.",
-          href: `/screens/review_detail_response.html?reviewId=${encodeURIComponent(reviewId)}`,
-        });
-        sendJson(response, 201, { dispute: created.rows[0] });
+        sendJson(response, 201, { dispute: created });
         return;
       }
     } catch (error) {
