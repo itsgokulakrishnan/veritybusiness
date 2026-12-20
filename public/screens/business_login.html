@@ -143,17 +143,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text text-pretty">Access your company profile, verified customer reviews, and reputation analytics.</p>
           </div>
 
-          <!-- SSO Options -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button type="button" class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface transition-colors duration-state-change">
-              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">domain</span>
-              <span data-design-text-token="label-md" class="font-label text-label-md">Continue with SSO</span>
-            </button>
-            <button type="button" class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface transition-colors duration-state-change">
-              <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">passkey</span>
-              <span data-design-text-token="label-md" class="font-label text-label-md">Sign in with Passkey</span>
-            </button>
-          </div>
+          <button id="google-signin-btn" type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-border bg-surface px-3.5 py-2.5 text-on-surface hover:bg-surface-hover transition-colors duration-state-change">
+            <span aria-hidden="true" class="font-extrabold text-primary">G</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Continue with Google</span>
+          </button>
 
           <div class="flex items-center gap-3">
             <div class="h-px flex-1 bg-border"></div>
@@ -196,6 +189,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
             </button>
           </form>
+          <button id="show-login-verification-btn" type="button" class="text-left text-sm font-bold text-primary">Need an email verification code?</button>
+          <div id="login-verification" hidden class="grid gap-3 rounded border border-primary/30 bg-primary-light p-3">
+            <p class="text-sm text-on-primary-light">Enter the six-digit verification code sent to your email.</p>
+            <label for="login-verification-code" class="text-sm font-bold">Verification code</label>
+            <input id="login-verification-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="rounded border border-border-strong px-3 py-2">
+            <button id="verify-login-email-btn" type="button" class="rounded bg-primary px-3 py-2 text-sm font-bold text-white">Verify email and continue</button>
+            <button id="resend-login-verification-btn" type="button" class="text-sm font-bold text-primary">Send a new code</button>
+          </div>
         </section>
 
         <!-- Security Note -->
@@ -233,17 +234,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
       }
 
-      var form = document.getElementById('login-form');
-      var feedback = document.getElementById('login-feedback');
-      if (form && feedback) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault();
-          feedback.hidden = false;
-        });
-      }
     })();
   </script>
 
 
+  <script src="/auth-client.js" defer></script>
   <script src="/app.js" defer></script>
 </body></html>

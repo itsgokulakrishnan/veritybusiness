@@ -238,6 +238,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">I confirm I am authorised to represent this business and agree to Verity’s Business Terms and Privacy Policy.</span>
             </label>
 
+            <button id="google-signup-btn" type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-border bg-surface px-3.5 py-2.5 text-on-surface hover:bg-surface-hover">
+              <span aria-hidden="true" class="font-extrabold text-primary">G</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Continue with Google</span>
+            </button>
+
             <div id="signup-feedback" hidden class="rounded border border-primary/30 bg-primary-light px-3 py-2.5 flex items-center gap-2">
               <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">mark_email_unread</span>
               <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-light">Verification email sent to claire.bennett@urbannest.co.uk. Continue to company search.</span>
@@ -251,6 +256,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </button>
             </div>
           </form>
+          <div id="signup-verification" hidden class="grid gap-3 rounded border border-primary/30 bg-primary-light p-4">
+            <p id="signup-verification-message" class="text-sm text-on-primary-light">Enter the six-digit verification code sent to your work email.</p>
+            <label for="signup-verification-code" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Verification code</label>
+            <input id="signup-verification-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" class="rounded border border-border-strong px-3 py-2">
+            <button id="verify-signup-email-btn" type="button" class="rounded bg-primary px-3 py-2 text-sm font-bold text-white">Verify email and continue</button>
+            <button id="resend-signup-verification-btn" type="button" class="text-sm font-bold text-primary">Send a new code</button>
+          </div>
         </section>
 
       </div>
@@ -279,17 +291,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           icon.textContent = show ? 'visibility_off' : 'visibility';
         });
       }
-      var form = document.getElementById('signup-form');
-      var feedback = document.getElementById('signup-feedback');
-      if (form && feedback) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault();
-          feedback.hidden = false;
-        });
-      }
     })();
   </script>
 
 
+  <script src="/auth-client.js" defer></script>
   <script src="/app.js" defer></script>
 </body></html>

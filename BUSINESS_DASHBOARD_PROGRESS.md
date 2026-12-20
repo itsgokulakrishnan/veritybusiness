@@ -865,9 +865,9 @@ Examples include:
 
 - [ ] Build searchable help centre and FAQs.
 - [ ] Add integration/widget setup guides.
-- [ ] Add support ticket history/status.
-- [ ] Add technical issue reporting.
-- [ ] Separate support ticket owner/workspace and authorization.
+- [x] Add support ticket history/status.
+- [x] Add technical issue reporting.
+- [x] Separate support ticket owner/workspace and authorization.
 
 ### P3 — global components and quality
 
@@ -923,8 +923,8 @@ Examples include:
 
 ## 10. Known limitations and unresolved issues
 
-- Live Neon schema state and migration application are not fully evidenced.
-- Authenticated browser flows were not executed.
+- The development-branch schema and migration state are now verified in section 12; production remains untouched.
+- Authenticated API flows were verified in section 12; full authenticated browser flows were not executed.
 - Static/demo values can be mistaken for real analytics or customer data.
 - Normalized and generic data paths are parallel and inconsistent.
 - The master specification's full consumer-website preservation/shared-source requirement cannot be audited here until `/Users/gokul/Documents/Verity` is inspected together with this portal.
@@ -995,3 +995,120 @@ This section supersedes earlier page-level “static” assessments where the st
 - Browser: login screen loaded successfully. No authenticated account/session was available; authenticated workflows, API failure UI, business switching, persistence through browser reload, and cross-tenant browser requests were not verified.
 
 **Phase result: incomplete.** Core profile/review/metrics/location/issue/collection workflows are partially connected to workspace APIs; the disconnected pages, external-provider workflows, full role audit and authenticated browser tests listed above remain.
+
+## 12. Development branch validation and rollout status
+
+- Verified Neon branch `verity-development` (`br-falling-frog-be8oqcyu`), endpoint `ep-sweet-rice-bebkkoz6`, database `neondb`. All six Consumer, Business and Admin pooled/direct database variables target this development endpoint with the expected pooling mode. Business base/JWKS and Admin base Auth URLs match the development branch Auth record; Admin's JWKS variable is absent and unused by current source. The local ignored Consumer and Business `.neon` selectors now point to `verity-development`; production configuration was not changed.
+- Business migrations `001`–`022` were already recorded. Applied `023_phase08_website_widgets.sql`, `024_phase09_billing_subscriptions.sql`, `025_phase10_privacy_account_security.sql`, and `026_secure_evidence_storage.sql` in lexical order. Admin had no migration tracker; applied `001_admin_foundation.sql` through `006_moderation_publication.sql` after Business prerequisites. Both trackers now report all versions applied.
+- Pre-migration checks confirmed required shared tables existed and found no duplicate active widget domains, subscriptions per workspace, billing provider references, or open claims that would conflict with pending unique indexes. No table truncation, table/column drops, or production writes were performed.
+- Consumer `initializeDatabase()` ran during local preview startup against the verified development endpoint; it ensured its existing base schema. No separate Consumer numbered migration runner exists.
+- `FOUNDATION_INTEGRATION=1 npm test`: 26 passed, 0 skipped, including database-backed workspace tenant-isolation and analytics tests. Business production build passed. Consumer test suite passed 6/6; typecheck, lint and build passed. Admin security suite passed 6/6; typecheck, lint and build passed.
+- Temporary development identities verified Business sign-in/session, Super Admin sign-in/session and overview access, Analyst permission denial for claims, and disabled public Admin registration. Temporary identities, role memberships and test audit rows were removed after validation.
+- Cross-application report synchronization passed from both Consumer and Business: each report API returned HTTP 201 and produced one matching Admin moderation report/case in the shared database. Temporary companies, workspace, reviews, reports, cases, notifications, audit rows and Auth identities were removed afterward.
+- Consumer preview `http://127.0.0.1:5173/` and `/api/health`, Business preview `http://127.0.0.1:4173/`, and Admin preview `http://127.0.0.1:3000/login` all returned HTTP 200. Admin stylesheet returned HTTP 200.
+
+### Remaining configuration and test limitations
+
+- Cloudflare R2 and ClamAV are not configured in any local environment. `npm run evidence:check` reports `r2Buckets=false`, `scanner=false`, and `retentionPolicy=false`. Required `VERITY_R2_*`, `VERITY_CLAMD_HOST`, `VERITY_EVIDENCE_RETENTION_DAYS`, and `VERITY_EVIDENCE_STORAGE_READY` settings are missing; secure evidence upload/review and claim/verification approvals remain disabled.
+- Admin's `NEON_AUTH_JWKS_URL` is missing but current Admin server auth validates sessions through `NEON_AUTH_BASE_URL` and does not read the JWKS setting. Consumer has no Neon Auth URL variables because its sign-in experience is explicitly preview-only.
+- Authenticated API checks were performed, but complete authenticated browser workflows, every route's authorization matrix, email delivery, and all cross-platform review/response publication paths remain unverified.
+- This development validation does not imply production readiness or authorize applying migrations to production. Keep the `.env.local` files untracked and continue using explicit branch-specific URLs for any future database operation.
+
+### Admin Phase 05 business workflow integration
+
+- Business owners can submit or resubmit account, identity-verification and review appeals through the existing authenticated workspace APIs. Appeals are stored in the shared normalized database and surfaced to the Admin appeal queues.
+- Admin appeal status updates are delivered through existing workspace notifications. Business account restoration and identity-verification re-review remain distinct: verification appeals return a rejected request to `resubmitted` and do not grant a public verified badge.
+- Admin Phase 05 migration `007_dispute_appeal_case_management.sql` was applied to the confirmed development endpoint after a rollback dry-run. No production database was targeted.
+- Validation: Business `FOUNDATION_INTEGRATION=1 npm test` passed 26/26, `npm run build` passed, and JavaScript syntax/diff checks passed. A separate transactional database test verified shared appeal/case/notification state and rolled all test fixtures back.
+- Remaining: authenticated Admin-to-Business browser workflows and customer notification delivery are unverified/unavailable. Evidence-dependent verification remains gated on R2, scanning and retention configuration.
+
+### Admin Phase 06 catalogue synchronization
+
+- Admin migration `008_catalogue_management.sql` was dry-run and applied only to the verified `verity-development` branch. It adds shared catalogue status, normalized categories/brands, versioned category attributes, duplicate-link history, quality reports and audit events without deleting business-owned listings or reviews.
+- Business public profile, public product/service detail, and website-widget reads now respect Admin approval/restriction/archive and duplicate-link state. Canonical catalogue reads include eligible reviews still attached to merged source listings; public review and product media remain restricted to HTTPS/public content.
+- Consumer catalogue reads share the same eligibility and duplicate rules; product/service public reports feed the Admin quality queue.
+- Validation: Business `FOUNDATION_INTEGRATION=1 npm test` passed 26/26, `npm run build`, syntax checks, and `git diff --check` passed. A separate development-only transactional DB test passed for product/service visibility, review aggregation across duplicate links, category history, and redirects; it rolled back all fixtures. Consumer typecheck/lint, 2 evidence tests, 4 review-report tests, and build passed; Admin typecheck/lint, 7 security tests, and build passed.
+- The current development database has zero product/service rows, so public catalogue views correctly remain empty until real business listings exist. No sample catalogue records were seeded.
+- Remaining: authenticated browser acceptance for Admin-to-Business-to-Consumer catalogue changes is unverified. Category experience attributes are versioned but not yet bound to review-submission controls; Consumer nonnumeric legacy demo routes remain preview-only. External commerce/AI integrations remain deferred.
+
+### Admin Phase 07 Trust & Safety integration status
+
+- Admin added shared-database, human-reviewed investigation signals and case management for business/customer/review activity, plus versioned detection rules and internal transparency report drafts. Signals are not findings of fraud and do not automatically affect business visibility, reviews, ratings, account access or verification.
+- No Business dashboard source or business-owner workflow was changed in this phase. Business records are read as investigation context only; business owners are not shown confidential investigation details or assigned arbitrary public trust scores.
+- Admin migration `009_trust_safety_investigations.sql` was applied only to the authorized `verity-development` branch after a transactional dry-run. A development-only integration test passed and rolled back its fixture data. Admin typecheck, lint, production build and security tests (7/7) passed.
+- Business-side synchronization and authenticated Admin-to-Business browser workflows were not exercised in this phase. R2, scanning and evidence retention remain unconfigured, so evidence-dependent detection/decisions stay disabled. Review invitation conversion patterns cannot prove review gating; all signals require independent human review.
+
+### Admin Phase 08 subscription and finance synchronization
+
+- The shared subscription-plan catalog is now Admin-managed. Business plan reads and checkout accept published versions only; workspace-level plan creation is disabled. Plan version changes preserve existing subscriber references and entitlements.
+- Server-side entitlement checks now reject expired trials, expired complimentary access, elapsed scheduled cancellations, and expired grace periods. Scheduled changes to the free plan are applied transactionally on the first Business billing request after their effective time, with a billing audit event; provider-managed paid changes remain subject to the existing verified Business billing flow.
+- Refund webhook records link to their source payment. A `refund.created` event remains pending; only `refund.processed` is recorded as completed. This lets Admin reserve and reconcile refund requests without representing an unconfirmed refund as collected/settled.
+- Admin migrations `010_admin_billing_finance.sql` and `011_admin_subscription_lifecycle.sql` were applied only to the verified `verity-development` branch after its direct endpoint/database/branch identity was checked. Migration 011 was dry-run in a transaction and rolled back before application. Business migration 024 was already applied.
+- Validation: `BILLING_INTEGRATION=1 node --env-file=.env.local --test tests/billing-database.test.js` passed 1/1 against the explicitly verified development branch. It exercised feature usage limits, expired trial/complimentary/cancellation enforcement, and scheduled free-plan application/audit; temporary workspace and plan records were cleaned up. `node --env-file-if-exists=.env.local --test tests/billing.test.js` passed 4/4; `node --check server.js`, Business build checks (33 screens/routes), and `git diff --check` passed.
+- No authenticated browser or live payment-provider checkout/refund flow was tested. Admin does not call the payment provider; provider-managed plan changes, cancellations, payment activation and refund execution remain dependent on the existing Business billing integration and provider confirmation. Promotional discounts are not yet applied to checkout.
+- No Consumer source was changed for Phase 08. Production was not accessed or modified.
+
+### Admin Phase 09 support ticket integration
+
+- Existing Business support submissions now create shared Admin tickets and retain their workspace/owner authorization boundary. Business users can view public ticket replies/history, respond, and reopen through the existing authenticated support flow; internal Admin notes are never returned by the Business API.
+- Admin-assigned staff and ticket lifecycle changes synchronize back to the existing Business support request. Public replies and status changes use existing workspace notifications; no external email, WhatsApp or SMS channel is enabled.
+- The authorized development database integration test passed for Business request-to-ticket creation, assignment, replies, escalation, resolution/reopening, public/internal message visibility, notification and audit records, Consumer enquiry/feedback schema, and rollback cleanup. Final read-only checks confirmed no test requests or tickets remain. Migrations 012 and 013 were applied only to `verity-development`; production was not accessed or modified.
+- Business `npm test` passed 25 tests with 3 unrelated opt-in database tests skipped; all 33 dashboard build checks, server/client JavaScript syntax checks, and diff checks passed.
+- Remaining: authenticated Business/Admin browser acceptance is unverified. Customer notifications, Consumer persistent authentication, external messaging, and secure attachments remain deferred/disabled. A Consumer enquiry is not linked to a persistent authenticated customer account.
+
+### Admin Phase 10 CMS integration
+
+- The Help & Support screen now reads published business-audience/all-audience help articles and policies from the shared CMS database, displays safe text-only Markdown, and records anonymous article helpfulness feedback against the shared CMS feedback table. CMS announcements are displayed as a dismiss-free portal banner; existing help content remains visible when the CMS read fails.
+- Authenticated workspace administrators can accept a currently published policy revision from the help screen. The server verifies active workspace access and `workspace.manage`, checks that the exact business policy revision is approved, visible, effective and not expired, then writes an idempotent workspace/user/revision acceptance, a consent record, and an audit event. Acceptance status is available only to the same authenticated user in that workspace.
+- The Consumer and Business sites read the same published snapshots, so unpublished drafts stay private and edits do not replace the live version. No Business uploads or external messaging providers were enabled.
+- The Admin migration `014_admin_content_management.sql` was dry-run and applied only to the verified `verity-development` branch; the Admin database integration test passed and rolled back its Business workspace/policy fixtures. A branch-guarded read-only check confirmed no CMS test records remain and that migration 014 is tracked.
+- The final shared-database check found 0 authored CMS content items, 9 seeded help categories, and 0 eligible scanned public media assets; the CMS is ready for authorized editorial content, but no public CMS records are seeded.
+- Validation: Business `node --check server.js`, `node --check public/app.js`, all 25 available unit/build tests passed (3 unrelated opt-in database tests skipped), the 33-screen/routes build passed, and `git diff --check` passed. Shared CMS database testing covered audience scoping, published snapshots, schedule boundaries, policy revision acceptance/idempotence, feedback counts, and navigation/redirect snapshots.
+- Remaining: authenticated Business/Admin HTTP/browser acceptance and live notification behavior are unverified. Announcements currently display in the portal but do not create workspace notification records. Consumer persistent authentication and account-linked policy acceptance are not implemented; no Consumer authentication is implied. New media uploads and external email/SMS/WhatsApp delivery remain disabled.
+
+## Shared Managed Better Auth rollout — current status (2026-12-20)
+
+This update supersedes earlier audit statements that Business sign-in was email/password-only and that Consumer authentication was preview-only.
+
+### Implemented
+
+- Consumer, Business, and Super Admin use the existing Managed Better Auth service on the authorized `verity-development` branch. Email/password sign-in, Google sign-in, registration, email verification, password recovery, session restoration, and sign-out are wired through the applications' same-origin Auth proxies.
+- Business session identity continues to be checked against existing workspace memberships; authentication does not grant workspace access or bypass tenant authorization. The Google OAuth callback verifier is forwarded only when restoring the session.
+- Consumer review submissions use the verified Auth user ID. No historical reviews are associated by an unverified email match. Admin routes remain restricted to explicit active Admin memberships, and public Admin registration remains disabled.
+- Admin migration `015_consumer_account_auth.sql` was applied only to `verity-development`; its profile/notification additions and nullable review-user linkage were verified without assigning historical reviews. Production was not accessed or modified.
+- Consumer's ignored local `.env.local` now contains the same development `NEON_AUTH_BASE_URL` as Business/Admin. Business already has its development Auth base and JWKS URLs configured.
+
+### Validation and actual results
+
+- The development Auth session endpoint and JWKS endpoint returned HTTP 200; branch/database/Auth endpoint identity was checked against the authorized development branch.
+- Business `npm test` passed 27 tests, with 3 opt-in database tests skipped; the production build passed. The Auth proxy tests cover the allowlist and OAuth verifier forwarding. This project has no standalone lint or TypeScript-check script.
+- Admin Auth/permission tests passed 13/13. Admin Consumer-auth and cross-platform support database integration tests each passed 1/1 on `verity-development` with transactional fixture rollback.
+- Consumer Auth API tests passed 3/3 and browser tests passed 5/5 with mocked Auth responses; Consumer typecheck, lint, and production build passed. The mocked browser tests do not prove live sign-in or session establishment.
+- No authenticated Business/Admin browser session or real Consumer authentication flow was exercised. A live authenticated tenant-isolation acceptance run remains pending.
+
+### Remaining blockers and configuration
+
+- The development branch uses Neon's shared Google OAuth credentials, which official Neon guidance limits to internal development/pre-production testing. Production requires VERITY-owned Google credentials, provider redirect URIs at `{NEON_AUTH_BASE_URL}/callback/google`, and trusted application origins. Production origins and credentials were not supplied or configured.
+- Neon's shared development email provider is configured for the current branch; actual delivery was not tested. Configure custom SMTP, a production application name and trusted domains on the production Auth branch, and disable localhost access there before launch.
+- The local Consumer Auth URL is set in an ignored file and must also be configured in each deployed Consumer environment. Business and Admin deployments must use the Auth URL for their intended branch. No production URLs, SMTP credentials, or OAuth credentials were added.
+- Development trusted origins are explicitly set for Consumer (`127.0.0.1:5173`), Business (`localhost:4174`), and Admin (`localhost:3000`). Business uses port 4174 because 4173 was already occupied by an unrelated local project; that process was not stopped or modified.
+- Google OAuth initiation through the Consumer, Business, and Admin same-origin proxies returned HTTP 200 and redirected to Google's authorization host. This verifies the configured shared development provider handoff, not a completed user sign-in.
+- Email verification/reset delivery, completed Google sign-in, account-linking collision behavior, session persistence/expiry, business switching with a real session, and authenticated cross-tenant browser denial still need testing with authorized accounts. The existing development Super Admin test account is unverified and a prior sign-in attempt returned HTTP 401; follow the private verification command rather than bypassing verification or creating a duplicate.
+- External email/SMS/WhatsApp notifications remain deferred. No production database or Auth configuration was accessed or modified.
+
+### Admin Phase 11 — Platform Notifications integration
+
+- The existing Business notification centre and per-user/workspace read state now share category-based preferences with the Consumer and Admin applications. Preference reads and updates remain bound to the authenticated user and active workspace; platform campaigns write to the existing workspace feed and preserve workspace/member scoping.
+- The Admin Phase 11 implementation also surfaces Business records in its central directory and calculates delivery/read metrics from shared notification rows. Admin campaigns can target verified, active Business workspace members; no external channel is used.
+- Migrations `016_platform_notifications.sql` and `017_notification_escalation_recipient_idempotency.sql` were applied only to the authorized `verity-development` branch using the Admin branch-guarded runner. The rollback-only database integration test passed 1/1, including Business feed synchronization and recipient/workspace scoping. A read-only post-test check found zero Business notification records and no leftover fixtures; no production database was accessed or modified.
+- Validation: Business `npm test` passed 27 tests, with 3 opt-in database tests skipped; the 33-screen/routes build and server/client JavaScript syntax checks passed. Consumer and Admin validation results are recorded in the Admin Phase 11 section.
+- This update supersedes the earlier Phase 10 note that Business announcements did not create persistent workspace notifications: authorized in-app campaigns now do. Scheduled campaigns still require the Admin processor to run; no recurring worker or exact-time delivery guarantee is configured. Email, SMS, WhatsApp, and push integrations remain deferred.
+- An authenticated Admin-to-Business browser workflow was not exercised. The cross-platform database test verifies shared rows and workspace isolation, not a live Business session.
+
+### Admin Phase 12 — Platform Analytics cross-platform status
+
+- No Business application code or Business schema was changed for Admin Phase 12. Admin analytics reads the existing shared Business workspace, company listing, product/service, review/response, claim, verification, subscription, and support sources; analytics output does not write back to Business records or alter organic ratings, rankings, or verification.
+- The Admin database integration test exercised shared Business workspace/listing, product/service, review, and response records alongside a Consumer profile/review, checked their aggregate and date-range counts, and rolled all fixtures back. Claims and verification counters were queried against the live development schema but were not seeded in the test.
+- A guarded post-test check on `verity-development` found 1 non-deleted Business workspace, 0 non-sample Business listings, 0 published Business reviews, 0 approved active products/services, 0 Business support tickets, and 0 notifications. Consumer records and published Consumer reviews were also 0. No production database was accessed or changed.
+- The Business dashboard build and test suite were not rerun because no Business files changed. The Admin integration test validates shared database-source consistency, not a live authenticated Business browser session.
+- Business category reporting uses current non-sample company listing records; it does not deduplicate multiple listings per workspace or reconstruct historical category changes. Existing Finance and Support modules remain the sources for detailed subscription/collection and support-response analytics.

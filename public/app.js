@@ -880,6 +880,75 @@
     }
   }
 
+  async function loadWorkspaceNotificationPreferences(workspaceId) {
+    const container = document.getElementById("notification-preferences");
+    if (!container) return;
+    container.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "text-sm text-secondary-text",
+      textContent: "Loading notification preferences…",
+    }));
+    try {
+      const { preferences } = await apiRequest(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/notification-preferences`,
+      );
+      if (!preferences.length) {
+        container.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "text-sm text-secondary-text",
+          textContent: "No notification categories are available.",
+        }));
+        return;
+      }
+      container.replaceChildren(...preferences.map((preference) => {
+        const label = document.createElement("label");
+        label.className = "flex items-start justify-between gap-3 rounded border border-border p-3";
+        const copy = document.createElement("span");
+        const title = document.createElement("strong");
+        title.className = "block text-sm text-on-surface";
+        title.textContent = preference.label;
+        const description = document.createElement("small");
+        description.className = "text-secondary-text";
+        description.textContent = preference.purpose === "promotional"
+          ? "Optional platform updates"
+          : "Service and account updates";
+        copy.append(title, description);
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "mt-1 size-4 accent-primary";
+        checkbox.checked = Boolean(preference.enabled);
+        checkbox.disabled = Boolean(preference.mandatory);
+        checkbox.setAttribute("aria-label", `${preference.label} notifications`);
+        checkbox.addEventListener("change", async () => {
+          checkbox.disabled = true;
+          try {
+            await apiRequest(
+              `/api/workspaces/${encodeURIComponent(workspaceId)}/notification-preferences`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({
+                  preferences: [{ category: preference.category, enabled: checkbox.checked }],
+                }),
+              },
+            );
+            showToast("Notification preference saved across VERITY.");
+          } catch (error) {
+            showToast(error.message);
+            await loadWorkspaceNotificationPreferences(workspaceId);
+          } finally {
+            checkbox.disabled = Boolean(preference.mandatory);
+          }
+        });
+        label.append(copy, checkbox);
+        return label;
+      }));
+    } catch (error) {
+      container.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "text-sm text-negative",
+        role: "alert",
+        textContent: error.message || "Notification preferences could not be loaded.",
+      }));
+    }
+  }
+
   let notificationFeedFilter = "all";
   let notificationFeedRender = null;
 
@@ -1448,6 +1517,7 @@
           item.indicative_price === null ? "" : `${item.currency} ${Number(item.indicative_price).toFixed(2)}`,
           item.availability?.replaceAll("_", " "),
           item.status,
+          item.admin_listing_status ? `VERITY ${item.admin_listing_status}` : "",
         ].filter(Boolean).join(" · "));
         appendCatalogCell(row, (item.location_ids || []).length ? `${item.location_ids.length} locations` : "Workspace-wide");
         appendCatalogCell(row, item.review_count ? `${Number(item.average_rating).toFixed(2)} / 5 · ${item.review_count}` : "No reviews");
@@ -1466,7 +1536,7 @@
         row.append(actions);
       } else if (resource === "services") {
         appendCatalogCell(row, item.name);
-        appendCatalogCell(row, item.category);
+        appendCatalogCell(row, [item.category || "Uncategorized", item.admin_listing_status ? `VERITY ${item.admin_listing_status}` : ""].filter(Boolean).join(" · "));
         appendCatalogCell(row, item.indicative_price === null ? "Not set" : `${item.currency} ${Number(item.indicative_price).toFixed(2)}`);
         appendCatalogCell(row, (item.location_ids || []).length ? `${item.location_ids.length} locations` : "Workspace-wide");
         appendCatalogCell(row, item.review_count ? `${Number(item.average_rating).toFixed(2)} / 5 · ${item.review_count}` : "No reviews");
@@ -4041,7 +4111,288 @@
     return rows;
   }
 
+  async function loadBusinessSupportRequests(workspaceId) {
+    const root = document.getElementById("support-ticket-history");
+    if (!root) return;
+    root.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "text-sm text-secondary-text",
+      textContent: "Loading support tickets…",
+    }));
+
+    try {
+      const { tickets } = await apiRequest("/api/support-requests");
+      root.replaceChildren();
+      if (!Array.isArray(tickets) || !tickets.length) {
+        root.append(Object.assign(document.createElement("p"), {
+          className: "text-sm text-secondary-text",
+          textContent: "No support tickets have been submitted by this workspace.",
+        }));
+        return;
+      }
+
+      for (const ticket of tickets) {
+        const card = document.createElement("article");
+        card.className = "border border-border rounded-lg p-4 flex flex-col gap-3";
+        const heading = document.createElement("div");
+        heading.className = "flex flex-wrap items-center justify-between gap-2";
+        const title = document.createElement("h4");
+        title.className = "font-semibold text-on-surface";
+        title.textContent = `SUP-${ticket.id} · ${ticket.subject}`;
+        const status = document.createElement("span");
+        status.className = "px-2 py-1 rounded bg-primary-light text-primary text-xs font-medium";
+        status.textContent = String(ticket.status || "open").replaceAll("_", " ");
+        heading.append(title, status);
+        const meta = document.createElement("p");
+        meta.className = "text-xs text-secondary-text";
+        meta.textContent = `${ticket.topic} · ${ticket.priority || "normal"} priority · ${new Date(ticket.created_at).toLocaleString()}`;
+        card.append(heading, meta);
+
+        const messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+        for (const message of messages) {
+          const entry = document.createElement("div");
+          entry.className = "rounded bg-surface-subtle border border-border px-3 py-2";
+          const author = document.createElement("strong");
+          author.className = "block text-xs text-on-surface";
+          author.textContent = `${message.senderName || "Support"} · ${new Date(message.createdAt).toLocaleString()}`;
+          const body = document.createElement("p");
+          body.className = "mt-1 text-sm text-secondary-text whitespace-pre-wrap";
+          body.textContent = String(message.body || "");
+          entry.append(author, body);
+          card.append(entry);
+        }
+
+        const replyForm = document.createElement("form");
+        replyForm.className = "grid gap-2";
+        const replyLabel = document.createElement("label");
+        replyLabel.className = "grid gap-1 text-sm font-medium";
+        replyLabel.textContent = "Reply or reopen this ticket";
+        const replyInput = document.createElement("textarea");
+        replyInput.rows = 3;
+        replyInput.maxLength = 5000;
+        replyInput.required = true;
+        replyInput.className = "rounded border border-border px-3 py-2";
+        replyInput.setAttribute("aria-label", `Reply to support ticket ${ticket.id}`);
+        const send = document.createElement("button");
+        send.type = "submit";
+        send.className = "justify-self-start rounded bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-60";
+        send.textContent = "Send reply";
+        replyLabel.append(replyInput);
+        replyForm.append(replyLabel, send);
+        replyForm.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const message = replyInput.value.trim();
+          if (!message) return;
+          send.disabled = true;
+          try {
+            await apiRequest(`/api/support-requests/${encodeURIComponent(ticket.id)}/replies`, {
+              method: "POST",
+              body: JSON.stringify({ message }),
+            });
+            await loadBusinessSupportRequests(workspaceId);
+          } catch (error) {
+            showWorkspaceError(error);
+            send.disabled = false;
+          }
+        });
+        card.append(replyForm);
+        root.append(card);
+      }
+    } catch (error) {
+      root.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "text-sm text-danger",
+        role: "alert",
+        textContent: error.message || "Support tickets could not be loaded.",
+      }));
+      showWorkspaceError(error);
+    }
+  }
+
+  let publicCmsPromise;
+
+  function loadPublicCmsData() {
+    if (!publicCmsPromise) {
+      publicCmsPromise = fetch("/api/public/cms?audience=business", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Published content could not be loaded.");
+        return data;
+      }).catch((error) => {
+        publicCmsPromise = null;
+        throw error;
+      });
+    }
+    return publicCmsPromise;
+  }
+
+  async function loadBusinessAnnouncements() {
+    try {
+      const { items = [] } = await loadPublicCmsData();
+      const announcements = items.filter((item) => item.content_kind === "announcement" && item.visible);
+      if (!announcements.length || document.getElementById("business-cms-announcements")) return;
+      const announcement = announcements[0];
+      const banner = document.createElement("aside");
+      banner.id = "business-cms-announcements";
+      banner.className = "mx-auto my-3 flex w-full max-w-7xl items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950";
+      banner.setAttribute("aria-label", "VERITY business announcement");
+      const label = document.createElement("strong");
+      label.textContent = "VERITY update";
+      const text = document.createElement("p");
+      text.className = "min-w-0 flex-1";
+      text.textContent = `${announcement.title}${announcement.summary ? ` - ${announcement.summary}` : ""}`;
+      banner.append(label, text);
+      const main = document.querySelector("main");
+      if (main) main.prepend(banner);
+    } catch (error) {
+      console.error("Business announcements could not be loaded:", error.message);
+    }
+  }
+
+  async function loadBusinessCms(workspaceId = "") {
+    const root = document.getElementById("business-cms-articles");
+    if (!root) return;
+    root.replaceChildren(Object.assign(document.createElement("p"), {
+      className: "text-sm text-secondary-text",
+      textContent: "Loading published help content…",
+    }));
+    try {
+      const { items = [] } = await loadPublicCmsData();
+      let policyAcceptances = [];
+      if (workspaceId) {
+        try {
+          const governance = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/governance/consent`);
+          policyAcceptances = governance.policyAcceptances || [];
+        } catch (error) {
+          console.info("Business policy acceptance status is unavailable:", error.message);
+        }
+      }
+      const articles = items.filter((item) =>
+        ["help_article", "policy"].includes(item.content_kind) && item.visible,
+      );
+      if (!articles.length) {
+        root.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "text-sm text-secondary-text",
+          textContent: "No published business help articles or policies are available yet.",
+        }));
+        return;
+      }
+      root.replaceChildren();
+      for (const item of articles) {
+        const card = document.createElement("details");
+        card.className = "rounded-lg border border-border bg-white p-4";
+        const title = document.createElement("summary");
+        title.className = "cursor-pointer font-semibold text-on-surface";
+        title.textContent = item.title;
+        const summary = document.createElement("p");
+        summary.className = "mt-2 text-sm text-secondary-text";
+        summary.textContent = item.summary || "";
+        const body = document.createElement("p");
+        body.className = "mt-3 whitespace-pre-wrap text-sm leading-6 text-on-surface";
+        body.textContent = item.body_markdown || "";
+        card.append(title, summary, body);
+        if (item.content_kind === "policy") {
+          const revision = Number(item.revision_number);
+          const accepted = policyAcceptances.some((record) =>
+            String(record.content_id) === String(item.id) && Number(record.policy_revision) === revision,
+          );
+          const acceptance = document.createElement("div");
+          acceptance.className = "mt-3 flex flex-wrap items-center gap-2 text-sm";
+          if (accepted) {
+            acceptance.append(Object.assign(document.createElement("span"), {
+              role: "status",
+              textContent: `Accepted for this workspace account (revision ${revision}).`,
+            }));
+          } else if (workspaceId) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "rounded bg-primary px-4 py-2 font-medium text-on-primary disabled:opacity-60";
+            button.textContent = "Accept this policy";
+            button.addEventListener("click", async () => {
+              button.disabled = true;
+              try {
+                await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/governance/consent`, {
+                  method: "POST",
+                  body: JSON.stringify({ policyContentId: String(item.id), accepted: true }),
+                });
+                acceptance.replaceChildren(Object.assign(document.createElement("span"), {
+                  role: "status",
+                  textContent: `Acceptance recorded for revision ${revision}.`,
+                }));
+              } catch (error) {
+                button.disabled = false;
+                let status = acceptance.querySelector("[role=status]");
+                if (!status) {
+                  status = document.createElement("span");
+                  status.setAttribute("role", "status");
+                  acceptance.append(status);
+                }
+                status.textContent = error.message || "Policy acceptance could not be recorded.";
+              }
+            });
+            acceptance.append(button);
+          } else {
+            acceptance.append(Object.assign(document.createElement("span"), {
+              textContent: "Sign in and select a workspace to record policy acceptance.",
+            }));
+          }
+          card.append(acceptance);
+        }
+        if (item.content_kind === "help_article") {
+          const feedback = document.createElement("div");
+          feedback.className = "mt-3 flex flex-wrap items-center gap-2 text-sm";
+          const prompt = document.createElement("span");
+          prompt.textContent = "Was this helpful?";
+          feedback.append(prompt);
+          for (const [label, helpful] of [["Yes", true], ["No", false]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "rounded border border-border px-3 py-1 font-medium hover:border-primary";
+            button.textContent = label;
+            button.addEventListener("click", async () => {
+              button.disabled = true;
+              try {
+                const response = await fetch("/api/public/cms/feedback", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Accept: "application/json" },
+                  credentials: "same-origin",
+                  body: JSON.stringify({ contentId: String(item.id), helpful }),
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "Feedback could not be saved.");
+                feedback.replaceChildren(Object.assign(document.createElement("span"), {
+                  role: "status",
+                  textContent: "Thanks for your feedback.",
+                }));
+              } catch (error) {
+                button.disabled = false;
+                let status = feedback.querySelector("[role=status]");
+                if (!status) {
+                  status = document.createElement("span");
+                  status.setAttribute("role", "status");
+                  feedback.append(status);
+                }
+                status.textContent = error.message || "Feedback could not be saved.";
+              }
+            });
+            feedback.append(button);
+          }
+          card.append(feedback);
+        }
+        root.append(card);
+      }
+    } catch (error) {
+      root.replaceChildren(Object.assign(document.createElement("p"), {
+        className: "text-sm text-danger",
+        role: "alert",
+        textContent: error.message || "Published help content could not be loaded.",
+      }));
+    }
+  }
+
   async function loadWorkspacePageData(session) {
+    void loadBusinessAnnouncements();
+    void loadBusinessCms(session.activeWorkspaceId || "");
     const workspaceId = session.activeWorkspaceId;
     if (!workspaceId) {
       for (const [id, columnCount] of [
@@ -4061,6 +4412,10 @@
           className: "text-sm text-secondary-text",
           textContent: "Select a business workspace to view outstanding actions.",
         }));
+      }
+      const supportHistory = document.getElementById("support-ticket-history");
+      if (supportHistory) {
+        supportHistory.textContent = "Select a business workspace to view its support tickets.";
       }
       return;
     }
@@ -4092,7 +4447,13 @@
       }
       if (page === "analytics_overview") await loadAnalyticsPageData(workspaceId);
       if (page === "sentiment_analysis") await loadAnalyticsPageData(workspaceId, true);
-      if (page === "notifications_activity") await loadWorkspaceNotifications(workspaceId);
+      if (page === "notifications_activity") {
+        await Promise.all([
+          loadWorkspaceNotifications(workspaceId),
+          loadWorkspaceNotificationPreferences(workspaceId),
+        ]);
+      }
+      if (page === "help_support") await loadBusinessSupportRequests(workspaceId);
       if (["business_profile_overview", "edit_business_information"].includes(page)) {
         await loadBusinessProfile(workspaceId, session.workspaces.find((item) => String(item.id) === String(workspaceId))?.name || "Business");
       }
@@ -4526,7 +4887,21 @@
         details.className = "mt-1 whitespace-pre-wrap";
         details.textContent = `${dispute.reason} · ${dispute.details}${dispute.moderation_decision ? ` · Decision: ${dispute.moderation_decision}` : ""}${dispute.moderation_reason ? ` — ${dispute.moderation_reason}` : ""}`;
         item.append(status, details);
-        if (["decision_upheld", "decision_removed"].includes(dispute.status)) {
+        const appealStatus = String(dispute.appeal_status || "");
+        if (appealStatus) {
+          const appealState = document.createElement("p");
+          appealState.className = "mt-2 text-sm text-secondary-text";
+          appealState.textContent = `Appeal: ${appealStatus.replaceAll("_", " ")}${dispute.appeal_decision_reason ? ` · ${dispute.appeal_decision_reason}` : ""}`;
+          item.append(appealState);
+        }
+        if (appealStatus === "awaiting_information") {
+          const appeal = document.createElement("button");
+          appeal.type = "button";
+          appeal.className = "mt-2 rounded border border-border px-3 py-1.5 text-sm";
+          appeal.textContent = "Provide additional appeal information";
+          appeal.addEventListener("click", () => openReviewAppealDialog(base, dispute.id, true));
+          item.append(appeal);
+        } else if (["decision_upheld", "decision_removed"].includes(dispute.status) && !appealStatus) {
           const appeal = document.createElement("button");
           appeal.type = "button";
           appeal.className = "mt-2 rounded border border-border px-3 py-1.5 text-sm";
@@ -4673,21 +5048,23 @@
     });
   }
 
-  function openReviewAppealDialog(base, disputeId) {
+  function openReviewAppealDialog(base, disputeId, resubmitting = false) {
     const form = document.createElement("form");
     const details = document.createElement("textarea");
     details.required = true;
     details.minLength = 10;
     details.maxLength = 5000;
     details.rows = 5;
-    details.placeholder = "Explain why the moderation decision should be reconsidered.";
-    appendDialogField(form, "Appeal details (10–5,000 characters)", details);
+    details.placeholder = resubmitting
+      ? "Provide the additional information requested by the reviewer."
+      : "Explain why the moderation decision should be reconsidered.";
+    appendDialogField(form, resubmitting ? "Additional appeal information (10–5,000 characters)" : "Appeal details (10–5,000 characters)", details);
     const submit = document.createElement("button");
     submit.type = "submit";
     submit.className = "rounded bg-primary px-3 py-2 text-sm text-on-primary";
-    submit.textContent = "Submit appeal";
+    submit.textContent = resubmitting ? "Resubmit information" : "Submit appeal";
     form.append(submit);
-    showDialog("Appeal moderation decision", form);
+    showDialog(resubmitting ? "Provide additional appeal information" : "Appeal moderation decision", form);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       submit.disabled = true;
@@ -4698,7 +5075,7 @@
         });
         form.closest('[role="dialog"]')?.parentElement?.remove();
         await loadReviewDetail();
-        showToast("Appeal submitted.");
+        showToast(resubmitting ? "Additional appeal information submitted." : "Appeal submitted.");
       } catch (error) {
         showToast(error.message);
         submit.disabled = false;
@@ -4803,6 +5180,109 @@
     feedback.classList.toggle("text-negative-text", isError);
   }
 
+  function readPendingBusinessSignup() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem("verity.pendingBusinessSignup") || "null");
+      if (!value || typeof value.company !== "string" || typeof value.role !== "string") return null;
+      return value;
+    } catch {
+      return null;
+    }
+  }
+
+  function businessRedirectTarget() {
+    const requested = new URLSearchParams(location.search).get("redirectTo") || "";
+    return requested.startsWith("/screens/") && !requested.startsWith("//")
+      ? requested
+      : "/screens/business_overview_dashboard.html";
+  }
+
+  async function completeBusinessSignup() {
+    const pending = readPendingBusinessSignup();
+    if (!pending) throw new Error("Business registration details are missing. Start signup again.");
+    const session = await apiRequest("/api/session");
+    if (!session.authenticated) throw new Error("Verify your email and sign in to finish business registration.");
+    let workspace = session.workspaces?.find((item) => item.name === pending.company);
+    if (!workspace && session.workspaces?.length) {
+      sessionStorage.removeItem("verity.pendingBusinessSignup");
+      location.assign(businessRedirectTarget());
+      return;
+    }
+    if (!workspace) {
+      const created = await apiRequest("/api/workspaces", {
+        method: "POST",
+        body: JSON.stringify({ name: pending.company }),
+      });
+      workspace = created.workspace;
+    }
+    await apiRequest("/api/workspaces/active", {
+      method: "PUT",
+      body: JSON.stringify({ workspaceId: workspace.id }),
+    });
+    localStorage.setItem("verity.activeWorkspaceId", String(workspace.id));
+    await apiRequest(workspaceApiPath("profile"), {
+      method: "PATCH",
+      body: JSON.stringify({
+        businessName: pending.company,
+        publicEmail: session.user.email,
+        category: pending.role,
+      }),
+    });
+    sessionStorage.removeItem("verity.pendingBusinessSignup");
+    location.assign("/screens/find_claim_business.html");
+  }
+
+  async function verifyEmailCode(email, code) {
+    if (!/^[0-9]{6}$/.test(code)) throw new Error("Enter the six-digit verification code.");
+    const verification = await window.verityAuth.emailOtp.verifyEmail({ email, otp: code });
+    if (verification.error) throw new Error(verification.error.message || "The email verification code is invalid or expired.");
+    const result = await window.verityAuth.getSession();
+    if (result.error) throw new Error(result.error.message || "Unable to verify the sign-in session.");
+    if (!result.data?.user) throw new Error("Email verified. Sign in to continue.");
+    if (readPendingBusinessSignup()) {
+      await completeBusinessSignup();
+      return;
+    }
+    location.assign(businessRedirectTarget());
+  }
+
+  async function resendEmailCode(email) {
+    if (!email) throw new Error("Enter your email address first.");
+    const result = await window.verityAuth.emailOtp.sendVerificationOtp({
+      email,
+      type: "email-verification",
+    });
+    if (result.error) throw new Error(result.error.message || "A verification code could not be sent.");
+    showToast("A new verification code was sent.");
+  }
+
+  async function startGoogleSignIn(isSignup) {
+    const signupForm = document.getElementById("signup-form");
+    if (isSignup) {
+      const company = document.getElementById("signup-company")?.value.trim();
+      const name = document.getElementById("signup-name")?.value.trim();
+      const role = document.getElementById("signup-role")?.value || "";
+      const accepted = signupForm?.querySelector('input[type="checkbox"]')?.checked;
+      if (!name || !company || !accepted) {
+        setAuthFeedback(signupForm, "Enter your name and business, and accept the business terms.", true);
+        return;
+      }
+      sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({
+        company,
+        role,
+        email: document.getElementById("signup-email")?.value.trim() || "",
+      }));
+    }
+    const result = await window.verityAuth.signIn.social({
+      provider: "google",
+      callbackURL: isSignup
+        ? `${location.origin}/screens/business_signup.html?oauth=1`
+        : location.href,
+      requestSignUp: isSignup,
+    });
+    if (result.error) throw new Error(result.error.message || "Google sign-in could not be started.");
+  }
+
   async function submitPasswordReset(form) {
     const password = document.getElementById("new-password").value;
     const confirmPassword = document.getElementById("confirm-password").value;
@@ -4831,38 +5311,31 @@
     const submit = form.querySelector('button[type="submit"]');
     const email = form.querySelector('input[type="email"]')?.value.trim();
     const password = form.querySelector('input[type="password"]')?.value || "";
-    if (!email || !password) throw new Error("Enter your work email and password.");
     submit.disabled = true;
     try {
       if (form.id === "signup-form") {
         const name = document.getElementById("signup-name").value.trim();
         const company = document.getElementById("signup-company").value.trim();
+        const role = document.getElementById("signup-role").value;
         const accepted = form.querySelector('input[type="checkbox"]')?.checked;
-        if (!name || !company || !accepted) {
+        if (!name || !company || !accepted || !email || !password) {
           throw new Error("Enter your name and business, and accept the business terms.");
         }
         await authRequest("sign-up/email", { name, email, password });
-        const workspace = await apiRequest("/api/workspaces", {
-          method: "POST",
-          body: JSON.stringify({ name: company }),
-        });
-        localStorage.setItem("verity.activeWorkspaceId", String(workspace.workspace.id));
-        await apiRequest(workspaceApiPath("profile"), {
-          method: "PATCH",
-          body: JSON.stringify({
-            businessName: company,
-            publicEmail: email,
-            category: document.getElementById("signup-role").value,
-          }),
-        });
-        setAuthFeedback(form, "Your account is ready. Continue to claim or create your business profile.");
-        location.assign("/screens/find_claim_business.html");
+        sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({ company, role, email }));
+        form.hidden = true;
+        const verification = document.getElementById("signup-verification");
+        verification.hidden = false;
+        document.getElementById("signup-verification-message").textContent =
+          `Enter the six-digit verification code sent to ${email}.`;
+        document.getElementById("signup-verification-code").focus();
         return;
       }
 
+      if (!email || !password) throw new Error("Enter your work email and password.");
       await authRequest("sign-in/email", { email, password, rememberMe: true });
       setAuthFeedback(form, "Signed in. Opening your workspace…");
-      location.assign(new URLSearchParams(location.search).get("redirectTo") || "/screens/business_overview_dashboard.html");
+      location.assign(businessRedirectTarget());
     } finally {
       submit.disabled = false;
     }
@@ -4871,6 +5344,49 @@
   function signOut() {
     return authRequest("sign-out", {}).then(() => location.assign("/screens/business_login.html"));
   }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("#google-signin-btn, #google-signup-btn, #show-login-verification-btn, #verify-signup-email-btn, #resend-signup-verification-btn, #verify-login-email-btn, #resend-login-verification-btn");
+    if (!button) return;
+    event.preventDefault();
+    button.disabled = true;
+    void (async () => {
+      try {
+        if (button.id === "google-signin-btn" || button.id === "google-signup-btn") {
+          await startGoogleSignIn(button.id === "google-signup-btn");
+          return;
+        }
+        if (button.id === "show-login-verification-btn") {
+          document.getElementById("login-verification").hidden = false;
+          await resendEmailCode(document.getElementById("login-email").value.trim());
+          return;
+        }
+        if (button.id === "resend-signup-verification-btn") {
+          const pending = readPendingBusinessSignup();
+          const email = document.getElementById("signup-email")?.value.trim();
+          await resendEmailCode(email || pending?.email || "");
+          return;
+        }
+        if (button.id === "verify-signup-email-btn") {
+          const pending = readPendingBusinessSignup();
+          const email = document.getElementById("signup-email")?.value.trim();
+          if (!pending) throw new Error("Business registration details are missing. Start signup again.");
+          await verifyEmailCode(email || pending.email, document.getElementById("signup-verification-code").value.trim());
+          return;
+        }
+        const email = document.getElementById("login-email").value.trim();
+        if (button.id === "resend-login-verification-btn") {
+          await resendEmailCode(email);
+          return;
+        }
+        await verifyEmailCode(email, document.getElementById("login-verification-code").value.trim());
+      } catch (error) {
+        showToast(error.message || "Authentication could not be completed.");
+      } finally {
+        button.disabled = false;
+      }
+    })();
+  });
 
   function createRecordEditor(resource, initial = {}, onSave) {
     const form = document.createElement("form");
@@ -5453,6 +5969,7 @@
           message.textContent = `Ticket #SUP-${result.id} saved to the support queue.`;
           confirmation.hidden = false;
           form.reset();
+          await loadBusinessSupportRequests(localStorage.getItem("verity.activeWorkspaceId"));
         } catch (error) {
           showToast(error.message);
         } finally {
@@ -5955,28 +6472,44 @@
               makeClaimElement("p", "text-sm text-secondary-text", `Account status: ${String(appeal.account_status)}${appeal.appeal_status ? ` · Latest appeal: ${String(appeal.appeal_status)}` : ""}`),
             );
             if (appeal.decision_reason) card.append(makeClaimElement("p", "text-sm text-secondary-text", `Decision: ${String(appeal.decision_reason)}`));
-            if (["submitted", "under_review"].includes(String(appeal.appeal_status))) {
-              card.append(makeClaimElement("p", "text-sm text-secondary-text", "Your appeal is being reviewed."));
-            } else {
+            const appealStatus = String(appeal.appeal_status || "");
+            const appealOpen = ["submitted", "under_review", "awaiting_information", "escalated"].includes(appealStatus);
+            if (appealOpen && appealStatus !== "awaiting_information") {
+              card.append(makeClaimElement("p", "text-sm text-secondary-text", `Your appeal is ${appealStatus.replaceAll("_", " ")}.`));
+            } else if (["suspended", "archived"].includes(String(appeal.account_status))) {
+              const canResubmit = appealStatus === "awaiting_information";
               const form = makeClaimElement("form", "grid gap-3");
-              const label = makeClaimElement("label", "grid gap-1 text-sm font-medium text-secondary-text", "Why should the account be reinstated?");
+              const label = makeClaimElement(
+                "label",
+                "grid gap-1 text-sm font-medium text-secondary-text",
+                canResubmit ? "Provide the requested information" : "Why should the account be reinstated?",
+              );
               const reason = makeClaimElement("textarea", "min-h-24 rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
               reason.required = true;
               reason.minLength = 10;
               reason.maxLength = 2000;
               label.append(reason);
-              const submit = makeClaimElement("button", "w-fit rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary", "Submit reinstatement appeal");
+              if (canResubmit) card.append(makeClaimElement("p", "text-sm text-secondary-text", "Additional information was requested for this appeal."));
+              const submit = makeClaimElement(
+                "button",
+                "w-fit rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary",
+                canResubmit ? "Resubmit appeal information" : "Submit reinstatement appeal",
+              );
               submit.type = "submit";
               form.append(label, submit);
               form.addEventListener("submit", async (event) => {
                 event.preventDefault();
                 submit.disabled = true;
                 try {
-                  await apiRequest("/api/business/account-appeals", {
-                    method: "POST",
+                  await apiRequest(canResubmit
+                    ? `/api/business/account-appeals/${encodeURIComponent(appeal.appeal_id)}`
+                    : "/api/business/account-appeals", {
+                    method: canResubmit ? "PATCH" : "POST",
                     body: JSON.stringify({ workspaceId: appeal.workspace_id, reason: reason.value.trim() }),
                   });
-                  setClaimStatus(status, "Reinstatement appeal submitted. Your public listing and customer reviews remain separate from account access.");
+                  setClaimStatus(status, canResubmit
+                    ? "Additional appeal information submitted for review."
+                    : "Reinstatement appeal submitted. Your public listing and customer reviews remain separate from account access.");
                   form.reset();
                 } catch (error) {
                   setClaimStatus(status, error.message || "The appeal could not be submitted.", true);
@@ -5985,6 +6518,10 @@
                 }
               });
               card.append(form);
+            } else if (appealStatus === "approved") {
+              card.append(makeClaimElement("p", "text-sm text-secondary-text", "Your account appeal was approved. Account access is active."));
+            } else if (appealStatus === "rejected") {
+              card.append(makeClaimElement("p", "text-sm text-secondary-text", "Your account appeal was rejected."));
             }
             wrapper.append(card);
           }
@@ -6233,6 +6770,62 @@
           });
           card.append(form);
         }
+        const appealStatus = String(verification.appeal_status || "");
+        const appealOpen = ["submitted", "under_review", "awaiting_information", "escalated"].includes(appealStatus);
+        const appealNotice = makeClaimElement(
+          "p",
+          "text-sm text-secondary-text",
+          appealStatus
+            ? `Latest appeal: ${appealStatus.replaceAll("_", " ")}.`
+            : "",
+        );
+        if (verification.appeal_decision_reason) {
+          appealNotice.textContent += ` Decision: ${verification.appeal_decision_reason}`;
+        }
+        if (appealStatus) card.append(appealNotice);
+        if (verification.status === "rejected" && (!appealOpen || appealStatus === "awaiting_information")) {
+          const canResubmitAppeal = appealStatus === "awaiting_information";
+          const appealForm = makeClaimElement("form", "grid gap-3");
+          const appealLabel = makeClaimElement(
+            "label",
+            "grid gap-1 text-sm font-medium text-secondary-text",
+            canResubmitAppeal ? "Provide the requested appeal information" : "Why should this verification decision be reconsidered?",
+          );
+          const appealReason = makeClaimElement("textarea", "min-h-24 rounded border border-border-strong bg-surface px-3 py-2 text-sm text-on-surface");
+          appealReason.required = true;
+          appealReason.minLength = 10;
+          appealReason.maxLength = 2000;
+          appealLabel.append(appealReason);
+          const appealSubmit = makeClaimElement(
+            "button",
+            "w-fit rounded border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-on-surface",
+            canResubmitAppeal ? "Resubmit appeal information" : "Submit verification appeal",
+          );
+          appealSubmit.type = "submit";
+          appealForm.append(appealLabel, appealSubmit);
+          appealForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            appealSubmit.disabled = true;
+            try {
+              await apiRequest(
+                `/api/workspaces/${encodeURIComponent(session.activeWorkspaceId)}/business-verifications/${encodeURIComponent(verification.id)}/appeal`,
+                {
+                  method: canResubmitAppeal ? "PATCH" : "POST",
+                  body: JSON.stringify({ reason: appealReason.value.trim() }),
+                },
+              );
+              appealNotice.textContent = "Verification appeal submitted. No verification result or badge has been granted.";
+              if (!appealNotice.isConnected) card.append(appealNotice);
+              appealForm.remove();
+              setClaimStatus(status, "Verification appeal submitted for independent review. The business remains unverified.");
+            } catch (error) {
+              setClaimStatus(status, error.message || "The verification appeal could not be submitted.", true);
+            } finally {
+              appealSubmit.disabled = false;
+            }
+          });
+          card.append(appealForm);
+        }
         content.append(card);
       });
     } catch (error) {
@@ -6247,6 +6840,10 @@
 
   async function initializeSession() {
     try {
+      if (authPages.has(page)) {
+        const authResult = await window.verityAuth.getSession();
+        if (authResult.error) throw new Error(authResult.error.message || "Neon Auth session could not be restored.");
+      }
       const result = await apiRequest("/api/session");
       const authenticated = result.authenticated === true;
       if (!authenticated && !publicPages.has(page)) {
@@ -6254,7 +6851,11 @@
         return;
       }
       if (authenticated && authPages.has(page)) {
-        location.replace("/screens/business_overview_dashboard.html");
+        if (["business_login", "business_signup"].includes(page) && readPendingBusinessSignup()) {
+          await completeBusinessSignup();
+          return;
+        }
+        location.replace(businessRedirectTarget());
         return;
       }
       if (authenticated) window.veritySession = result;
@@ -6313,7 +6914,10 @@
         initializeQrCode();
       }
     } catch (error) {
-      if (publicPages.has(page)) return;
+      if (publicPages.has(page)) {
+        if (authPages.has(page)) showToast(`Could not verify sign-in: ${error.message}`);
+        return;
+      }
       showToast(`Could not verify sign-in: ${error.message}`);
     }
   }

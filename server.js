@@ -8,6 +8,7 @@ const { databaseUrlFromEnv } = require("./lib/database-url");
 const { isBusinessWorkspaceAccessible } = require("./lib/workspace-access");
 const { handleCollectionApi } = require("./lib/collection-api");
 const { providerStatus } = require("./lib/review-messaging");
+const { authVerifierSearch, isAllowedAuthEndpoint } = require("./lib/auth-proxy");
 const { getAnalyticsData, reportDataForType } = require("./lib/analytics");
 const { toCsv, toPdf } = require("./lib/analytics-export");
 const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
@@ -199,6 +200,15 @@ async function handleAuthProxy(request, response, pathname, search) {
   }
 
   const upstreamPath = pathname.slice("/api/auth".length);
+  if (!isAllowedAuthEndpoint(upstreamPath, request.method)) {
+    sendJson(response, 404, { error: "Authentication endpoint is not available." });
+    return;
+  }
+  const upstreamSearch = authVerifierSearch(search, request.method);
+  if (upstreamSearch === null) {
+    sendJson(response, 400, { error: "Authentication request query is invalid." });
+    return;
+  }
   if (request.method !== "GET") {
     const ip = request.socket.remoteAddress || "unknown";
     const key = `${ip}:${upstreamPath}`;
@@ -224,7 +234,7 @@ async function handleAuthProxy(request, response, pathname, search) {
 
   try {
     const body = ["GET", "HEAD"].includes(request.method) ? undefined : await readJson(request);
-    const upstream = await fetch(`${authBaseUrl}${upstreamPath}${search}`, {
+    const upstream = await fetch(`${authBaseUrl}${upstreamPath}${upstreamSearch}`, {
       method: request.method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -666,6 +676,8 @@ async function handleApi(request, response, pathname, search) {
                    WHEN $4::timestamptz IS NOT NULL THEN $4::timestamptz
                    ELSE current_period_end END,
                  grace_ends_at=NULL,
+                 is_complimentary=false,
+                 complimentary_until=NULL,
                  cancel_at_period_end=false,
                  cancellation_effective_at=NULL,
                  updated_at=now()
@@ -723,20 +735,44 @@ async function handleApi(request, response, pathname, search) {
         if (eventType === "refund.processed" || eventType === "refund.created") {
           const refund = payload.payload?.refund?.entity;
           if (refund?.id) {
+            const paymentReference = typeof refund.payment_id === "string" ? refund.payment_id : "";
+            if (!paymentReference) throw new Error("Refund event has no associated payment reference.");
+            const payment = await client.query(
+              `SELECT id
+               FROM billing_records_phase8
+               WHERE workspace_id=$1 AND kind='payment' AND provider_reference=$2
+               FOR UPDATE`,
+              [workspaceId, paymentReference],
+            );
+            if (!payment.rowCount) throw new Error("Refund event has no recorded source payment.");
             await client.query(
               `INSERT INTO billing_records_phase8
                  (workspace_id, kind, amount_minor, currency, status, provider_reference,
                   provider_event_id, refund_minor, idempotency_key, metadata)
-               VALUES ($1,'refund',$2,COALESCE(NULLIF($3,''),'INR'),
-                       'completed',$4,$5,$2,$5,$6::jsonb)
-               ON CONFLICT (workspace_id, provider_event_id) WHERE provider_event_id IS NOT NULL DO NOTHING`,
+               VALUES ($1,'refund',$2,COALESCE(NULLIF($3,''),'INR'),$7,$4,$5,$2,$5,$6::jsonb)
+               ON CONFLICT (workspace_id, provider_reference) WHERE provider_reference IS NOT NULL
+               DO UPDATE SET
+                 status=CASE WHEN billing_records_phase8.status='completed'
+                             THEN 'completed' ELSE EXCLUDED.status END,
+                 provider_event_id=EXCLUDED.provider_event_id,
+                 amount_minor=EXCLUDED.amount_minor,
+                 refund_minor=EXCLUDED.refund_minor,
+                 metadata=CASE WHEN billing_records_phase8.status='completed'
+                               THEN billing_records_phase8.metadata ELSE EXCLUDED.metadata END,
+                 updated_at=now()`,
               [
                 workspaceId,
                 Number(refund.amount) || 0,
                 typeof refund.currency === "string" ? refund.currency : "INR",
                 String(refund.id),
                 eventId,
-                JSON.stringify({ source: "razorpay_webhook", eventType }),
+                JSON.stringify({
+                  source: "razorpay_webhook",
+                  eventType,
+                  sourcePaymentId: paymentReference,
+                  sourcePaymentRecordId: String(payment.rows[0].id),
+                }),
+                eventType === "refund.processed" ? "completed" : "pending",
               ],
             );
           }
@@ -968,6 +1004,113 @@ async function handleApi(request, response, pathname, search) {
     } catch (error) {
       console.error("Business listing search failed:", error.code || error.message);
       sendJson(response, 503, { error: "Business listings could not be searched." });
+    }
+    return;
+  }
+
+  if (pathname === "/api/public/cms" && request.method === "GET") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Published help content is temporarily unavailable." });
+      return;
+    }
+    try {
+      const result = await pool.query(
+        `SELECT published.item AS snapshot
+         FROM public.platform_admin_cms_content content
+         CROSS JOIN LATERAL (
+           SELECT CASE
+             WHEN content.scheduled_snapshot IS NOT NULL AND content.scheduled_at <= now()
+               THEN content.scheduled_snapshot
+             ELSE content.published_snapshot
+           END AS item
+         ) published
+         WHERE (content.published_snapshot IS NOT NULL
+             AND (content.published_snapshot->>'scheduled_at' IS NULL
+               OR NULLIF(content.published_snapshot->>'scheduled_at', '')::timestamptz <= now()))
+           OR (content.scheduled_snapshot IS NOT NULL
+             AND NULLIF(content.scheduled_snapshot->>'scheduled_at', '')::timestamptz <= now())
+         ORDER BY COALESCE(
+           NULLIF(content.scheduled_snapshot->>'sort_order', '')::integer,
+           NULLIF(content.published_snapshot->>'sort_order', '')::integer, 0
+         ), content.id
+         LIMIT 500`,
+      );
+      const now = Date.now();
+      const items = result.rows.map((row) => row.snapshot).filter((item) =>
+        item && item.visible === true && (item.audience === "business" || item.audience === "all") &&
+        ["published", "scheduled"].includes(item.status) &&
+        (!item.effective_at || new Date(item.effective_at).getTime() <= now) &&
+        (!item.expires_at || new Date(item.expires_at).getTime() > now) &&
+        (item.content_kind !== "policy" || Number(item.approved_revision) === Number(item.revision_number)));
+      const navigation = await pool.query(
+        `SELECT COALESCE(published_snapshot, jsonb_build_object(
+           'location', location, 'audience', audience, 'label', label,
+           'href', href, 'group_label', group_label, 'sort_order', sort_order,
+           'visible', visible, 'status', status
+         )) AS link
+         FROM public.platform_admin_cms_navigation_links
+         WHERE published_snapshot IS NOT NULL OR status = 'published'
+         ORDER BY location, sort_order, id`,
+      );
+      const links = navigation.rows.map((row) => row.link).filter((link) =>
+        link && link.status === "published" && link.visible === true &&
+        (link.audience === "business" || link.audience === "all"));
+      response.setHeader("Cache-Control", "no-store");
+      sendJson(response, 200, { items, navigation: links });
+    } catch (error) {
+      console.error("Business CMS read failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Published help content could not be loaded." });
+    }
+    return;
+  }
+  if (pathname === "/api/public/cms/feedback" && request.method === "POST") {
+    if (!pool) {
+      sendJson(response, 503, { error: "Helpfulness feedback is temporarily unavailable." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const body = await readJson(request);
+      const contentId = typeof body.contentId === "string" && /^\d+$/.test(body.contentId)
+        ? body.contentId
+        : "";
+      if (!contentId || typeof body.helpful !== "boolean") {
+        sendJson(response, 400, { error: "Provide a valid article and helpfulness response." });
+        return;
+      }
+      const result = await pool.query(
+        `INSERT INTO public.platform_admin_cms_feedback (content_id, helpful)
+         SELECT content.id, $2
+         FROM public.platform_admin_cms_content content
+         CROSS JOIN LATERAL (
+           SELECT CASE
+             WHEN content.scheduled_snapshot IS NOT NULL AND content.scheduled_at <= now()
+               THEN content.scheduled_snapshot
+             ELSE content.published_snapshot
+           END AS item
+         ) published
+         WHERE content.id = $1
+           AND content.content_kind = 'help_article'
+           AND published.item IS NOT NULL
+           AND published.item->>'status' IN ('published', 'scheduled')
+           AND published.item->>'visible' = 'true'
+           AND published.item->>'audience' IN ('business', 'all')
+           AND (published.item->>'effective_at' IS NULL OR (published.item->>'effective_at')::timestamptz <= now())
+           AND (published.item->>'expires_at' IS NULL OR (published.item->>'expires_at')::timestamptz > now())
+         RETURNING id`,
+        [contentId, body.helpful],
+      );
+      if (!result.rowCount) {
+        sendJson(response, 404, { error: "This published business help article was not found." });
+        return;
+      }
+      sendJson(response, 201, { saved: true });
+    } catch (error) {
+      console.error("Business CMS feedback failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Helpfulness feedback could not be saved." });
     }
     return;
   }
@@ -1460,6 +1603,123 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
+  const verificationAppealMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/business-verifications\/(\d+)\/appeal$/,
+  );
+  if (verificationAppealMatch && ["POST", "PATCH"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "Business verification appeals are temporarily unavailable." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to submit a verification appeal." });
+        return;
+      }
+      const [, workspaceId, verificationId] = verificationAppealMatch;
+      const permission = await requireWorkspacePermission(
+        pool, session.user.id, workspaceId, "workspace.manage",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "Only an authorized workspace administrator can submit a verification appeal." });
+        return;
+      }
+      const body = await readJson(request);
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      if (reason.length < 10 || reason.length > 2000) {
+        sendJson(response, 400, { error: "Provide an appeal reason between 10 and 2,000 characters." });
+        return;
+      }
+      const appeal = await withDatabaseTransaction(pool, async (client) => {
+        const verification = await client.query(
+          `SELECT id, status FROM public.business_verifications
+           WHERE id = $1 AND workspace_id = $2 FOR UPDATE`,
+          [verificationId, workspaceId],
+        );
+        if (!verification.rowCount || verification.rows[0].status !== "rejected") {
+          throw Object.assign(new Error("Only a rejected business identity-verification request can be appealed."), { status: 409 });
+        }
+        if (request.method === "PATCH") {
+          const current = await client.query(
+            `SELECT id, status FROM public.business_verification_appeals
+             WHERE verification_id = $1 AND workspace_id = $2
+             ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+            [verificationId, workspaceId],
+          );
+          if (!current.rowCount || current.rows[0].status !== "awaiting_information") {
+            throw Object.assign(new Error("This verification appeal is not awaiting additional information."), { status: 409 });
+          }
+          const updated = await client.query(
+            `UPDATE public.business_verification_appeals
+             SET reason = $1, status = 'submitted', updated_at = now()
+             WHERE id = $2
+             RETURNING id, verification_id, status, reason, created_at, updated_at`,
+            [reason, current.rows[0].id],
+          );
+          await client.query(
+            `INSERT INTO public.business_verification_appeal_history
+               (appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+             VALUES ($1, $2, 'resubmitted', 'awaiting_information', 'submitted', $3)`,
+            [current.rows[0].id, session.user.id, reason],
+          );
+          await writeAudit(client, {
+            workspaceId,
+            actorUserId: session.user.id,
+            action: "business.verification_appeal.resubmit",
+            resource: "business_verification_appeal",
+            resourceId: current.rows[0].id,
+          });
+          return updated.rows[0];
+        }
+        const open = await client.query(
+          `SELECT id FROM public.business_verification_appeals
+           WHERE verification_id = $1
+             AND status IN ('submitted', 'under_review', 'awaiting_information', 'escalated')
+           LIMIT 1`,
+          [verificationId],
+        );
+        if (open.rowCount) {
+          throw Object.assign(new Error("A verification appeal is already under review."), { status: 409 });
+        }
+        const inserted = await client.query(
+          `INSERT INTO public.business_verification_appeals
+             (workspace_id, verification_id, requester_user_id, reason)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, verification_id, status, reason, created_at, updated_at`,
+          [workspaceId, verificationId, session.user.id, reason],
+        );
+        await client.query(
+          `INSERT INTO public.business_verification_appeal_history
+             (appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+           VALUES ($1, $2, 'submitted', NULL, 'submitted', $3)`,
+          [inserted.rows[0].id, session.user.id, reason],
+        );
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "business.verification_appeal.submit",
+          resource: "business_verification_appeal",
+          resourceId: inserted.rows[0].id,
+        });
+        return inserted.rows[0];
+      });
+      sendJson(response, request.method === "POST" ? 201 : 200, { appeal });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business verification appeal failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Business verification appeal could not be processed." });
+    }
+    return;
+  }
+
   const verificationSubmissionMatch = pathname.match(/^\/api\/workspaces\/(\d+)\/business-verifications(?:\/(\d+))?$/);
   if (verificationSubmissionMatch && ["GET", "POST", "PATCH"].includes(request.method)) {
     if (!pool) {
@@ -1484,10 +1744,23 @@ async function handleApi(request, response, pathname, search) {
           return;
         }
         const verifications = await pool.query(
-          `SELECT id, method, status, rejection_reason, decision_reason,
-                  information_requested, created_at, updated_at, reviewed_at, expires_at
-           FROM public.business_verifications
-           WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 50`,
+          `SELECT verification.id, verification.method, verification.status,
+                  verification.rejection_reason, verification.decision_reason,
+                  verification.information_requested, verification.created_at,
+                  verification.updated_at, verification.reviewed_at, verification.expires_at,
+                  appeal.id AS appeal_id, appeal.status AS appeal_status,
+                  appeal.reason AS appeal_reason, appeal.decision_reason AS appeal_decision_reason,
+                  appeal.created_at AS appeal_created_at, appeal.updated_at AS appeal_updated_at
+           FROM public.business_verifications verification
+           LEFT JOIN LATERAL (
+             SELECT id, status, reason, decision_reason, created_at, updated_at
+             FROM public.business_verification_appeals
+             WHERE workspace_id = verification.workspace_id
+               AND verification_id = verification.id
+             ORDER BY created_at DESC LIMIT 1
+           ) appeal ON true
+           WHERE verification.workspace_id = $1
+           ORDER BY verification.created_at DESC LIMIT 50`,
           [workspaceId],
         );
         sendJson(response, 200, { verifications: verifications.rows });
@@ -1629,12 +1902,13 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  if (pathname === "/api/business/account-appeals" && ["GET", "POST"].includes(request.method)) {
+  const accountAppealMatch = pathname.match(/^\/api\/business\/account-appeals(?:\/(\d+))?$/);
+  if (accountAppealMatch && ["GET", "POST", "PATCH"].includes(request.method)) {
     if (!pool) {
       sendJson(response, 503, { error: "Account appeals are temporarily unavailable." });
       return;
     }
-    if (request.method === "POST" && !isSameOriginMutation(request)) {
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
       sendJson(response, 403, { error: "Cross-origin request rejected." });
       return;
     }
@@ -1644,17 +1918,21 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 401, { error: "Sign in to manage an account appeal." });
         return;
       }
+      if (request.method === "GET" && accountAppealMatch[1]) {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
       if (request.method === "GET") {
         const appeals = await pool.query(
           `SELECT workspace.id AS workspace_id, workspace.name AS workspace_name,
                   workspace.status AS account_status, appeal.id AS appeal_id,
                   appeal.status AS appeal_status, appeal.reason, appeal.decision_reason,
-                  appeal.created_at
+                  appeal.created_at, appeal.updated_at
            FROM public.business_workspaces workspace
            JOIN public.workspace_memberships membership
              ON membership.workspace_id = workspace.id
            LEFT JOIN LATERAL (
-             SELECT id, status, reason, decision_reason, created_at
+             SELECT id, status, reason, decision_reason, created_at, updated_at
              FROM public.business_account_appeals
              WHERE workspace_id = workspace.id
              ORDER BY created_at DESC LIMIT 1
@@ -1662,11 +1940,73 @@ async function handleApi(request, response, pathname, search) {
            WHERE workspace.owner_user_id = $1
              AND membership.user_id = $1 AND membership.role = 'owner'
              AND membership.status = 'active'
-             AND workspace.status IN ('suspended', 'archived')
+             AND (workspace.status IN ('suspended', 'archived') OR appeal.id IS NOT NULL)
            ORDER BY workspace.updated_at DESC`,
           [session.user.id],
         );
         sendJson(response, 200, { appeals: appeals.rows });
+        return;
+      }
+      if (request.method === "PATCH") {
+        const appealId = accountAppealMatch[1];
+        if (!appealId) {
+          sendJson(response, 404, { error: "Account appeal not found." });
+          return;
+        }
+        const body = await readJson(request);
+        const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+        if (reason.length < 10 || reason.length > 2000) {
+          sendJson(response, 400, { error: "Provide an appeal update between 10 and 2,000 characters." });
+          return;
+        }
+        const appeal = await withDatabaseTransaction(pool, async (client) => {
+          const current = await client.query(
+            `SELECT appeal.id, appeal.workspace_id, appeal.status
+             FROM public.business_account_appeals appeal
+             JOIN public.business_workspaces workspace ON workspace.id = appeal.workspace_id
+             JOIN public.workspace_memberships membership ON membership.workspace_id = workspace.id
+             WHERE appeal.id = $1 AND appeal.requester_user_id = $2
+               AND workspace.owner_user_id = $2
+               AND membership.user_id = $2 AND membership.role = 'owner'
+               AND membership.status = 'active'
+             FOR UPDATE OF appeal`,
+            [appealId, session.user.id],
+          );
+          if (!current.rowCount || current.rows[0].status !== "awaiting_information") {
+            throw Object.assign(new Error("This account appeal is not awaiting additional information."), { status: 409 });
+          }
+          const updated = await client.query(
+            `UPDATE public.business_account_appeals
+             SET reason = $1, status = 'submitted', updated_at = now()
+             WHERE id = $2 RETURNING id, status, reason, created_at, updated_at`,
+            [reason, appealId],
+          );
+          await client.query(
+            `INSERT INTO public.business_account_appeal_history
+               (appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+             VALUES ($1, $2, 'resubmitted', 'awaiting_information', 'submitted', $3)`,
+            [appealId, session.user.id, reason],
+          );
+          await client.query(
+            `INSERT INTO public.platform_admin_appeal_events
+               (appeal_type, appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+             VALUES ('business_account', $1, $2, 'resubmitted', 'awaiting_information', 'submitted', $3)`,
+            [appealId, session.user.id, reason],
+          );
+          await writeAudit(client, {
+            workspaceId: String(current.rows[0].workspace_id),
+            actorUserId: session.user.id,
+            action: "business.account_appeal.resubmit",
+            resource: "business_account_appeal",
+            resourceId: appealId,
+          });
+          return updated.rows[0];
+        });
+        sendJson(response, 200, { appeal });
+        return;
+      }
+      if (accountAppealMatch[1]) {
+        sendJson(response, 405, { error: "Method not allowed." });
         return;
       }
       const body = await readJson(request);
@@ -1680,9 +2020,13 @@ async function handleApi(request, response, pathname, search) {
       }
       const appeal = await withDatabaseTransaction(pool, async (client) => {
         const workspace = await client.query(
-          `SELECT workspace.id, workspace.status
+          `SELECT workspace.id, workspace.status, company.id AS company_id
            FROM public.business_workspaces workspace
            JOIN public.workspace_memberships membership ON membership.workspace_id = workspace.id
+           LEFT JOIN LATERAL (
+             SELECT id FROM public.companies
+             WHERE workspace_id = workspace.id ORDER BY id LIMIT 1
+           ) company ON true
            WHERE workspace.id = $1 AND workspace.owner_user_id = $2
              AND membership.user_id = $2 AND membership.role = 'owner'
              AND membership.status = 'active'
@@ -1695,24 +2039,50 @@ async function handleApi(request, response, pathname, search) {
         }
         const open = await client.query(
           `SELECT id FROM public.business_account_appeals
-           WHERE workspace_id = $1 AND status IN ('submitted', 'under_review')
+           WHERE workspace_id = $1 AND status IN ('submitted', 'under_review', 'awaiting_information', 'escalated')
            LIMIT 1`,
           [workspaceId],
         );
         if (open.rowCount) {
           throw Object.assign(new Error("An account appeal is already under review."), { status: 409 });
         }
+        const originalDecision = workspace.rows[0].company_id
+          ? await client.query(
+              `SELECT id, actor_user_id, action
+               FROM public.platform_admin_audit_logs
+               WHERE resource = 'business'
+                 AND metadata->>'companyId' = $1
+                 AND action IN ('business.account.suspended', 'business.account.archived')
+               ORDER BY created_at DESC LIMIT 1`,
+              [String(workspace.rows[0].company_id)],
+            )
+          : { rows: [] };
         const inserted = await client.query(
           `INSERT INTO public.business_account_appeals
-             (workspace_id, requester_user_id, reason, status)
-           VALUES ($1, $2, $3, 'submitted') RETURNING id, status, created_at`,
-          [workspaceId, session.user.id, reason],
+             (workspace_id, requester_user_id, reason, status, original_decision_by,
+              original_decision_audit_id, original_decision_action)
+           VALUES ($1, $2, $3, 'submitted', $4, $5, $6)
+           RETURNING id, status, created_at`,
+          [
+            workspaceId,
+            session.user.id,
+            reason,
+            originalDecision.rows[0]?.actor_user_id ?? null,
+            originalDecision.rows[0]?.id ?? null,
+            originalDecision.rows[0]?.action ?? null,
+          ],
         );
         await client.query(
           `INSERT INTO public.business_account_appeal_history
              (appeal_id, actor_user_id, event_type, from_status, to_status, reason)
            VALUES ($1, $2, 'submitted', NULL, 'submitted', $3)`,
           [inserted.rows[0].id, session.user.id, reason],
+        );
+        await client.query(
+           `INSERT INTO public.platform_admin_appeal_events
+              (appeal_type, appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+            VALUES ('business_account', $1, $2, 'submitted', NULL, 'submitted', $3)`,
+           [inserted.rows[0].id, session.user.id, reason],
         );
         await writeAudit(client, {
           workspaceId,
@@ -1755,7 +2125,22 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       const workspaceId = workspace.rows[0].id;
-      const [reviews, questions] = await Promise.all([
+      const moderationSchema = await pool.query(
+        `SELECT count(*) = 5 AS ready
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND column_name = 'moderation_status'
+           AND (table_name, column_name) IN (
+             ('business_reviews', 'moderation_status'),
+             ('review_responses', 'moderation_status'),
+             ('review_media', 'moderation_status'),
+             ('business_questions', 'moderation_status'),
+             ('business_question_answers', 'moderation_status')
+           )`,
+      );
+      const moderationEnabled = moderationSchema.rows[0]?.ready === true &&
+        Boolean((await pool.query("SELECT to_regclass('public.platform_admin_moderation_decisions') IS NOT NULL AS ready")).rows[0]?.ready);
+      const [reviews, questions, notices, products, services] = await Promise.all([
         pool.query(
           `SELECT br.id, br.customer_name, br.rating, br.title, br.body, br.category, br.created_at,
                   pv.status AS purchase_verification,
@@ -1767,6 +2152,7 @@ async function handleApi(request, response, pathname, search) {
                     FROM review_media rm
                     WHERE rm.workspace_id = br.workspace_id AND rm.review_id = br.id
                       AND rm.visibility = 'public' AND rm.public_url LIKE 'https://%'
+                      ${moderationEnabled ? "AND rm.moderation_status = 'published'" : ""}
                   ), '[]'::jsonb) AS media,
                   COALESCE((
                     SELECT jsonb_agg(jsonb_build_object('body', lu.body, 'createdAt', lu.created_at)
@@ -1783,9 +2169,11 @@ async function handleApi(request, response, pathname, search) {
            LEFT JOIN LATERAL (
              SELECT body, published_at FROM review_responses
              WHERE workspace_id = br.workspace_id AND business_review_id = br.id AND status = 'published'
+               ${moderationEnabled ? "AND moderation_status = 'published'" : ""}
              ORDER BY published_at DESC, id DESC LIMIT 1
            ) rr ON true
            WHERE br.workspace_id = $1 AND br.status = 'published'
+             ${moderationEnabled ? "AND br.moderation_status = 'published'" : ""}
            ORDER BY br.created_at DESC LIMIT 100`,
           [workspaceId],
         ),
@@ -1796,10 +2184,134 @@ async function handleApi(request, response, pathname, search) {
            JOIN LATERAL (
              SELECT body, published_at FROM business_question_answers
              WHERE workspace_id = q.workspace_id AND question_id = q.id AND status = 'published'
+               ${moderationEnabled ? "AND moderation_status = 'published'" : ""}
              ORDER BY published_at DESC, id DESC LIMIT 1
            ) a ON true
            WHERE q.workspace_id = $1 AND q.status = 'answered'
+             ${moderationEnabled ? "AND q.moderation_status = 'published'" : ""}
+             AND (q.product_id IS NULL OR EXISTS (
+               SELECT 1 FROM business_products product
+               WHERE product.workspace_id = q.workspace_id AND product.id = q.product_id
+                 AND product.status = 'active' AND product.admin_listing_status = 'approved'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM platform_admin_catalog_listing_merges merge
+                   WHERE merge.status = 'active' AND merge.listing_type = 'product'
+                     AND merge.source_workspace_id = product.workspace_id AND merge.source_listing_id = product.id
+                 )
+             ))
+             AND (q.service_id IS NULL OR EXISTS (
+               SELECT 1 FROM business_services service
+               WHERE service.workspace_id = q.workspace_id AND service.id = q.service_id
+                 AND service.status = 'active' AND service.admin_listing_status = 'approved'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM platform_admin_catalog_listing_merges merge
+                   WHERE merge.status = 'active' AND merge.listing_type = 'service'
+                     AND merge.source_workspace_id = service.workspace_id AND merge.source_listing_id = service.id
+                 )
+             ))
            ORDER BY q.created_at DESC LIMIT 100`,
+          [workspaceId],
+        ),
+        moderationEnabled ? pool.query(
+          `WITH latest AS (
+             SELECT DISTINCT ON (target_type, target_id)
+                    target_type, target_id, action, new_status, public_explanation, created_at
+             FROM public.platform_admin_moderation_decisions
+             WHERE review_source = 'business' AND public_explanation <> ''
+             ORDER BY target_type, target_id, created_at DESC, id DESC
+           ),
+           target_decisions AS (
+             SELECT decision.*, item.workspace_id, item.moderation_status AS current_status
+             FROM latest decision
+             JOIN business_reviews item
+               ON decision.target_type = 'review' AND item.id::text = decision.target_id
+             UNION ALL
+             SELECT decision.*, item.workspace_id, item.moderation_status
+             FROM latest decision
+             JOIN review_responses item
+               ON decision.target_type = 'response' AND item.id::text = decision.target_id
+             UNION ALL
+             SELECT decision.*, item.workspace_id, item.moderation_status
+             FROM latest decision
+             JOIN review_media item
+               ON decision.target_type = 'media' AND item.id::text = decision.target_id
+             UNION ALL
+             SELECT decision.*, item.workspace_id, item.moderation_status
+             FROM latest decision
+             JOIN business_questions item
+               ON decision.target_type = 'question' AND item.id::text = decision.target_id
+             UNION ALL
+             SELECT decision.*, item.workspace_id, item.moderation_status
+             FROM latest decision
+             JOIN business_question_answers item
+               ON decision.target_type = 'answer' AND item.id::text = decision.target_id
+           )
+           SELECT target_type, new_status, public_explanation AS explanation, created_at
+           FROM target_decisions
+           WHERE workspace_id = $1
+             AND action IN ('restrict', 'remove')
+             AND new_status IN ('restricted', 'removed')
+             AND current_status = new_status
+           ORDER BY created_at DESC`,
+          [workspaceId],
+        ) : Promise.resolve({ rows: [] }),
+        pool.query(
+          `SELECT product.id, product.name, product.description, product.brand,
+                  product.category, product.model, product.indicative_price, product.currency,
+                  product.availability, product.public_slug, product.images,
+                  count(review.id)::int AS review_count,
+                  round(avg(review.rating)::numeric, 2) AS average_rating
+           FROM business_products product
+           LEFT JOIN business_reviews review
+             ON ((review.workspace_id = product.workspace_id AND review.product_id = product.id)
+               OR EXISTS (
+                 SELECT 1 FROM platform_admin_catalog_listing_merges merge
+                 WHERE merge.status = 'active' AND merge.listing_type = 'product'
+                   AND merge.canonical_workspace_id = product.workspace_id
+                   AND merge.canonical_listing_id = product.id
+                   AND merge.source_workspace_id = review.workspace_id
+                   AND merge.source_listing_id = review.product_id
+               ))
+            AND review.status = 'published'
+            AND COALESCE(review.moderation_status, 'published') = 'published'
+           WHERE product.workspace_id = $1 AND product.status = 'active'
+             AND product.admin_listing_status = 'approved'
+             AND NOT EXISTS (
+               SELECT 1 FROM platform_admin_catalog_listing_merges merge
+               WHERE merge.listing_type = 'product' AND merge.status = 'active'
+                 AND merge.source_workspace_id = product.workspace_id
+                 AND merge.source_listing_id = product.id
+             )
+           GROUP BY product.id ORDER BY product.name, product.id`,
+          [workspaceId],
+        ),
+        pool.query(
+          `SELECT service.id, service.name, service.description, service.category,
+                  service.indicative_price, service.currency, service.public_slug,
+                  count(review.id)::int AS review_count,
+                  round(avg(review.rating)::numeric, 2) AS average_rating
+           FROM business_services service
+           LEFT JOIN business_reviews review
+             ON ((review.workspace_id = service.workspace_id AND review.service_id = service.id)
+               OR EXISTS (
+                 SELECT 1 FROM platform_admin_catalog_listing_merges merge
+                 WHERE merge.status = 'active' AND merge.listing_type = 'service'
+                   AND merge.canonical_workspace_id = service.workspace_id
+                   AND merge.canonical_listing_id = service.id
+                   AND merge.source_workspace_id = review.workspace_id
+                   AND merge.source_listing_id = review.service_id
+               ))
+            AND review.status = 'published'
+            AND COALESCE(review.moderation_status, 'published') = 'published'
+           WHERE service.workspace_id = $1 AND service.status = 'active'
+             AND service.admin_listing_status = 'approved'
+             AND NOT EXISTS (
+               SELECT 1 FROM platform_admin_catalog_listing_merges merge
+               WHERE merge.listing_type = 'service' AND merge.status = 'active'
+                 AND merge.source_workspace_id = service.workspace_id
+                 AND merge.source_listing_id = service.id
+             )
+           GROUP BY service.id ORDER BY service.name, service.id`,
           [workspaceId],
         ),
       ]);
@@ -1814,6 +2326,14 @@ async function handleApi(request, response, pathname, search) {
         },
         reviews: reviews.rows,
         questions: questions.rows,
+        moderationNotices: notices.rows,
+        products: products.rows.map((product) => ({
+          ...product,
+          images: Array.isArray(product.images)
+            ? product.images.filter((url) => typeof url === "string" && url.startsWith("https://"))
+            : [],
+        })),
+        services: services.rows,
       });
     } catch (error) {
       console.error("Public profile request failed:", error.code || error.message);
@@ -2164,30 +2684,67 @@ async function handleApi(request, response, pathname, search) {
             return;
           }
           const appeal = await withDatabaseTransaction(pool, async (client) => {
-            const appealed = await client.query(
-              `UPDATE review_disputes
-               SET status = 'appeal_submitted', appeal_details = $4, updated_at = now()
-               WHERE workspace_id = $1 AND review_id = $2 AND id = $3
-                 AND status IN ('decision_upheld', 'decision_removed')
-               RETURNING id, reason, details, status, appeal_details, moderation_decision, moderation_reason, created_at, updated_at`,
-              [workspaceId, reviewId, subresourceId, appealDetails],
+            const current = await client.query(
+              `SELECT id, status, appeal_status FROM review_disputes
+               WHERE workspace_id = $1 AND review_id = $2 AND id = $3 FOR UPDATE`,
+              [workspaceId, reviewId, subresourceId],
             );
-            if (!appealed.rowCount) {
-              throw Object.assign(new Error("Only a decided dispute may be appealed."), { status: 409 });
+            if (!current.rowCount) {
+              throw Object.assign(new Error("Review dispute not found."), { status: 404 });
+            }
+            const resubmission = current.rows[0].appeal_status === "awaiting_information";
+            if (resubmission) {
+              await client.query(
+                `UPDATE review_disputes
+                 SET appeal_status = 'submitted', appeal_details = $1, updated_at = now()
+                 WHERE id = $2`,
+                [appealDetails, subresourceId],
+              );
+            } else if (["decision_upheld", "decision_removed"].includes(current.rows[0].status) &&
+                       current.rows[0].appeal_status === null) {
+              await client.query(
+                `UPDATE review_disputes
+                 SET status = 'appeal_submitted', appeal_status = 'submitted',
+                     appeal_details = $1, updated_at = now()
+                 WHERE id = $2`,
+                [appealDetails, subresourceId],
+              );
+            } else {
+              throw Object.assign(new Error("This review dispute is not eligible for an appeal or additional information."), { status: 409 });
+            }
+            const appealed = await client.query(
+              `SELECT id, reason, details, status, appeal_details, appeal_status,
+                      moderation_decision, moderation_reason, created_at, updated_at
+               FROM review_disputes WHERE id = $1`,
+              [subresourceId],
+            );
+            if (!resubmission) {
+              await client.query(
+                `UPDATE public.platform_admin_review_reports
+                 SET status = 'escalated', updated_at = now()
+                 WHERE legacy_dispute_id = $1`,
+                [subresourceId],
+              );
+              await client.query(
+                `UPDATE public.platform_admin_moderation_cases
+                 SET status = 'escalated', updated_at = now(), completed_at = NULL
+                 WHERE report_id = (
+                   SELECT id FROM public.platform_admin_review_reports WHERE legacy_dispute_id = $1
+                 )`,
+                [subresourceId],
+              );
             }
             await client.query(
-              `UPDATE public.platform_admin_review_reports
-               SET status = 'escalated', updated_at = now()
-               WHERE legacy_dispute_id = $1`,
-              [subresourceId],
-            );
-            await client.query(
-              `UPDATE public.platform_admin_moderation_cases
-               SET status = 'escalated', updated_at = now(), completed_at = NULL
-               WHERE report_id = (
-                 SELECT id FROM public.platform_admin_review_reports WHERE legacy_dispute_id = $1
-               )`,
-              [subresourceId],
+              `INSERT INTO public.platform_admin_appeal_events
+                 (appeal_type, appeal_id, actor_user_id, event_type, from_status, to_status, reason)
+               VALUES ('review_dispute', $1, $2, $3, $4, 'submitted', $5)`,
+              [
+                subresourceId,
+                session.user.id,
+                resubmission ? "resubmitted" : "submitted",
+                current.rows[0].appeal_status,
+                appealDetails,
+              ],
             );
             await writeAudit(client, {
               workspaceId, actorUserId: session.user.id, action: "review.dispute.appeal",
@@ -2200,8 +2757,9 @@ async function handleApi(request, response, pathname, search) {
         }
         if (request.method === "GET") {
           const result = await pool.query(
-            `SELECT id, reason, details, status, appeal_details, moderation_decision, moderation_reason,
-                    created_at, updated_at, decided_at
+            `SELECT id, reason, details, status, appeal_details, appeal_status,
+                    appeal_decision_reason, appeal_reviewed_at,
+                    moderation_decision, moderation_reason, created_at, updated_at, decided_at
              FROM review_disputes WHERE workspace_id = $1 AND review_id = $2
              ORDER BY created_at DESC`,
             [workspaceId, reviewId],
@@ -3503,10 +4061,17 @@ async function handleApi(request, response, pathname, search) {
       if (request.method === "GET" && !notificationId && !pathname.endsWith("/read-all")) {
         const result = await pool.query(
           `SELECT n.id, n.category, n.title, n.body, n.href, n.created_at,
+                  n.priority, n.purpose, n.delivery_status,
                   CASE WHEN nr.read_at IS NOT NULL OR n.status = 'read' THEN 'read' ELSE 'unread' END AS status
            FROM workspace_notifications n
            LEFT JOIN workspace_notification_reads nr ON nr.notification_id = n.id AND nr.user_id = $2
+           LEFT JOIN platform_notification_categories category
+             ON category.category = n.category AND category.active = true
+           LEFT JOIN platform_notification_preferences preference
+             ON preference.user_id = $2 AND preference.category = n.category
            WHERE n.workspace_id = $1 AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $2)
+             AND (category.category IS NULL OR category.mandatory
+                  OR COALESCE(preference.enabled, category.default_enabled))
            ORDER BY n.created_at DESC LIMIT 200`,
           [workspaceId, session.user.id],
         );
@@ -3522,6 +4087,14 @@ async function handleApi(request, response, pathname, search) {
           `INSERT INTO workspace_notification_reads (notification_id, user_id)
            SELECT n.id, $2 FROM workspace_notifications n
            WHERE n.workspace_id = $1 AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $2)
+             AND NOT EXISTS (
+               SELECT 1 FROM platform_notification_categories category
+               LEFT JOIN platform_notification_preferences preference
+                 ON preference.user_id = $2 AND preference.category = category.category
+               WHERE category.category = n.category AND category.active = true
+                 AND NOT category.mandatory
+                 AND NOT COALESCE(preference.enabled, category.default_enabled)
+             )
            ON CONFLICT (notification_id, user_id) DO UPDATE SET read_at = now()
            RETURNING notification_id`,
           [workspaceId, session.user.id],
@@ -3534,6 +4107,14 @@ async function handleApi(request, response, pathname, search) {
          SELECT n.id, $3 FROM workspace_notifications n
          WHERE n.id = $2 AND n.workspace_id = $1
            AND (n.recipient_user_id IS NULL OR n.recipient_user_id = $3)
+           AND NOT EXISTS (
+             SELECT 1 FROM platform_notification_categories category
+             LEFT JOIN platform_notification_preferences preference
+               ON preference.user_id = $3 AND preference.category = category.category
+             WHERE category.category = n.category AND category.active = true
+               AND NOT category.mandatory
+               AND NOT COALESCE(preference.enabled, category.default_enabled)
+           )
          ON CONFLICT (notification_id, user_id) DO UPDATE SET read_at = now()
          RETURNING notification_id`,
         [workspaceId, notificationId, session.user.id],
@@ -3550,6 +4131,116 @@ async function handleApi(request, response, pathname, search) {
       }
       console.error("Workspace notification request failed:", error.code || error.message);
       sendJson(response, 503, { error: "Notifications could not be loaded or updated." });
+    }
+    return;
+  }
+
+  const notificationPreferencesMatch = pathname.match(
+    /^\/api\/workspaces\/(\d+)\/notification-preferences$/,
+  );
+  if (notificationPreferencesMatch) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method !== "GET" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in to manage notification preferences." });
+        return;
+      }
+      const workspaceId = notificationPreferencesMatch[1];
+      if (!await requireWorkspaceAccess(pool, session.user.id, workspaceId)) {
+        sendJson(response, 403, { error: "You do not have access to this workspace." });
+        return;
+      }
+      const permissionName = request.method === "GET" ? "records.read" : "records.write";
+      if (!await requireWorkspacePermission(pool, session.user.id, workspaceId, permissionName)) {
+        sendJson(response, 403, { error: "You do not have permission to manage notification preferences." });
+        return;
+      }
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT category.category, category.label, category.purpose,
+                  category.mandatory,
+                  COALESCE(preference.enabled, category.default_enabled) AS enabled
+           FROM platform_notification_categories category
+           LEFT JOIN platform_notification_preferences preference
+             ON preference.user_id = $1 AND preference.category = category.category
+           WHERE category.active = true AND category.audience IN ('business', 'all')
+           ORDER BY category.mandatory DESC, category.purpose, category.label`,
+          [session.user.id],
+        );
+        sendJson(response, 200, { preferences: result.rows });
+        return;
+      }
+      if (request.method !== "PATCH") {
+        sendJson(response, 405, { error: "Method not allowed." });
+        return;
+      }
+      const body = await readJson(request);
+      const preferences = body.preferences;
+      if (!Array.isArray(preferences) || !preferences.length || preferences.length > 50 ||
+          preferences.some((item) => !item || typeof item.category !== "string" ||
+            !/^[a-z][a-z0-9_]{1,79}$/.test(item.category) || typeof item.enabled !== "boolean") ||
+          new Set(preferences.map((item) => item.category)).size !== preferences.length) {
+        sendJson(response, 400, { error: "Choose valid notification preference settings." });
+        return;
+      }
+      const saved = await withDatabaseTransaction(pool, async (client) => {
+        const categories = await client.query(
+          `SELECT category, mandatory FROM platform_notification_categories
+           WHERE category = ANY($1::text[]) AND active = true
+             AND audience IN ('business', 'all')`,
+          [preferences.map((item) => item.category)],
+        );
+        if (categories.rowCount !== preferences.length ||
+            preferences.some((item) => categories.rows.some((category) =>
+              category.category === item.category && category.mandatory && !item.enabled))) {
+          return false;
+        }
+        for (const preference of preferences) {
+          await client.query(
+            `INSERT INTO platform_notification_preferences (user_id, category, enabled)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (user_id, category) DO UPDATE
+               SET enabled = EXCLUDED.enabled, updated_at = now()`,
+            [session.user.id, preference.category, preference.enabled],
+          );
+          await client.query(
+            `INSERT INTO platform_notification_preference_history
+               (user_id, category, enabled, changed_by)
+             VALUES ($1, $2, $3, $1)`,
+            [session.user.id, preference.category, preference.enabled],
+          );
+        }
+        await writeAudit(client, {
+          workspaceId,
+          actorUserId: session.user.id,
+          action: "notification_preferences.updated",
+          resource: "notification_preferences",
+          metadata: { categories: preferences.map((item) => item.category) },
+        });
+        return true;
+      });
+      if (!saved) {
+        sendJson(response, 400, {
+          error: "One or more categories are unavailable or mandatory and cannot be disabled.",
+        });
+        return;
+      }
+      sendJson(response, 200, { updated: preferences.length });
+    } catch (error) {
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Notification preference request failed:", error.code || error.message);
+      sendJson(response, 503, { error: "Notification preferences could not be loaded or updated." });
     }
     return;
   }
@@ -5480,11 +6171,11 @@ async function handleApi(request, response, pathname, search) {
 
       if (request.method === "GET" && resource === "plans") {
         const result = await pool.query(
-          `SELECT id, code, name, description, status, billing_cycles, currency,
+          `SELECT id, code, name, description, status, version, billing_cycles, currency,
                   monthly_amount_minor, annual_amount_minor, trial_days, entitlements,
                   created_at, updated_at
            FROM subscription_plans
-           WHERE status='active'
+           WHERE status='active' AND publication_status='published'
            ORDER BY monthly_amount_minor, annual_amount_minor, id`,
         );
         sendJson(response, 200, { plans: result.rows });
@@ -5604,9 +6295,9 @@ async function handleApi(request, response, pathname, search) {
             [workspaceId],
           ),
           pool.query(
-            `SELECT id, code, name, description, billing_cycles, currency,
+            `SELECT id, code, name, description, version, billing_cycles, currency,
                     monthly_amount_minor, annual_amount_minor, trial_days, entitlements
-             FROM subscription_plans WHERE status='active'
+            FROM subscription_plans WHERE status='active' AND publication_status='published'
              ORDER BY monthly_amount_minor, annual_amount_minor, id`,
           ),
         ]);
@@ -5688,79 +6379,7 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       if (request.method === "POST" && resource === "plans") {
-        const body = await readJson(request);
-        const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        if (!/^[a-z0-9_-]{2,80}$/.test(code) || name.length < 2 || name.length > 160) {
-          sendJson(response, 400, { error: "Provide a valid plan code and name." });
-          return;
-        }
-        const cycles = Array.isArray(body.billingCycles)
-          ? body.billingCycles.filter((value) => value === "monthly" || value === "annual")
-          : ["monthly"];
-        if (!cycles.length) {
-          sendJson(response, 400, { error: "Select at least one billing cycle." });
-          return;
-        }
-        const entitlements = body.entitlements && typeof body.entitlements === "object" && !Array.isArray(body.entitlements)
-          ? body.entitlements
-          : {};
-        for (const [key, value] of Object.entries(entitlements)) {
-          if (!BILLING_FEATURES[key]) {
-            sendJson(response, 400, { error: `Unsupported entitlement key: ${key}` });
-            return;
-          }
-          if (typeof value !== "boolean" && !(Number.isInteger(value) && value >= -1)) {
-            sendJson(response, 400, { error: `Entitlement ${key} must be -1, zero or a positive integer, or a boolean.` });
-            return;
-          }
-        }
-        const monthlyAmount = Number(body.monthlyAmountMinor);
-        const annualAmount = Number(body.annualAmountMinor);
-        if (!Number.isInteger(monthlyAmount) || monthlyAmount < 0 ||
-            !Number.isInteger(annualAmount) || annualAmount < 0) {
-          sendJson(response, 400, { error: "Plan prices must be non-negative integer minor units." });
-          return;
-        }
-        const currency = typeof body.currency === "string" ? body.currency.trim().toUpperCase() : "INR";
-        if (!/^[A-Z]{3}$/.test(currency)) {
-          sendJson(response, 400, { error: "Currency must be a three-letter code." });
-          return;
-        }
-        const providerRefs = body.providerPlanRefs && typeof body.providerPlanRefs === "object" && !Array.isArray(body.providerPlanRefs)
-          ? body.providerPlanRefs
-          : {};
-        const trialDays = Number(body.trialDays);
-        if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365) {
-          sendJson(response, 400, { error: "Trial days must be an integer from 0 to 365." });
-          return;
-        }
-        const result = await pool.query(
-          `INSERT INTO subscription_plans
-             (code,name,description,status,billing_cycles,currency,monthly_amount_minor,
-              annual_amount_minor,trial_days,entitlements,provider_plan_refs)
-           VALUES ($1,$2,$3,'active',$4::jsonb,$5,$6,$7,$8,$9::jsonb,$10::jsonb)
-           ON CONFLICT (code) DO UPDATE SET
-             name=EXCLUDED.name, description=EXCLUDED.description,
-             billing_cycles=EXCLUDED.billing_cycles, currency=EXCLUDED.currency,
-             monthly_amount_minor=EXCLUDED.monthly_amount_minor,
-             annual_amount_minor=EXCLUDED.annual_amount_minor,
-             trial_days=EXCLUDED.trial_days, entitlements=EXCLUDED.entitlements,
-             provider_plan_refs=EXCLUDED.provider_plan_refs, updated_at=now()
-           RETURNING *`,
-          [
-            code, name,
-            typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "",
-            JSON.stringify(cycles), currency, monthlyAmount, annualAmount, trialDays,
-            JSON.stringify(entitlements), JSON.stringify(providerRefs),
-          ],
-        );
-        await pool.query(
-          `INSERT INTO billing_audit_logs (workspace_id,actor_user_id,action,metadata)
-           VALUES ($1,$2,'subscription_plan.configure',$3::jsonb)`,
-          [workspaceId, session.user.id, JSON.stringify({ planCode: code })],
-        );
-        sendJson(response, 200, { plan: result.rows[0] });
+        sendJson(response, 403, { error: "Subscription plans are managed by authorized platform finance administrators." });
         return;
       }
 
@@ -5769,7 +6388,7 @@ async function handleApi(request, response, pathname, search) {
         const planCode = typeof body.planCode === "string" ? body.planCode.trim() : "";
         const cycle = normalizeCycle(body.billingCycle);
         const plan = await pool.query(
-          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active'",
+          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active' AND publication_status='published'",
           [planCode],
         );
         if (!plan.rowCount) {
@@ -5916,7 +6535,7 @@ async function handleApi(request, response, pathname, search) {
         const planCode = typeof body.planCode === "string" ? body.planCode.trim() : "";
         const cycle = normalizeCycle(body.billingCycle);
         const plan = await pool.query(
-          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active'",
+          "SELECT * FROM subscription_plans WHERE code=$1 AND status='active' AND publication_status='published'",
           [planCode],
         );
         if (!plan.rowCount) {
@@ -6084,12 +6703,27 @@ async function handleApi(request, response, pathname, search) {
           consent: "consent_records",
           audit: "audit_logs",
         };
+        if (resource === "consent") {
+          const [consent, policyAcceptances] = await Promise.all([
+            pool.query(
+              "SELECT * FROM consent_records WHERE workspace_id = $1 ORDER BY recorded_at DESC LIMIT 200",
+              [workspaceId],
+            ),
+            pool.query(
+              `SELECT content_id::text, policy_revision, accepted_at
+               FROM public.platform_admin_cms_policy_acceptances
+               WHERE workspace_id = $1 AND user_id = $2
+               ORDER BY accepted_at DESC LIMIT 100`,
+              [workspaceId, session.user.id],
+            ),
+          ]);
+          sendJson(response, 200, { consent: consent.rows, policyAcceptances: policyAcceptances.rows });
+          return;
+        }
         const order =
           resource === "audit" || resource === "notifications"
             ? "created_at DESC"
-            : resource === "consent"
-              ? "recorded_at DESC"
-              : "updated_at DESC";
+            : "updated_at DESC";
         const result = await pool.query(
           `SELECT * FROM ${tables[resource]} WHERE workspace_id = $1 ORDER BY ${order} LIMIT 200`,
           [workspaceId],
@@ -6136,6 +6770,87 @@ async function handleApi(request, response, pathname, search) {
           ],
         );
       } else if (resource === "consent") {
+        if (body.policyContentId !== undefined) {
+          const policyContentId = typeof body.policyContentId === "string" && /^\d+$/.test(body.policyContentId)
+            ? body.policyContentId
+            : "";
+          if (!policyContentId || body.accepted !== true) {
+            sendJson(response, 400, { error: "Select a published business policy and confirm acceptance." });
+            return;
+          }
+          const acceptance = await withDatabaseTransaction(pool, async (client) => {
+            const policyResult = await client.query(
+              `SELECT published.item AS snapshot
+               FROM public.platform_admin_cms_content content
+               CROSS JOIN LATERAL (
+                 SELECT CASE
+                   WHEN content.scheduled_snapshot IS NOT NULL
+                     AND content.scheduled_at <= now() THEN content.scheduled_snapshot
+                   ELSE content.published_snapshot
+                 END AS item
+               ) published
+               WHERE content.id = $1 AND content.content_kind = 'policy'
+                 AND published.item IS NOT NULL
+                 AND published.item->>'status' IN ('published', 'scheduled')
+                 AND published.item->>'visible' = 'true'
+                 AND published.item->>'audience' IN ('business', 'all')
+                 AND (published.item->>'approved_revision')::integer =
+                     (published.item->>'revision_number')::integer
+                 AND (published.item->>'effective_at' IS NULL
+                   OR (published.item->>'effective_at')::timestamptz <= now())
+                 AND (published.item->>'expires_at' IS NULL
+                   OR (published.item->>'expires_at')::timestamptz > now())
+                 AND (published.item->>'scheduled_at' IS NULL
+                   OR (published.item->>'scheduled_at')::timestamptz <= now())
+                 AND (published.item->>'scheduled_at' IS NOT NULL
+                   OR content.published_snapshot IS NOT NULL)
+               FOR SHARE OF content`,
+              [policyContentId],
+            );
+            if (!policyResult.rowCount) {
+              throw Object.assign(new Error("This policy is not currently published for business workspaces."), { status: 404 });
+            }
+            const policy = policyResult.rows[0].snapshot;
+            const revision = Number(policy.revision_number);
+            const inserted = await client.query(
+              `INSERT INTO public.platform_admin_cms_policy_acceptances
+                 (content_id, workspace_id, user_id, policy_revision)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (content_id, workspace_id, user_id, policy_revision) DO NOTHING
+               RETURNING id, accepted_at`,
+              [policyContentId, workspaceId, session.user.id, revision],
+            );
+            if (inserted.rowCount) {
+              await client.query(
+                `INSERT INTO consent_records
+                   (workspace_id, subject_ref, purpose, granted, metadata)
+                 VALUES ($1, $2, $3, true, $4::jsonb)`,
+                [
+                  workspaceId,
+                  session.user.id,
+                  `platform_policy:${policyContentId}:revision:${revision}`,
+                  JSON.stringify({ contentId: policyContentId, revision, title: policy.title }),
+                ],
+              );
+              await writeAudit(client, {
+                workspaceId,
+                actorUserId: session.user.id,
+                action: "business.policy.accept",
+                resource: "platform_admin_cms_policy",
+                resourceId: policyContentId,
+                metadata: { revision, slug: policy.slug },
+              });
+            }
+            return {
+              accepted: true,
+              alreadyAccepted: !inserted.rowCount,
+              policy: { id: policyContentId, slug: policy.slug, title: policy.title, revision },
+              acceptedAt: inserted.rows[0]?.accepted_at || null,
+            };
+          });
+          sendJson(response, acceptance.alreadyAccepted ? 200 : 201, { acceptance });
+          return;
+        }
         const subjectRef = typeof body.subjectRef === "string" ? body.subjectRef.trim() : "";
         const purpose = typeof body.purpose === "string" ? body.purpose.trim() : "";
         if (!subjectRef || purpose.length < 2 || purpose.length > 160 || typeof body.granted !== "boolean") {
@@ -7085,9 +7800,127 @@ async function handleApi(request, response, pathname, search) {
     return;
   }
 
-  if (pathname === "/api/support-requests" && request.method === "POST") {
+  const supportReplyMatch = pathname.match(/^\/api\/support-requests\/(\d+)\/replies$/);
+  if (supportReplyMatch && request.method === "POST") {
     if (!pool) {
       sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (!isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
+      return;
+    }
+
+    let client;
+    try {
+      const session = await getUserSession(request);
+      if (!session) {
+        sendJson(response, 401, { error: "Sign in before replying to a support ticket." });
+        return;
+      }
+      const active = await resolveActiveWorkspace(pool, session.user.id, requestedWorkspaceId(request));
+      if (!active) {
+        sendJson(response, 403, { error: "Select or join a business workspace." });
+        return;
+      }
+      const permission = await requireWorkspacePermission(pool, session.user.id, active.workspaceId, "records.write");
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to reply to support tickets." });
+        return;
+      }
+      const body = await readJson(request);
+      const message = typeof body.message === "string" ? body.message.trim() : "";
+      if (message.length < 1 || message.length > 5000) {
+        sendJson(response, 400, { error: "A support reply must be between 1 and 5,000 characters." });
+        return;
+      }
+
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const found = await client.query(
+        `SELECT ticket.id, ticket.status, ticket.workspace_id
+         FROM public.platform_admin_support_tickets ticket
+         JOIN public.business_support_requests request
+           ON request.id = ticket.business_support_request_id
+         WHERE ticket.id = $1 AND ticket.workspace_id = $2
+         FOR UPDATE OF ticket`,
+        [supportReplyMatch[1], active.workspaceId],
+      );
+      if (!found.rowCount) {
+        await client.query("ROLLBACK");
+        sendJson(response, 404, { error: "Support ticket not found." });
+        return;
+      }
+
+      const currentStatus = found.rows[0].status;
+      const nextStatus = "in_progress";
+      await client.query(
+        `INSERT INTO public.platform_admin_support_messages
+           (ticket_id, sender_type, sender_user_id, sender_name, visibility, body)
+         VALUES ($1, 'business', $2, 'Business team', 'public', $3)`,
+        [found.rows[0].id, session.user.id, message],
+      );
+      await client.query(
+        `UPDATE public.platform_admin_support_tickets
+         SET status = $2,
+             resolved_at = NULL,
+             closed_at = NULL,
+             updated_at = now()
+         WHERE id = $1`,
+        [found.rows[0].id, nextStatus],
+      );
+      await client.query(
+        `INSERT INTO public.platform_admin_support_events
+           (ticket_id, actor_type, actor_user_id, event_type, from_status, to_status, reason)
+         VALUES ($1, 'business', $2, $3, $4, $5, 'Business replied through the dashboard.')`,
+        [
+          found.rows[0].id,
+          session.user.id,
+          ["resolved", "closed"].includes(currentStatus) ? "reopened" : "business_reply",
+          currentStatus,
+          nextStatus,
+        ],
+      );
+      await writeAudit(client, {
+        workspaceId: active.workspaceId,
+        actorUserId: session.user.id,
+        action: "support_ticket.reply",
+        resource: "support_ticket",
+        resourceId: found.rows[0].id,
+      });
+      await client.query("COMMIT");
+      sendJson(response, 201, {
+        sent: true,
+        status: nextStatus,
+        customerNotificationSent: false,
+      });
+    } catch (error) {
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error("Business support reply rollback failed:", rollbackError.code || rollbackError.message);
+        }
+      }
+      if (error.status) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      console.error("Business support reply failed:", error.code || error.message);
+      sendJson(response, 503, { error: "The support reply could not be saved." });
+    } finally {
+      client?.release();
+    }
+    return;
+  }
+
+  if (pathname === "/api/support-requests" && ["GET", "POST"].includes(request.method)) {
+    if (!pool) {
+      sendJson(response, 503, { error: "DATABASE_URL is not configured." });
+      return;
+    }
+    if (request.method === "POST" && !isSameOriginMutation(request)) {
+      sendJson(response, 403, { error: "Cross-origin request rejected." });
       return;
     }
 
@@ -7102,6 +7935,46 @@ async function handleApi(request, response, pathname, search) {
         sendJson(response, 403, { error: "Select or join a business workspace." });
         return;
       }
+      const permission = await requireWorkspacePermission(
+        pool,
+        session.user.id,
+        active.workspaceId,
+        request.method === "GET" ? "records.read" : "records.write",
+      );
+      if (!permission) {
+        sendJson(response, 403, { error: "You do not have permission to access support tickets." });
+        return;
+      }
+
+      if (request.method === "GET") {
+        const result = await pool.query(
+          `SELECT ticket.id::text AS id, request.id::text AS source_request_id,
+                  request.topic, request.subject, request.status, request.priority,
+                  request.assigned_admin_user_id, request.first_response_due_at,
+                  request.resolution_due_at, request.first_response_at, request.resolved_at,
+                  request.closed_at, request.created_at, request.updated_at,
+                  COALESCE((
+                    SELECT json_agg(json_build_object(
+                      'senderType', message.sender_type,
+                      'senderName', message.sender_name,
+                      'body', message.body,
+                      'createdAt', message.created_at
+                    ) ORDER BY message.created_at, message.id)
+                    FROM public.platform_admin_support_messages message
+                    WHERE message.ticket_id = ticket.id AND message.visibility = 'public'
+                  ), '[]'::json) AS messages
+           FROM public.business_support_requests request
+           JOIN public.platform_admin_support_tickets ticket
+             ON ticket.business_support_request_id = request.id
+           WHERE request.workspace_id = $1
+           ORDER BY request.created_at DESC, ticket.id DESC
+           LIMIT 100`,
+          [active.workspaceId],
+        );
+        sendJson(response, 200, { tickets: result.rows, attachmentsEnabled: false });
+        return;
+      }
+
       const body = await readJson(request);
       const topic = typeof body.topic === "string" ? body.topic.trim() : "";
       const subject = typeof body.subject === "string" ? body.subject.trim() : "";
@@ -7125,15 +7998,24 @@ async function handleApi(request, response, pathname, search) {
          RETURNING id, created_at`,
         [session.user.id, active.workspaceId, topic, subject, details],
       );
+      const ticket = await pool.query(
+        `SELECT id::text AS id
+         FROM public.platform_admin_support_tickets
+         WHERE business_support_request_id = $1`,
+        [result.rows[0].id],
+      );
+      if (!ticket.rowCount) {
+        throw new Error("The shared support ticket was not created.");
+      }
       await writeAudit(pool, {
         workspaceId: active.workspaceId,
         actorUserId: session.user.id,
         action: "support_request.create",
         resource: "support_request",
-        resourceId: result.rows[0].id,
+        resourceId: ticket.rows[0].id,
       });
       sendJson(response, 201, {
-        id: result.rows[0].id,
+        id: ticket.rows[0].id,
         createdAt: result.rows[0].created_at,
       });
     } catch (error) {

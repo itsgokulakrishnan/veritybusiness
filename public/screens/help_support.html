@@ -326,7 +326,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <section class="lg:col-span-5 bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
             <div class="flex flex-col gap-0.5">
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Contact Account Support</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Growth Plan priority response SLA: under 4 business hours.</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Support targets are assigned from the platform’s current response and resolution deadlines.</p>
             </div>
 
             <form id="support-form" class="flex flex-col gap-3.5" novalidate>
@@ -361,6 +361,26 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </section>
 
         </div>
+
+        <section id="business-cms-content" class="mt-6 bg-surface border border-border rounded-lg p-6" aria-labelledby="business-cms-content-title">
+          <div class="flex flex-col gap-1 mb-4">
+            <h3 id="business-cms-content-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Published Business Help &amp; Policies</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Published articles and policies from VERITY’s shared content system.</p>
+          </div>
+          <div id="business-cms-articles" class="flex flex-col gap-3" aria-live="polite">
+            <p class="text-sm text-secondary-text">Loading published help content…</p>
+          </div>
+        </section>
+
+        <section class="mt-6 bg-surface border border-border rounded-lg p-6" aria-labelledby="support-ticket-history-title">
+          <div class="flex flex-col gap-1 mb-4">
+            <h3 id="support-ticket-history-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Your support tickets</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Ticket replies and status updates are shared with your active business workspace. Internal staff notes are never shown here.</p>
+          </div>
+          <div id="support-ticket-history" class="flex flex-col gap-3" aria-live="polite">
+            <p class="text-sm text-secondary-text">Loading support tickets…</p>
+          </div>
+        </section>
 
       </main>
     </div>
@@ -404,14 +424,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
       }
 
-      const form = document.getElementById('support-form');
-      const conf = document.getElementById('support-confirmation');
-      if (form && conf) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault();
-          conf.hidden = false;
-        });
-      }
     })();
   </script>
 
