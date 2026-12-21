@@ -258,12 +258,22 @@
       }
       if (["privacy", "terms", "status"].includes(key)) {
         event.preventDefault();
-        const info = {
-          privacy: "Privacy information is not included in the supplied Stitch screens.",
-          terms: "Terms of service are not included in the supplied Stitch screens.",
-          status: "Service status is not included in the supplied Stitch screens.",
-        };
-        showDialog(link.textContent.trim() || "Verity information", document.createTextNode(info[key]));
+        if (key === "status") {
+          void fetch("/api/health")
+            .then((response) => response.json().catch(() => ({ status: "unavailable" })))
+            .then((health) => showDialog(
+              "System status",
+              document.createTextNode(health.status === "ok"
+                ? "Database and application API services are operating normally."
+                : "Application status is currently unavailable."),
+            ))
+            .catch(() => showDialog("System status", document.createTextNode("Application status could not be checked.")));
+          return;
+        }
+        const info = key === "privacy"
+          ? "Verity handles account, workspace and review data for the purposes shown in the portal. Do not submit sensitive documents unless requested for verification."
+          : "Use this portal only for lawful business operations. Workspace owners are responsible for customer communications and for obtaining appropriate consent.";
+        showDialog(link.textContent.trim() || "Verity information", document.createTextNode(info));
         return;
       }
     }
@@ -6861,6 +6871,37 @@
     });
   }
 
+  function initializeSharedControls() {
+    const sidebar = document.getElementById("app-sidebar");
+    const backdrop = document.getElementById("mobile-backdrop");
+    const openNav = () => {
+      sidebar?.classList.remove("-translate-x-full");
+      backdrop?.classList.remove("hidden");
+    };
+    const closeNav = () => {
+      sidebar?.classList.add("-translate-x-full");
+      backdrop?.classList.add("hidden");
+    };
+    document.getElementById("mobile-menu-btn")?.addEventListener("click", openNav);
+    document.getElementById("mobile-close-btn")?.addEventListener("click", closeNav);
+    backdrop?.addEventListener("click", closeNav);
+    const collapse = document.getElementById("sidebar-collapse-btn");
+    collapse?.addEventListener("click", () => {
+      if (!sidebar) return;
+      const collapsed = sidebar.classList.toggle("w-[68px]");
+      sidebar.classList.toggle("w-[252px]", !collapsed);
+      document.querySelectorAll("[data-sidebar-label]").forEach((label) => label.classList.toggle("hidden", collapsed));
+    });
+
+    const locationButton = document.getElementById("add-loc-btn");
+    const locationModal = document.getElementById("add-loc-modal");
+    if (locationButton && locationModal) {
+      locationButton.addEventListener("click", () => locationModal.classList.remove("hidden"));
+      document.getElementById("close-loc-modal")?.addEventListener("click", () => locationModal.classList.add("hidden"));
+      document.getElementById("cancel-loc-modal")?.addEventListener("click", () => locationModal.classList.add("hidden"));
+    }
+  }
+
   function ensureWorkspaceCreation(session) {
     if (!Array.isArray(session.workspaces) || session.workspaces.length) return;
     if (document.getElementById("verity-create-workspace-banner")) return;
@@ -7012,5 +7053,6 @@
     }
   }
 
+  initializeSharedControls();
   void initializeSession().finally(initializeBusinessClaimWorkflows);
 })();
