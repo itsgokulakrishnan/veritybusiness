@@ -108,6 +108,16 @@ const pool = databaseUrl
       max: 5,
     })
   : null;
+if (pool) {
+  pool.on("connect", (client) => {
+    client.on("error", (error) => {
+      console.error("Postgres client connection failed:", error.code || error.message);
+    });
+  });
+  pool.on("error", (error) => {
+    console.error("Postgres idle client failed:", error.code || error.message);
+  });
+}
 
 function sendJson(response, status, payload) {
   response.writeHead(status, {
