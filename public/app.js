@@ -5359,10 +5359,7 @@
   }
 
   function signOut() {
-    return window.verityAuth.signOut().then((result) => {
-      if (result.error) {
-        throw new Error(result.error.message || "Sign-out failed. Please try again.");
-      }
+    return authRequest("sign-out", {}).then(() => {
       localStorage.removeItem("verity.activeWorkspaceId");
       sessionStorage.removeItem("verity.pendingBusinessSignup");
       location.assign("/screens/business_login.html");
@@ -6912,6 +6909,33 @@
     }
   }
 
+  function ensurePageSignOutControl() {
+    if (publicPages.has(page) || document.getElementById("profile-btn")) return;
+    const header = document.querySelector("header");
+    if (!header || document.getElementById("verity-sign-out-button")) return;
+    let actions = header.lastElementChild;
+    if (!(actions instanceof HTMLElement)) {
+      actions = document.createElement("div");
+      header.append(actions);
+    }
+    actions.classList.add("flex", "items-center", "gap-2");
+    const button = document.createElement("button");
+    button.id = "verity-sign-out-button";
+    button.type = "button";
+    button.className = "rounded border border-border px-3 py-1.5 text-sm text-secondary-text hover:bg-surface-hover hover:text-on-surface";
+    button.textContent = "Sign out";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await signOut();
+      } catch (error) {
+        showToast(error.message || "Sign-out could not be completed.");
+        button.disabled = false;
+      }
+    });
+    actions.append(button);
+  }
+
   function ensureWorkspaceCreation(session) {
     if (!Array.isArray(session.workspaces) || session.workspaces.length) return;
     if (document.getElementById("verity-create-workspace-banner")) return;
@@ -6977,6 +7001,7 @@
   }
 
   async function initializeSession() {
+    ensurePageSignOutControl();
     try {
       if (authPages.has(page)) {
         const authResult = await window.verityAuth.getSession();

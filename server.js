@@ -153,8 +153,8 @@ async function readJson(request) {
 }
 
 async function getUserSession(request) {
-  if (!authBaseUrl) throw Object.assign(new Error("Neon Auth is not configured."), { status: 503 });
   if (!request.headers.cookie) return null;
+  if (!authBaseUrl) throw Object.assign(new Error("Neon Auth is not configured."), { status: 503 });
 
   const result = await fetch(`${authBaseUrl}/get-session`, {
     headers: {
@@ -164,6 +164,7 @@ async function getUserSession(request) {
     },
     signal: AbortSignal.timeout(8000),
   });
+  if (result.status === 401 || result.status === 403) return null;
   if (!result.ok) throw new Error(`Neon Auth session check failed (${result.status}).`);
   const session = await result.json();
   return session?.user ? session : null;
@@ -829,7 +830,11 @@ async function handleApi(request, response, pathname, search) {
       });
     } catch (error) {
       console.error("Session lookup failed:", error.message);
-      sendJson(response, 503, { error: "Could not verify the current session." });
+      sendJson(response, 503, {
+        error: error.message === "Neon Auth is not configured."
+          ? error.message
+          : "Could not verify the current session.",
+      });
     }
     return;
   }
