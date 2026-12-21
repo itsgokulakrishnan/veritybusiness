@@ -5343,7 +5343,14 @@
       }
 
       if (!email || !password) throw new Error("Enter your work email and password.");
-      await authRequest("sign-in/email", { email, password, rememberMe: true });
+      const result = await window.verityAuth.signIn.email({
+        email,
+        password,
+        rememberMe: form.querySelector('input[type="checkbox"]')?.checked ?? true,
+      });
+      if (result.error) {
+        throw new Error(result.error.message || "Sign-in failed. Check your email and password.");
+      }
       setAuthFeedback(form, "Signed in. Opening your workspace…");
       location.assign(businessRedirectTarget());
     } finally {
@@ -5352,7 +5359,10 @@
   }
 
   function signOut() {
-    return authRequest("sign-out", {}).then(() => {
+    return window.verityAuth.signOut().then((result) => {
+      if (result.error) {
+        throw new Error(result.error.message || "Sign-out failed. Please try again.");
+      }
       localStorage.removeItem("verity.activeWorkspaceId");
       sessionStorage.removeItem("verity.pendingBusinessSignup");
       location.assign("/screens/business_login.html");
