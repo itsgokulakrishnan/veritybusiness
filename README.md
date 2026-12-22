@@ -8,7 +8,7 @@ The portal recreates the supplied Stitch project as 29 standalone, responsive sc
 npm run dev
 ```
 
-Open `http://localhost:4173`. The dashboard is the entry screen.
+Open `http://localhost:4174`. The dashboard is the entry screen.
 
 ## Neon Postgres
 

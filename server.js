@@ -8097,7 +8097,7 @@ const server = http.createServer((request, response) => {
   });
 });
 
-const port = Number(process.env.PORT) || 4173;
+const port = Number(process.env.PORT) || 4174;
 const host = process.env.HOST || "127.0.0.1";
 server.listen(port, host, () => {
   console.log(`Verity Business Portal running at http://${host}:${port}`);
