@@ -5213,11 +5213,6 @@
     const session = await apiRequest("/api/session");
     if (!session.authenticated) throw new Error("Verify your email and sign in to finish business registration.");
     let workspace = session.workspaces?.find((item) => item.name === pending.company);
-    if (!workspace && session.workspaces?.length) {
-      sessionStorage.removeItem("verity.pendingBusinessSignup");
-      location.assign(businessRedirectTarget());
-      return;
-    }
     if (!workspace) {
       const created = await apiRequest("/api/workspaces", {
         method: "POST",
