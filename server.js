@@ -822,9 +822,11 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       const workspaces = await pool.query(
-        `SELECT w.id, w.name, w.slug, w.status, m.role
+        `SELECT w.id, w.name, w.slug, w.status, m.role,
+                (p.business_name IS NOT NULL AND btrim(p.business_name) <> '') AS has_business_profile
          FROM business_workspaces w
          JOIN workspace_memberships m ON m.workspace_id = w.id
+         LEFT JOIN business_profiles p ON p.workspace_id = w.id
          WHERE m.user_id = $1
            AND m.status = 'active'
            AND w.status = 'active'

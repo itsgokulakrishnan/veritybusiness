@@ -4688,6 +4688,7 @@
       clearWorkspaceError();
     } catch (error) {
       showWorkspaceError(error);
+      if (page === "business_overview_dashboard") throw error;
     }
   }
 
@@ -5205,6 +5206,42 @@
     return requested.startsWith("/screens/") && !requested.startsWith("//")
       ? requested
       : "/screens/business_overview_dashboard.html";
+  }
+
+  function hasActiveBusinessProfile(session) {
+    const activeWorkspace = session.workspaces?.find(
+      (workspace) => String(workspace.id) === String(session.activeWorkspaceId),
+    ) || session.workspaces?.[0];
+    return activeWorkspace?.has_business_profile === true;
+  }
+
+  function showDashboardLoadError() {
+    const main = document.querySelector("main");
+    if (!main) return;
+    main.replaceChildren();
+    const section = document.createElement("section");
+    section.className = "mx-auto mt-8 max-w-xl rounded-lg border border-border bg-surface p-6 text-center shadow-sm";
+    const heading = document.createElement("h1");
+    heading.className = "text-xl font-semibold text-on-surface";
+    heading.textContent = "Your business dashboard isn't ready";
+    const description = document.createElement("p");
+    description.className = "mt-2 text-sm text-secondary-text";
+    description.textContent = "We couldn't load your live business data, so demo information is hidden. Try again or complete your business profile.";
+    const actions = document.createElement("div");
+    actions.className = "mt-5 flex flex-wrap justify-center gap-3";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => location.reload());
+    const setup = document.createElement("a");
+    setup.href = "/screens/business_signup.html?setup=1";
+    setup.className = "rounded border border-border px-4 py-2 text-sm font-semibold text-primary";
+    setup.textContent = "Set up business";
+    actions.append(retry, setup);
+    section.append(heading, description, actions);
+    main.append(section);
+    main.hidden = false;
   }
 
   async function completeBusinessSignup() {
@@ -6990,7 +7027,7 @@
           prepareAuthenticatedBusinessSetup(result);
           return;
         }
-        if (page === "business_login" && !result.workspaces?.length) {
+        if (page === "business_login" && !hasActiveBusinessProfile(result)) {
           location.replace("/screens/business_signup.html?setup=1");
           return;
         }
@@ -6998,7 +7035,7 @@
         return;
       }
       if (authenticated) window.veritySession = result;
-      if (authenticated && !result.workspaces?.length && !publicPages.has(page)) {
+      if (authenticated && !publicPages.has(page) && !hasActiveBusinessProfile(result)) {
         location.replace("/screens/business_signup.html?setup=1");
         return;
       }
@@ -7008,6 +7045,23 @@
           else element.textContent = result.user.name;
         });
       }
+      if (authenticated && result.user?.email) {
+        document.querySelectorAll("[data-current-user-email]").forEach((element) => {
+          element.textContent = result.user.email;
+        });
+      }
+      if (authenticated) {
+        const initials = (result.user?.name || result.user?.email || "U")
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0] || "")
+          .join("")
+          .toUpperCase();
+        document.querySelectorAll("[data-current-user-initials]").forEach((element) => {
+          element.textContent = initials;
+        });
+      }
       if (authenticated) {
         if (result.activeWorkspaceId) {
           localStorage.setItem("verity.activeWorkspaceId", String(result.activeWorkspaceId));
@@ -7015,6 +7069,7 @@
           localStorage.removeItem("verity.activeWorkspaceId");
         }
         document.querySelectorAll("[data-workspace]").forEach((element) => element.remove());
+        document.querySelector("[data-workspace-loading]")?.remove();
         if (Array.isArray(result.workspaces) && result.workspaces.length) {
           const workspaceMenu = document.getElementById("workspace-menu");
           result.workspaces.forEach((workspace) => {
@@ -7056,10 +7111,17 @@
         }
         await loadWorkspacePageData(result);
         initializeQrCode();
+        if (page === "business_overview_dashboard") {
+          document.querySelector("main")?.removeAttribute("hidden");
+        }
       }
     } catch (error) {
       if (publicPages.has(page)) {
         if (authPages.has(page)) showToast(`Could not verify sign-in: ${error.message}`);
+        return;
+      }
+      if (page === "business_overview_dashboard") {
+        showDashboardLoadError();
         return;
       }
       showToast(`Could not verify sign-in: ${error.message}`);
