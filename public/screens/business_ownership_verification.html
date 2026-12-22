@@ -141,7 +141,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="flex items-center gap-2">
         <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">Business account</span>
         <div class="w-7 h-7 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+          <span data-current-user-initials data-design-text-token="label-sm" class="font-label text-label-sm">U</span>
         </div>
       </div>
     </header>
@@ -156,7 +156,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span data-design-text-token="label-md" class="font-label text-label-md">Back to business search</span>
           </a>
           <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase pt-1">Step 2 of 3 · Ownership Verification</span>
-          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Verify ownership of UrbanNest Interiors</h1>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Verify business ownership</h1>
           <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Choose one verification method below to unlock profile editing, review responses, and team management.</p>
         </div>
 
@@ -167,8 +167,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div>
-              <p data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">UrbanNest Interiors</p>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">urbannest.co.uk · Company Reg CO-UK-0941284</p>
+              <p data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Selected business</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Business details load after you select a published listing.</p>
             </div>
           </div>
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-medium-light text-on-medium-light w-fit">
@@ -206,25 +206,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <!-- Panel 1: Domain Email -->
           <div data-method-panel="email" class="p-6 flex flex-col gap-5">
             <div class="flex flex-col gap-1">
-              <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Verify via @urbannest.co.uk email address</h2>
+              <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Verify with an email address on the business domain</h2>
               <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">We will send a 6-digit verification code to your corporate domain email to confirm affiliation.</p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="verify-email" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Company Email Address</label>
-                <input id="verify-email" type="email" value="claire.bennett@urbannest.co.uk" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="verify-email" type="email" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="verify-code" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">6-Digit Verification Code</label>
-                <input id="verify-code" type="text" value="482-910" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-mono text-mono-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="verify-code" type="text" autocomplete="one-time-code" inputmode="numeric" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-mono text-mono-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
             </div>
 
             <div id="verify-success" hidden class="rounded border border-positive/30 bg-positive-light px-4 py-3 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-[18px] text-on-positive-light shrink-0" aria-hidden="true">verified</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Ownership verified for UrbanNest Interiors. Proceed to your setup checklist.</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Ownership verification is complete. Continue to your workspace setup.</span>
               </div>
               <a href="/screens/initial_business_setup_checklist.html" data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light underline shrink-0">Continue →</a>
             </div>
@@ -244,7 +244,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <!-- Panel 2: DNS TXT -->
           <div data-method-panel="dns" hidden class="p-6 flex flex-col gap-5">
             <div class="flex flex-col gap-1">
-              <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Add a TXT record to urbannest.co.uk</h2>
+              <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Add a TXT record to your business website domain</h2>
               <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Ask your domain administrator to publish the TXT value below on your root DNS zone.</p>
             </div>
             <div class="rounded border border-border bg-surface-subtle p-4 flex flex-col gap-2">
@@ -265,7 +265,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div data-method-panel="document" hidden class="p-6 flex flex-col gap-5">
             <div class="flex flex-col gap-1">
               <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Upload company registration or utility bill</h2>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Accepted formats: PDF, PNG, or JPG (max 10 MB) showing UrbanNest Interiors and registered address.</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Accepted formats: PDF, PNG, or JPG (max 10 MB) showing the registered business name and address.</p>
             </div>
             <div class="rounded-lg border border-dashed border-border-strong bg-surface-subtle p-6 flex flex-col items-center justify-center gap-2 text-center">
               <span class="material-symbols-outlined text-[28px] text-primary" aria-hidden="true">upload_file</span>

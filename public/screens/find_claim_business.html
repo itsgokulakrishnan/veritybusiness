@@ -123,25 +123,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary-dark tracking-tight">VERITY</span>
       </a>
 
-      <!-- Step Indicator -->
-      <nav aria-label="Onboarding steps" class="hidden md:flex items-center gap-2">
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-primary-light text-on-primary-light">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1. Find Business</span>
-        </span>
-        <span class="text-border-strong" aria-hidden="true">→</span>
-        <a href="/screens/business_ownership_verification.html" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-secondary-text hover:bg-surface-hover">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2. Verify Ownership</span>
-        </a>
-        <span class="text-border-strong" aria-hidden="true">→</span>
-        <a href="/screens/initial_business_setup_checklist.html" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-secondary-text hover:bg-surface-hover">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3. Setup Checklist</span>
-        </a>
-      </nav>
+      <span data-design-text-token="label-sm" class="hidden md:inline font-label text-label-sm text-secondary-text">Optional · Claim a published listing</span>
 
       <div class="flex items-center gap-2">
         <span data-design-text-token="body-sm" class="hidden sm:inline font-body text-body-sm text-secondary-text">Business account</span>
         <div class="w-7 h-7 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm">VA</span>
+          <span data-current-user-initials data-design-text-token="label-sm" class="font-label text-label-sm">U</span>
         </div>
       </div>
     </header>
@@ -151,9 +138,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="max-w-[760px] mx-auto flex flex-col gap-6">
 
         <div class="flex flex-col gap-1.5">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">Step 1 of 3 · Company Matching</span>
-          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Find or create your business profile</h1>
-          <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Search Verity’s directory by company name or website domain to claim an existing profile before creating a new listing.</p>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary uppercase">Optional · Existing listings</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Find a published business to claim</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Search the live directory only if your business already has a published Verity listing. Creating a new workspace does not require this step.</p>
         </div>
 
         <!-- Search Box -->
@@ -175,90 +162,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Search Results -->
-        <section id="company-results" class="flex flex-col gap-3" hidden>
-
-          <!-- Match 1: Unclaimed -->
-          <article data-company-card data-name="urbannest interiors urbannest.co.uk london" class="bg-surface border border-primary/40 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-start gap-3.5 min-w-0">
-              <div class="w-11 h-11 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg">UN</span>
-              </div>
-              <div class="flex flex-col gap-1 min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">UrbanNest Interiors</h2>
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-medium-light text-on-medium-light">
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Unclaimed Profile</span>
-                  </span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">urbannest.co.uk · Home Furnishings &amp; Interior Design · London, Manchester, Bristol</p>
-                <div class="flex flex-wrap items-center gap-3 pt-0.5">
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">4.6 ★ (2,450 reviews)</span>
-                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">CO-UK-0941284</span>
-                </div>
-              </div>
-            </div>
-            <a href="/screens/business_ownership_verification.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary shrink-0 transition-colors duration-state-change">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Claim Profile</span>
-              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-            </a>
-          </article>
-
-          <!-- Match 2: Claimed -->
-          <article data-company-card data-name="urbannest commercial fitouts urbannest-commercial.co.uk birmingham" class="bg-surface border border-border rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-start gap-3.5 min-w-0">
-              <div class="w-11 h-11 rounded bg-surface-subtle border border-border text-on-surface flex items-center justify-center shrink-0">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg">UC</span>
-              </div>
-              <div class="flex flex-col gap-1 min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">UrbanNest Commercial Fitouts</h2>
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-positive-light text-on-positive-light">
-                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">verified</span>
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Already Claimed</span>
-                  </span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">urbannest-commercial.co.uk · Office Architecture · Birmingham</p>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">4.4 ★ (186 reviews)</span>
-              </div>
-            </div>
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 transition-colors duration-state-change">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Request Access</span>
-            </button>
-          </article>
-
-          <!-- Match 3: Unclaimed -->
-          <article data-company-card data-name="urbannest lighting studio urbannestlighting.com leeds" class="bg-surface border border-border rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-start gap-3.5 min-w-0">
-              <div class="w-11 h-11 rounded bg-surface-subtle border border-border text-on-surface flex items-center justify-center shrink-0">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg">UL</span>
-              </div>
-              <div class="flex flex-col gap-1 min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">UrbanNest Lighting Studio</h2>
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-medium-light text-on-medium-light">
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Unclaimed Profile</span>
-                  </span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">urbannestlighting.com · Lighting &amp; Fixtures · Leeds</p>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">4.7 ★ (94 reviews)</span>
-              </div>
-            </div>
-            <a href="/screens/business_ownership_verification.html" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 transition-colors duration-state-change">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Claim Profile</span>
-            </a>
-          </article>
-
-        </section>
+        <section id="company-results" class="flex flex-col gap-3" aria-live="polite" hidden></section>
 
         <!-- Create New Profile Fallback -->
         <section class="bg-surface-subtle border border-border rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex flex-col gap-0.5">
-            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Don’t see your business listed?</h3>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">If your public listing is missing, contact VERITY support to request a listing before claiming it.</p>
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Creating a new business?</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">You can create your business profile directly. You do not need an existing directory listing.</p>
           </div>
-          <a href="/screens/help_support.html" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded border border-border-strong bg-surface hover:bg-surface-hover text-on-surface shrink-0 transition-colors duration-state-change">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">help</span>
-            <span data-design-text-token="label-md" class="font-label text-label-md">Contact VERITY support</span>
+          <a href="/screens/business_signup.html?setup=1" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-primary hover:bg-primary-hover text-on-primary shrink-0 transition-colors duration-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Create a new business profile</span>
           </a>
         </section>
 

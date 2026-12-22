@@ -137,15 +137,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <main class="flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
       <div class="w-full max-w-[920px] grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-        <!-- Left Value Column -->
+        <!-- Business setup guidance -->
         <aside class="lg:col-span-5 bg-surface border border-border rounded-lg p-6 flex flex-col gap-5">
           <div class="flex flex-col gap-1.5">
             <span class="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded bg-primary-light text-on-primary-light">
-              <span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">verified</span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">BUSINESS ONBOARDING</span>
+              <span class="material-symbols-outlined text-[15px] text-primary" aria-hidden="true">domain</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">BUSINESS WORKSPACE</span>
             </span>
-            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface text-balance">Build verified customer trust across every branch</h2>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-pretty">Create your business account to claim your public profile, invite team members, and respond to verified customer reviews.</p>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface text-balance">Start with the details you know</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text text-pretty">Create your account and business workspace first. You can add locations, team members, and verification details later.</p>
           </div>
 
           <div class="h-px bg-border"></div>
@@ -153,29 +153,29 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <ul class="flex flex-col gap-3.5">
             <li class="flex items-start gap-3">
               <span class="w-7 h-7 rounded bg-positive-light text-on-positive-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">domain_verification</span>
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">business</span>
               </span>
               <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Verified Business Ownership</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Confirm domain or registration ownership in under 5 minutes.</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Business name</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">This creates your workspace and can be changed later.</span>
               </div>
             </li>
             <li class="flex items-start gap-3">
               <span class="w-7 h-7 rounded bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">mark_email_read</span>
+                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">public</span>
               </span>
               <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Automated Review Invitations</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Collect verified purchase reviews via email, SMS, and QR codes.</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Optional details</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Add an industry or website now, or complete your profile later.</span>
               </div>
             </li>
             <li class="flex items-start gap-3">
               <span class="w-7 h-7 rounded bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">insights</span>
+                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">contact_mail</span>
               </span>
               <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Reputation &amp; Sentiment Analytics</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Track rating velocity, topic drivers, and branch benchmarks.</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Private sign-in email</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Your sign-in email is not automatically published as a business contact.</span>
               </div>
             </li>
           </ul>
@@ -185,7 +185,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="lg:col-span-7 bg-surface border border-border rounded-lg p-6 sm:p-8 flex flex-col gap-5 shadow-sm">
           <div class="flex flex-col gap-1">
             <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Create your business account</h1>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Use your company email address so we can match or verify your business.</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Use an email address you can access. Your sign-in email stays separate from public business contact details.</p>
           </div>
 
           <form id="signup-form" class="flex flex-col gap-4" novalidate>
@@ -195,14 +195,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <input id="signup-name" type="text" autocomplete="name" required class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
-                <label for="signup-role" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Job Role</label>
-                <select id="signup-role" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
-                  <option selected>Operations Lead</option>
-                  <option>Business Owner / Director</option>
-                  <option>Customer Experience Manager</option>
-                  <option>Marketing Manager</option>
+                <label for="signup-category" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Industry (optional)</label>
+                <select id="signup-category" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                  <option value="" selected>Select an industry</option>
+                  <option>Retail</option>
+                  <option>Food &amp; Beverage</option>
+                  <option>Professional Services</option>
+                  <option>Home &amp; Construction</option>
+                  <option>Health &amp; Wellness</option>
+                  <option>Other</option>
                 </select>
               </div>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <label for="signup-website" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Business Website (optional)</label>
+              <input id="signup-website" type="url" autocomplete="url" class="w-full rounded border border-border-strong bg-surface px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -224,17 +232,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <span id="toggle-signup-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                 </button>
               </div>
-              <div class="grid grid-cols-4 gap-1.5 pt-1">
-                <div class="h-1 rounded-full bg-positive"></div>
-                <div class="h-1 rounded-full bg-positive"></div>
-                <div class="h-1 rounded-full bg-positive"></div>
-                <div class="h-1 rounded-full bg-positive"></div>
-              </div>
-              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Strong password: 12+ characters with uppercase, number, and symbol.</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Choose a password you do not use on other sites.</span>
             </div>
 
             <label class="flex items-start gap-2.5 cursor-pointer pt-1">
-              <input type="checkbox" checked class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary">
+              <input type="checkbox" class="mt-0.5 rounded border-border-strong text-primary focus:ring-primary">
               <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">I confirm I am authorised to represent this business and agree to Verity’s Business Terms and Privacy Policy.</span>
             </label>
 
@@ -245,11 +247,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
             <div id="signup-feedback" hidden class="rounded border border-primary/30 bg-primary-light px-3 py-2.5 flex items-center gap-2">
               <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">mark_email_unread</span>
-              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-light">Verification email sent to claire.bennett@urbannest.co.uk. Continue to company search.</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-primary-light">Check your inbox for a verification code. After verifying, you’ll continue to your business workspace.</span>
             </div>
 
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <a href="/screens/find_claim_business.html" data-design-text-token="label-md" class="font-label text-label-md text-primary hover:text-primary-hover">Skip to Find Business →</a>
               <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
                 <span data-design-text-token="label-lg" class="font-label text-label-lg">Create Business Account</span>
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>

@@ -141,8 +141,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
               </div>
               <div class="min-w-0">
-                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
-                <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Loading workspace…</p>
               </div>
             </div>
           </div>
@@ -219,11 +219,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-current-user-initials data-design-text-token="label-md" class="font-label text-label-md">U</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-current-user-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Business user</p>
+            <p data-current-user-email data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Signed-in account</p>
           </div>
         </div>
       </div>
@@ -275,7 +275,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Edit Business Information</h2>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Changes update your public Verity company page after saving.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">These details are saved to your workspace. Only add contact information you want customers to see.</p>
           </div>
           <div class="flex items-center gap-2.5">
             <a href="/screens/business_profile_overview.html" class="px-3.5 py-2 rounded border border-border bg-surface text-on-surface hover:bg-surface-hover font-label text-label-lg">Cancel</a>
@@ -291,85 +291,46 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="biz-name" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Business Name</label>
-                <input id="biz-name" type="text" value="UrbanNest Interiors" required class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-name" type="text" required class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="biz-website" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Website URL</label>
-                <input id="biz-website" type="url" value="https://urbannestinteriors.com" required class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-website" type="url" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="biz-industry" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Primary Industry Category</label>
-                <select id="biz-industry" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
-                  <option selected>Home Furnishings &amp; Interior Architecture</option>
-                  <option>Custom Cabinetry &amp; Millwork</option>
-                  <option>Architectural Lighting</option>
-                </select>
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="biz-founded" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Year Founded</label>
-                <input id="biz-founded" type="text" value="2016" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-industry" type="text" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="biz-desc" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Company Description</label>
-              <textarea id="biz-desc" rows="3" class="rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:border-primary focus:ring-1 focus:ring-primary">UrbanNest Interiors designs and manufactures bespoke solid-wood furniture, modular upholstery, and architectural lighting for residential and boutique commercial spaces across North America.</textarea>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Displayed on your public Verity trust profile and search snippets.</span>
+              <textarea id="biz-desc" rows="3" class="rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Optional. Add an accurate description of your business.</span>
             </div>
           </section>
 
           <!-- Contact & Social -->
           <section class="bg-surface border border-border rounded-md p-6 shadow-sm flex flex-col gap-5">
-            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface border-b border-border pb-3">Contact &amp; Social Channels</h3>
+            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface border-b border-border pb-3">Public Contact Details</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="biz-email" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Public Support Email</label>
-                <input id="biz-email" type="email" value="care@urbannestinteriors.com" required class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-email" type="email" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="biz-phone" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Customer Support Phone</label>
-                <input id="biz-phone" type="tel" value="+1 (312) 555-0194" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-phone" type="tel" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
               <div class="flex flex-col gap-1.5 md:col-span-2">
                 <label for="biz-addr" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Headquarters Street Address</label>
-                <input id="biz-addr" type="text" value="420 W Huron St, Suite 300, Chicago, IL 60654" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="biz-ig" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Instagram Handle</label>
-                <input id="biz-ig" type="text" value="https://instagram.com/urbannestinteriors" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="biz-li" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">LinkedIn Company URL</label>
-                <input id="biz-li" type="text" value="https://linkedin.com/company/urbannest-interiors" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
+                <input id="biz-addr" type="text" class="rounded border border-border bg-surface text-body-md text-on-surface px-3 py-2 focus:border-primary focus:ring-1 focus:ring-primary">
               </div>
             </div>
           </section>
 
-          <!-- Business Hours -->
-          <section class="bg-surface border border-border rounded-md p-6 shadow-sm flex flex-col gap-4">
-            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface border-b border-border pb-3">Standard Business Hours</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div class="p-3 rounded border border-border bg-surface-subtle flex items-center justify-between">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Mon – Fri</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">09:00 – 18:00</span>
-              </div>
-              <div class="p-3 rounded border border-border bg-surface-subtle flex items-center justify-between">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Saturday</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">10:00 – 17:00</span>
-              </div>
-              <div class="p-3 rounded border border-border bg-surface-subtle flex items-center justify-between">
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Sunday</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-medium-text">By Appointment</span>
-              </div>
-            </div>
-          </section>
         </form>
       </main>
     </div>
-  </div>
-
-  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-primary-dark text-on-primary px-4 py-2.5 rounded-md shadow-lg flex items-center gap-2">
-    <span class="material-symbols-outlined text-[18px] text-positive" aria-hidden="true">check_circle</span>
-    <span id="toast-msg" data-design-text-token="label-md" class="font-label text-label-md">Business information saved</span>
   </div>
 
   <script>
@@ -392,11 +353,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
       });
 
-      document.getElementById('save-info-btn').addEventListener('click', function () {
-        const toast = document.getElementById('toast');
-        toast.classList.remove('hidden');
-        setTimeout(function () { toast.classList.add('hidden'); }, 2600);
-      });
     })();
   </script>
 

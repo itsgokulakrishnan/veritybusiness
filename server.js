@@ -128,6 +128,10 @@ function sendJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
+function isMissingDatabaseSchema(error) {
+  return error?.code === "42P01" || error?.code === "42703";
+}
+
 function sendPublicWidgetJson(response, status, payload, origin, cacheControl = "no-store") {
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
@@ -845,7 +849,9 @@ async function handleApi(request, response, pathname, search) {
       sendJson(response, 503, {
         error: error.message === "Neon Auth is not configured."
           ? error.message
-          : "Could not verify the current session.",
+          : isMissingDatabaseSchema(error)
+            ? "Database schema is incomplete. Apply the portal migrations before signing in."
+            : "Could not verify the current session.",
       });
     }
     return;
@@ -899,7 +905,11 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       console.error("Active workspace request failed:", error.code || error.message);
-      sendJson(response, 503, { error: "Active workspace could not be changed." });
+      sendJson(response, 503, {
+        error: isMissingDatabaseSchema(error)
+          ? "Database schema is incomplete. Apply the portal migrations before selecting a business."
+          : "Active workspace could not be changed.",
+      });
     }
     return;
   }
@@ -990,7 +1000,11 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       console.error("Workspace request failed:", error.code || error.message);
-      sendJson(response, 503, { error: "Workspace data could not be loaded or saved." });
+      sendJson(response, 503, {
+        error: isMissingDatabaseSchema(error)
+          ? "Database schema is incomplete. Apply the portal migrations before creating a business."
+          : "Workspace data could not be loaded or saved.",
+      });
     }
     return;
   }
@@ -7635,8 +7649,26 @@ async function handleApi(request, response, pathname, search) {
       return;
     }
     try {
-      await pool.query("SELECT 1");
-      sendJson(response, 200, { status: "ok", service: "postgres" });
+      const schema = await pool.query(
+        `SELECT to_regclass('public.business_workspaces') IS NOT NULL AS business_workspaces,
+                to_regclass('public.workspace_memberships') IS NOT NULL AS workspace_memberships,
+                to_regclass('public.account_active_workspaces') IS NOT NULL AS account_active_workspaces,
+                to_regclass('public.workspace_onboarding') IS NOT NULL AS workspace_onboarding,
+                to_regclass('public.business_profiles') IS NOT NULL AS business_profiles`,
+      );
+      const missingTables = Object.entries(schema.rows[0])
+        .filter(([, exists]) => !exists)
+        .map(([table]) => table);
+      if (missingTables.length) {
+        console.error("Business onboarding schema check failed; missing required tables:", missingTables.join(", "));
+        sendJson(response, 503, {
+          status: "unavailable",
+          service: "postgres",
+          error: "Database is connected, but business onboarding migrations are incomplete.",
+        });
+        return;
+      }
+      sendJson(response, 200, { status: "ok", service: "postgres", businessOnboardingSchema: "ready" });
     } catch (error) {
       console.error("Postgres health check failed:", error.code || error.message);
       sendJson(response, 503, { status: "unavailable", error: "Postgres connection failed." });

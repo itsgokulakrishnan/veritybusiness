@@ -5194,8 +5194,12 @@
   function readPendingBusinessSignup() {
     try {
       const value = JSON.parse(sessionStorage.getItem("verity.pendingBusinessSignup") || "null");
-      if (!value || typeof value.company !== "string" || typeof value.role !== "string") return null;
-      return value;
+      if (!value || typeof value.company !== "string") return null;
+      return {
+        company: value.company,
+        category: typeof value.category === "string" ? value.category : "",
+        website: typeof value.website === "string" ? value.website : "",
+      };
     } catch {
       return null;
     }
@@ -5213,6 +5217,34 @@
       (workspace) => String(workspace.id) === String(session.activeWorkspaceId),
     ) || session.workspaces?.[0];
     return activeWorkspace?.has_business_profile === true;
+  }
+
+  function hydrateCurrentUser(user) {
+    const name = typeof user?.name === "string" && user.name.trim() ? user.name.trim() : "";
+    const email = typeof user?.email === "string" && user.email.trim() ? user.email.trim() : "";
+    const displayName = name || email || "Business user";
+    const initials = displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0] || "")
+      .join("")
+      .toUpperCase();
+    document.querySelectorAll("[data-current-user-name]").forEach((element) => {
+      element.textContent = displayName;
+    });
+    document.querySelectorAll("[data-current-user-email]").forEach((element) => {
+      element.textContent = email || "Signed-in account";
+    });
+    document.querySelectorAll("[data-current-user-initials]").forEach((element) => {
+      element.textContent = initials;
+    });
+    const sidebarAccount = document.querySelector("#app-sidebar [data-current-user-name]")?.parentElement;
+    const sidebarInitial = sidebarAccount?.previousElementSibling?.querySelector("span");
+    if (sidebarInitial) sidebarInitial.textContent = initials;
+    document.querySelectorAll('header button[aria-label="Account menu"] span span').forEach((element) => {
+      element.textContent = initials;
+    });
+    document.querySelectorAll("#profile-btn").forEach((element) => element.setAttribute("aria-label", displayName));
   }
 
   function showDashboardLoadError() {
@@ -5257,21 +5289,24 @@
       });
       workspace = created.workspace;
     }
+    const hasBusinessProfile = workspace.has_business_profile === true;
     await apiRequest("/api/workspaces/active", {
       method: "PUT",
       body: JSON.stringify({ workspaceId: workspace.id }),
     });
     localStorage.setItem("verity.activeWorkspaceId", String(workspace.id));
-    await apiRequest(workspaceApiPath("profile"), {
-      method: "PATCH",
-      body: JSON.stringify({
-        businessName: pending.company,
-        publicEmail: session.user.email,
-        category: pending.role,
-      }),
-    });
+    if (!hasBusinessProfile) {
+      await apiRequest(workspaceApiPath("profile"), {
+        method: "PATCH",
+        body: JSON.stringify({
+          businessName: pending.company,
+          category: pending.category || "",
+          website: pending.website || "",
+        }),
+      });
+    }
     sessionStorage.removeItem("verity.pendingBusinessSignup");
-    location.assign("/screens/find_claim_business.html");
+    location.assign("/screens/business_overview_dashboard.html");
   }
 
   function prepareAuthenticatedBusinessSetup(session) {
@@ -5294,9 +5329,12 @@
     const heading = section?.querySelector("h1");
     const description = section?.querySelector("h1 + p");
     if (heading) heading.textContent = "Create your business profile";
-    if (description) description.textContent = "Add your business details to continue to the portal.";
+    if (description) description.textContent = "Add your business name and optional details. You can update them later.";
     const submitLabel = form.querySelector('button[type="submit"] [data-design-text-token]');
     if (submitLabel) submitLabel.textContent = "Create Business Profile";
+    const company = new URLSearchParams(location.search).get("company");
+    const companyInput = document.getElementById("signup-company");
+    if (company && companyInput && !companyInput.value) companyInput.value = company;
   }
 
   async function verifyEmailCode(email, code) {
@@ -5327,17 +5365,17 @@
     const signupForm = document.getElementById("signup-form");
     if (isSignup) {
       const company = document.getElementById("signup-company")?.value.trim();
-      const name = document.getElementById("signup-name")?.value.trim();
-      const role = document.getElementById("signup-role")?.value || "";
+      const category = document.getElementById("signup-category")?.value || "";
+      const website = document.getElementById("signup-website")?.value.trim() || "";
       const accepted = signupForm?.querySelector('input[type="checkbox"]')?.checked;
-      if (!name || !company || !accepted) {
-        setAuthFeedback(signupForm, "Enter your name and business, and accept the business terms.", true);
+      if (!company || !accepted) {
+        setAuthFeedback(signupForm, "Enter your business name and confirm you are authorised to represent it.", true);
         return;
       }
       sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({
         company,
-        role,
-        email: document.getElementById("signup-email")?.value.trim() || "",
+        category,
+        website,
       }));
     }
     const result = await window.verityAuth.signIn.social({
@@ -5383,7 +5421,8 @@
       if (form.id === "signup-form") {
         const name = document.getElementById("signup-name").value.trim();
         const company = document.getElementById("signup-company").value.trim();
-        const role = document.getElementById("signup-role").value;
+        const category = document.getElementById("signup-category").value;
+        const website = document.getElementById("signup-website").value.trim();
         const accepted = form.querySelector('input[type="checkbox"]')?.checked;
         if (window.verityBusinessSetupMode) {
           if (!company || !accepted) {
@@ -5391,8 +5430,8 @@
           }
           sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({
             company,
-            role,
-            email: window.veritySession?.user?.email || "",
+            category,
+            website,
           }));
           await completeBusinessSignup();
           return;
@@ -5401,7 +5440,7 @@
           throw new Error("Enter your name and business, and accept the business terms.");
         }
         await authRequest("sign-up/email", { name, email, password });
-        sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({ company, role, email }));
+        sessionStorage.setItem("verity.pendingBusinessSignup", JSON.stringify({ company, category, website }));
         form.hidden = true;
         const verification = document.getElementById("signup-verification");
         verification.hidden = false;
@@ -5835,9 +5874,6 @@
         publicEmail: data["biz-email"] || data.publicEmail || "",
         publicPhone: data["biz-phone"] || data.publicPhone || "",
         address: { street: data["biz-addr"] || data.address || "" },
-        founded: data["biz-founded"] || "",
-        instagram: data["biz-ig"] || "",
-        linkedIn: data["biz-li"] || "",
       };
       await apiRequest(workspaceApiPath("profile"), {
         method: "PATCH",
@@ -6489,7 +6525,12 @@
           const businesses = Array.isArray(result.businesses) ? result.businesses : [];
           searchCount.textContent = `${businesses.length} live listing${businesses.length === 1 ? "" : "s"} found.`;
           if (!businesses.length) {
-            resultContainer.append(makeClaimElement("p", "rounded border border-border bg-surface px-4 py-6 text-center text-sm text-secondary-text", "No published businesses match this search."));
+            const emptyState = makeClaimElement("div", "grid gap-3 rounded border border-border bg-surface px-4 py-6 text-center");
+            emptyState.append(makeClaimElement("p", "text-sm text-secondary-text", "No published businesses match this search."));
+            const createLink = makeClaimElement("a", "mx-auto rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary", "Create a new business profile");
+            createLink.href = `/screens/business_signup.html?setup=1&company=${encodeURIComponent(term)}`;
+            emptyState.append(createLink);
+            resultContainer.append(emptyState);
             return;
           }
           businesses.forEach((business) => {
@@ -6930,9 +6971,6 @@
 
   function replaceWorkspaceSampleLabels(workspaceName) {
     document.querySelectorAll("main [data-demo-data]").forEach((element) => element.remove());
-    document.querySelectorAll("main span").forEach((element) => {
-      if (element.textContent.trim() === "Demo Data") element.textContent = "Live Workspace";
-    });
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const replacements = [];
     while (walker.nextNode()) {
@@ -7039,29 +7077,7 @@
         location.replace("/screens/business_signup.html?setup=1");
         return;
       }
-      if (authenticated && result.user?.name) {
-        document.querySelectorAll("#profile-btn, [data-current-user-name]").forEach((element) => {
-          if (element.id === "profile-btn") element.setAttribute("aria-label", result.user.name);
-          else element.textContent = result.user.name;
-        });
-      }
-      if (authenticated && result.user?.email) {
-        document.querySelectorAll("[data-current-user-email]").forEach((element) => {
-          element.textContent = result.user.email;
-        });
-      }
-      if (authenticated) {
-        const initials = (result.user?.name || result.user?.email || "U")
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((part) => part[0] || "")
-          .join("")
-          .toUpperCase();
-        document.querySelectorAll("[data-current-user-initials]").forEach((element) => {
-          element.textContent = initials;
-        });
-      }
+      if (authenticated) hydrateCurrentUser(result.user);
       if (authenticated) {
         if (result.activeWorkspaceId) {
           localStorage.setItem("verity.activeWorkspaceId", String(result.activeWorkspaceId));
@@ -7096,6 +7112,11 @@
           String(workspace.id) === String(result.activeWorkspaceId));
         if (activeWorkspace) {
           replaceWorkspaceSampleLabels(activeWorkspace.name);
+          const workspaceInitials = activeWorkspace.name.trim().split(/\s+/).slice(0, 2)
+            .map((part) => part[0] || "").join("").toUpperCase();
+          document.querySelectorAll("[data-current-workspace-initials]").forEach((element) => {
+            element.textContent = workspaceInitials;
+          });
           document.querySelectorAll("[data-current-workspace-name]").forEach((element) => {
             element.textContent = activeWorkspace.name;
           });

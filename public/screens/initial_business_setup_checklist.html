@@ -123,20 +123,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary-dark tracking-tight">VERITY</span>
       </a>
 
-      <nav aria-label="Onboarding steps" class="hidden md:flex items-center gap-2">
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-on-positive-light bg-positive-light">
-          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1. Find Business</span>
-        </span>
-        <span class="text-border-strong" aria-hidden="true">→</span>
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-on-positive-light bg-positive-light">
-          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2. Verify Ownership</span>
-        </span>
-        <span class="text-border-strong" aria-hidden="true">→</span>
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-primary-light text-on-primary-light">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3. Setup Checklist</span>
-        </span>
+      <nav aria-label="Business workspace actions" class="hidden md:flex items-center gap-2">
+        <a href="/screens/business_profile_overview.html" class="px-2.5 py-1 rounded text-secondary-text hover:bg-surface-hover">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Business profile</span>
+        </a>
+        <a href="/screens/business_locations_overview.html" class="px-2.5 py-1 rounded text-secondary-text hover:bg-surface-hover">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Locations</span>
+        </a>
       </nav>
 
       <a href="/screens/business_overview_dashboard.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
@@ -146,148 +139,54 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Main Content -->
     <main class="flex-1 px-4 py-8 sm:py-10">
-      <div class="max-w-[820px] mx-auto flex flex-col gap-6">
-
-        <!-- Verified Banner + Progress -->
-        <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-positive-light text-on-positive-light">
-                  <span class="material-symbols-outlined text-[13px]" aria-hidden="true">verified</span>
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Ownership Verified</span>
-                </span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">UrbanNest Interiors</span>
-              </div>
-              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Initial Business Setup Checklist</h1>
-              <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Complete these five core steps to launch your verified reputation operations.</p>
-            </div>
-            <div class="text-left sm:text-right shrink-0">
-              <p id="checklist-progress-text" data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">3 of 5 completed</p>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">60% workspace readiness</p>
-            </div>
-          </div>
-
-          <div class="w-full h-2 rounded-full bg-surface-subtle border border-border overflow-hidden">
-            <div id="checklist-progress-bar" class="h-full bg-primary transition-all duration-surface-enter" style="width: 60%;"></div>
-          </div>
+      <div class="mx-auto flex max-w-[820px] flex-col gap-6">
+        <section class="rounded-lg border border-border bg-surface p-6">
+          <p data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-primary">Business workspace setup</p>
+          <h1 data-design-text-token="headline-lg" class="mt-2 font-headline text-headline-lg text-on-surface">
+            Continue setting up <span data-current-workspace-name>your business</span>
+          </h1>
+          <p data-design-text-token="body-md" class="mt-2 font-body text-body-md text-secondary-text">
+            Your workspace is ready. Choose any next step below; nothing is marked complete unless it has actually been saved or verified.
+          </p>
         </section>
 
-        <!-- Checklist Items -->
-        <section class="bg-surface border border-border rounded-lg divide-y divide-border">
-
-          <!-- Item 1: Done -->
-          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
-              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
-              <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">1. Complete company profile &amp; brand details</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Logo, business description, category tags, and customer support contact details are published.</span>
-              </div>
-            </label>
-            <a href="/screens/edit_business_information.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Review Profile</span>
-            </a>
-          </div>
-
-          <!-- Item 2: Done -->
-          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
-              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
-              <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">2. Add showroom &amp; branch locations</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">3 locations active: London Flagship, Manchester Deansgate, and Bristol Clifton.</span>
-              </div>
-            </label>
-            <a href="/screens/business_locations_overview.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Manage Locations</span>
-            </a>
-          </div>
-
-          <!-- Item 3: Done -->
-          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
-              <input type="checkbox" checked data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
-              <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">3. Invite branch managers &amp; support team</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">7 team members assigned across Admin, Branch Manager, and Responder roles.</span>
-              </div>
-            </label>
-            <a href="/screens/team_management.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">View Team</span>
-            </a>
-          </div>
-
-          <!-- Item 4: Pending -->
-          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-subtle">
-            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
-              <input type="checkbox" data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
-              <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">4. Launch first verified review invitation campaign</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Send post-delivery email or QR invitations to recent UrbanNest customers.</span>
-              </div>
-            </label>
-            <a href="/screens/send_review_invitations.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Send Invitations</span>
-            </a>
-          </div>
-
-          <!-- Item 5: Pending -->
-          <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-subtle">
-            <label class="flex items-start gap-3.5 cursor-pointer flex-1">
-              <input type="checkbox" data-setup-check class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
-              <div class="flex flex-col gap-0.5">
-                <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">5. Install Verity Trust Widget on urbannest.co.uk</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Embed your live 4.6-star rating badge on checkout and product pages.</span>
-              </div>
-            </label>
-            <a href="/screens/website_widget_customisation.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Configure Widget</span>
-            </a>
-          </div>
-
+        <section class="grid gap-4 sm:grid-cols-2" aria-label="Optional business setup actions">
+          <article class="rounded-lg border border-border bg-surface p-5">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Complete your business profile</h2>
+            <p data-design-text-token="body-sm" class="mt-2 font-body text-body-sm text-secondary-text">Add a description and the public contact details you want customers to see.</p>
+            <a href="/screens/edit_business_information.html" class="mt-4 inline-flex rounded border border-border px-3 py-2 text-sm font-semibold text-primary">Edit profile</a>
+          </article>
+          <article class="rounded-lg border border-border bg-surface p-5">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Add business locations</h2>
+            <p data-design-text-token="body-sm" class="mt-2 font-body text-body-sm text-secondary-text">Add a location only if your business operates from multiple places.</p>
+            <a href="/screens/business_locations_overview.html" class="mt-4 inline-flex rounded border border-border px-3 py-2 text-sm font-semibold text-primary">Manage locations</a>
+          </article>
+          <article class="rounded-lg border border-border bg-surface p-5">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Claim an existing listing</h2>
+            <p data-design-text-token="body-sm" class="mt-2 font-body text-body-sm text-secondary-text">Search for a published Verity listing only if you need to claim it for this workspace.</p>
+            <a href="/screens/find_claim_business.html" class="mt-4 inline-flex rounded border border-border px-3 py-2 text-sm font-semibold text-primary">Search the directory</a>
+          </article>
+          <article class="rounded-lg border border-border bg-surface p-5">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Invite your team</h2>
+            <p data-design-text-token="body-sm" class="mt-2 font-body text-body-sm text-secondary-text">Add teammates when you are ready to share workspace access.</p>
+            <a href="/screens/team_management.html" class="mt-4 inline-flex rounded border border-border px-3 py-2 text-sm font-semibold text-primary">Manage team</a>
+          </article>
         </section>
 
-        <!-- Bottom CTA -->
-        <div class="flex items-center justify-between gap-4">
-          <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">You can return to this checklist anytime from Business Profile.</span>
-          <a href="/screens/business_overview_dashboard.html" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">
-            <span data-design-text-token="label-lg" class="font-label text-label-lg">Go to Business Overview</span>
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
-          </a>
-        </div>
-
+        <a href="/screens/business_overview_dashboard.html" class="inline-flex w-fit items-center gap-2 rounded bg-primary px-5 py-2.5 text-on-primary">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open business dashboard</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+        </a>
       </div>
     </main>
 
     <!-- Minimal Footer -->
     <footer class="py-4 px-4 sm:px-8 border-t border-border bg-surface flex items-center justify-between gap-2">
       <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">© 2026 Verity Trust Technologies Ltd.</span>
-      <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Workspace ID: UN-941284</span>
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Business workspace setup</span>
     </footer>
 
   </div>
-
-  <script>
-    (function () {
-      var checks = Array.prototype.slice.call(document.querySelectorAll('[data-setup-check]'));
-      var progressText = document.getElementById('checklist-progress-text');
-      var progressBar = document.getElementById('checklist-progress-bar');
-
-      function updateProgress() {
-        var total = checks.length;
-        var done = checks.filter(function (c) { return c.checked; }).length;
-        var pct = Math.round((done / total) * 100);
-        if (progressText) progressText.textContent = done + ' of ' + total + ' completed';
-        if (progressBar) progressBar.style.width = pct + '%';
-      }
-
-      checks.forEach(function (c) {
-        c.addEventListener('change', updateProgress);
-      });
-    })();
-  </script>
-
 
   <script src="/app.js" defer></script>
 </body></html>
