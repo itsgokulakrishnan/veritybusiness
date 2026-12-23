@@ -357,18 +357,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2.5">
-              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Welcome back, Claire</h2>
-              <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-positive-light text-on-positive-light">
-                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">verified</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md">Verified Business</span>
-              </span>
-              <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-light text-on-primary-light">
-                <span data-design-text-token="label-md" class="font-label text-label-md">Demo Data</span>
-              </span>
+              <h2 id="dashboard-greeting" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Welcome back</h2>
             </div>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">
-              UrbanNest Interiors · Reputation performance &amp; customer trust summary
-            </p>
+            <p id="dashboard-workspace-caption" data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Business reputation performance &amp; customer trust summary</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
@@ -854,7 +845,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <div class="flex flex-col gap-2">
           <label for="reply-textarea" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Public Business Response</label>
-          <textarea id="reply-textarea" rows="5" placeholder="Write a helpful, transparent response from UrbanNest Interiors..." class="w-full rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+          <textarea id="reply-textarea" rows="5" placeholder="Write a helpful, transparent response on behalf of your business..." class="w-full rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
           <div class="flex items-center justify-between text-secondary-text">
             <span id="reply-char-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">0 / 1,000 characters</span>
             <button type="button" id="insert-template-btn" class="font-label text-label-md text-primary hover:text-primary-hover">Insert Apology &amp; Resolution Template</button>

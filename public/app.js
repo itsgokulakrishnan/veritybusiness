@@ -379,14 +379,15 @@
       ? `${Math.round(metrics.verifiedReviews / metrics.publishedRangeReviews * 100)}%`
       : "0%");
     const workspaceName = result.workspace.name;
+    const workspaceCaption = document.getElementById("dashboard-workspace-caption");
+    if (workspaceCaption) {
+      workspaceCaption.textContent = `${workspaceName} · Reputation performance & customer trust summary`;
+    }
     document.querySelectorAll("#workspace-name, [data-business-name]").forEach((element) => {
       element.textContent = workspaceName;
     });
     const workspaceLabel = document.querySelector("#workspace-btn p:first-of-type");
     if (workspaceLabel) workspaceLabel.textContent = workspaceName;
-    document.querySelectorAll("main span").forEach((element) => {
-      if (element.textContent.trim() === "Demo Data") element.textContent = "Live Workspace";
-    });
     document.querySelectorAll("#workspace-menu [data-workspace]").forEach((element) => {
       if (element.dataset.workspace.startsWith(`${workspaceName}|`)) {
         element.setAttribute("aria-current", "true");
@@ -5245,6 +5246,8 @@
       element.textContent = initials;
     });
     document.querySelectorAll("#profile-btn").forEach((element) => element.setAttribute("aria-label", displayName));
+    const greeting = document.getElementById("dashboard-greeting");
+    if (greeting) greeting.textContent = `Welcome back, ${displayName}`;
   }
 
   function showDashboardLoadError() {
@@ -5467,7 +5470,8 @@
   }
 
   function signOut() {
-    return authRequest("sign-out", {}).then(() => {
+    return window.verityAuth.signOut().then((result) => {
+      if (result?.error) throw new Error(result.error.message || "Sign-out could not be completed.");
       localStorage.removeItem("verity.activeWorkspaceId");
       sessionStorage.removeItem("verity.pendingBusinessSignup");
       location.assign("/screens/business_login.html");
