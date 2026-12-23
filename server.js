@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const { Pool } = require("pg");
 const QRCode = require("qrcode");
 const { databaseUrlFromEnv } = require("./lib/database-url");
+const { addWorkspaceLoadingGate } = require("./lib/page-rendering");
 const { isBusinessWorkspaceAccessible } = require("./lib/workspace-access");
 const { handleCollectionApi } = require("./lib/collection-api");
 const { providerStatus } = require("./lib/review-messaging");
@@ -62,6 +63,12 @@ const {
 } = require("./lib/billing");
 
 const publicRoot = path.resolve(__dirname, "public");
+const publicScreenPages = new Set([
+  "business_login",
+  "business_signup",
+  "reset_password",
+  "write_a_review",
+]);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -8110,6 +8117,18 @@ const server = http.createServer((request, response) => {
         error.code === "ENOENT" ? "Not found" : "Unable to read requested file",
       );
       return;
+    }
+    if (
+      path.extname(filePath) === ".html" &&
+      !publicScreenPages.has(path.basename(filePath, ".html"))
+    ) {
+      try {
+        content = Buffer.from(addWorkspaceLoadingGate(content.toString("utf8")));
+      } catch (renderError) {
+        console.error("Workspace loading screen could not be rendered:", renderError.message);
+        response.writeHead(500).end("Unable to render requested screen");
+        return;
+      }
     }
     response.writeHead(200, {
       "Content-Type": mimeTypes[path.extname(filePath)] || "application/octet-stream",

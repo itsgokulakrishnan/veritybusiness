@@ -5250,33 +5250,27 @@
     if (greeting) greeting.textContent = `Welcome back, ${displayName}`;
   }
 
-  function showDashboardLoadError() {
-    const main = document.querySelector("main");
-    if (!main) return;
-    main.replaceChildren();
-    const section = document.createElement("section");
-    section.className = "mx-auto mt-8 max-w-xl rounded-lg border border-border bg-surface p-6 text-center shadow-sm";
-    const heading = document.createElement("h1");
-    heading.className = "text-xl font-semibold text-on-surface";
-    heading.textContent = "Your business dashboard isn't ready";
-    const description = document.createElement("p");
-    description.className = "mt-2 text-sm text-secondary-text";
-    description.textContent = "We couldn't load your live business data, so demo information is hidden. Try again or complete your business profile.";
-    const actions = document.createElement("div");
-    actions.className = "mt-5 flex flex-wrap justify-center gap-3";
+  function showWorkspaceInitializationError(error) {
+    const status = document.getElementById("workspace-load-status");
+    if (!status) {
+      showToast(`Could not load your workspace: ${error.message}`);
+      return;
+    }
+    status.setAttribute("role", "alert");
+    status.replaceChildren(document.createTextNode(
+      `Could not load your workspace: ${error.message}`,
+    ));
     const retry = document.createElement("button");
     retry.type = "button";
     retry.className = "rounded bg-primary px-4 py-2 text-sm font-semibold text-on-primary";
     retry.textContent = "Try again";
     retry.addEventListener("click", () => location.reload());
-    const setup = document.createElement("a");
-    setup.href = "/screens/business_signup.html?setup=1";
-    setup.className = "rounded border border-border px-4 py-2 text-sm font-semibold text-primary";
-    setup.textContent = "Set up business";
-    actions.append(retry, setup);
-    section.append(heading, description, actions);
-    main.append(section);
-    main.hidden = false;
+    status.append(retry);
+  }
+
+  function markWorkspacePageReady() {
+    delete document.documentElement.dataset.sessionPending;
+    document.getElementById("workspace-load-status")?.remove();
   }
 
   async function completeBusinessSignup() {
@@ -7082,28 +7076,28 @@
       const authenticated = result.authenticated === true;
       if (!authenticated && !publicPages.has(page)) {
         location.replace(`/screens/business_login.html?redirectTo=${encodeURIComponent(location.pathname + location.search)}`);
-        return;
+        return false;
       }
       if (authenticated && authPages.has(page)) {
         if (["business_login", "business_signup"].includes(page) && readPendingBusinessSignup()) {
           await completeBusinessSignup();
-          return;
+          return false;
         }
         if (page === "business_signup") {
           prepareAuthenticatedBusinessSetup(result);
-          return;
+          return false;
         }
         if (page === "business_login" && !hasActiveBusinessProfile(result)) {
           location.replace("/screens/business_signup.html?setup=1");
-          return;
+          return false;
         }
         location.replace(businessRedirectTarget());
-        return;
+        return false;
       }
       if (authenticated) window.veritySession = result;
       if (authenticated && !publicPages.has(page) && !hasActiveBusinessProfile(result)) {
         location.replace("/screens/business_signup.html?setup=1");
-        return;
+        return false;
       }
       if (authenticated) hydrateCurrentUser(result.user);
       if (authenticated) {
@@ -7164,19 +7158,26 @@
           document.querySelector("main")?.removeAttribute("hidden");
         }
       }
+      return true;
     } catch (error) {
       if (publicPages.has(page)) {
         if (authPages.has(page)) showToast(`Could not verify sign-in: ${error.message}`);
-        return;
+        return true;
       }
-      if (page === "business_overview_dashboard") {
-        showDashboardLoadError();
-        return;
-      }
-      showToast(`Could not verify sign-in: ${error.message}`);
+      showWorkspaceInitializationError(error);
+      return false;
     }
   }
 
   initializeSharedControls();
-  void initializeSession().finally(initializeBusinessClaimWorkflows);
+  void initializeSession().then(async (initialized) => {
+    if (!initialized) return;
+    try {
+      await initializeBusinessClaimWorkflows();
+      if (!publicPages.has(page)) markWorkspacePageReady();
+    } catch (error) {
+      if (publicPages.has(page)) showToast(error.message || "Workspace controls could not be initialized.");
+      else showWorkspaceInitializationError(error);
+    }
+  });
 })();

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("pg");
 const { databaseUrlFromEnv } = require("../lib/database-url");
+const { addWorkspaceLoadingGate } = require("../lib/page-rendering");
 
 const rolePermissions = {
   owner: new Set(["workspace.manage", "members.manage", "records.read", "records.write", "records.delete"]),
@@ -42,6 +43,19 @@ test("screen templates contain no known synthetic business or customer fixtures"
       assert.equal(content.includes(fixture), false, `${file} contains synthetic fixture: ${fixture}`);
     }
   }
+});
+
+test("protected pages stay hidden until session and workspace hydration finish", () => {
+  const html = '<html lang="en" data-session-pending="false"><head></head><body><main>Workspace fixture</main></body></html>';
+  const rendered = addWorkspaceLoadingGate(html);
+  assert.match(rendered, /<html lang="en" data-session-pending="true">/);
+  assert.equal((rendered.match(/<html[^>]*data-session-pending/g) || []).length, 1);
+  assert.match(rendered, /body > \*:not\(#workspace-load-status\)/);
+  assert.match(rendered, /id="workspace-load-status"[^>]*>Loading your workspace/);
+  assert.ok(rendered.indexOf("data-session-pending") < rendered.indexOf("<body"));
+  assert.ok(rendered.indexOf("workspace-load-status") < rendered.indexOf("<main>"));
+  assert.match(rendered, /<main>Workspace fixture<\/main>/);
+  assert.throws(() => addWorkspaceLoadingGate("<div>not a complete page</div>"), /malformed HTML/);
 });
 
 test("workspace and Phase 04/05 tenant isolation integration", { skip: process.env.FOUNDATION_INTEGRATION !== "1" }, async () => {
