@@ -137,7 +137,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -337,104 +337,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Action</span></th>
                 </tr>
               </thead>
-              <tbody id="customer-issues-tbody" hidden class="divide-y divide-border">
-                <tr data-case-status="open" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena R.</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">e***@chicagomail.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9482</span></td>
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-negative-text tabular-nums">2.0 / 5 · Assembly Delay</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Chicago Flagship · Dec 14, 2026</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Open · High</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Claire Bennett</span></td>
-                  <td class="px-4 py-3.5 text-right">
-                    <a href="/screens/issue_resolution_details.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
-                      <span data-design-text-token="label-md">Open Case</span>
-                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-                    </a>
-                  </td>
-                </tr>
-
-                <tr data-case-status="open" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Marcus T.</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">m***@pacificstudio.org</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9461</span></td>
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">3.0 / 5 · Lead Time Update</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Seattle Studio · Dec 13, 2026</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">In Progress</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">David Park</span></td>
-                  <td class="px-4 py-3.5 text-right">
-                    <a href="/screens/issue_resolution_details.html" class="inline-flex items-center gap-1 text-primary hover:text-primary-hover font-label text-label-md">
-                      <span data-design-text-token="label-md">Open Case</span>
-                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
-                    </a>
-                  </td>
-                </tr>
-
-                <tr data-case-status="resolved" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Hannah K.</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">h***@austinhome.net</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9418</span></td>
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">5.0 / 5 · Custom Sectional</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Austin Showroom · Dec 11, 2026</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Resolved</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Auto-closed</span></td>
-                  <td class="px-4 py-3.5 text-right">
-                    <a href="/screens/review_detail_response.html" class="inline-flex items-center gap-1 text-secondary-text hover:text-on-surface font-label text-label-md">
-                      <span data-design-text-token="label-md">View Review</span>
-                    </a>
-                  </td>
-                </tr>
-
-                <tr data-case-status="resolved" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Daniel W.</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">d***@northloop.io</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9395</span></td>
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">4.0 / 5 · Invoice PDF Request</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Chicago Flagship · Dec 09, 2026</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Resolved</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Claire Bennett</span></td>
-                  <td class="px-4 py-3.5 text-right">
-                    <a href="/screens/issue_resolution_details.html" class="inline-flex items-center gap-1 text-secondary-text hover:text-on-surface font-label text-label-md">
-                      <span data-design-text-token="label-md">View Log</span>
-                    </a>
-                  </td>
-                </tr>
-
-                <tr data-case-status="resolved" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Sofia M.</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">s***@vervearch.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">ORD-9370</span></td>
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">5.0 / 5 · Design Consultation</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Austin Showroom · Dec 08, 2026</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Resolved</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Auto-closed</span></td>
-                  <td class="px-4 py-3.5 text-right">
-                    <a href="/screens/review_detail_response.html" class="inline-flex items-center gap-1 text-secondary-text hover:text-on-surface font-label text-label-md">
-                      <span data-design-text-token="label-md">View Review</span>
-                    </a>
-                  </td>
-                </tr>
-              </tbody>
+              <tbody id="customer-issues-tbody" hidden class="divide-y divide-border"></tbody>
             </table>
           </div>
         </section>

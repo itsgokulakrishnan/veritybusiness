@@ -35,6 +35,13 @@ test("screen templates contain no known synthetic business or customer fixtures"
     "Hannah Lindqvist",
     "Haven & Loom",
     "care@urbannestinteriors.com",
+    "Claire Bennett",
+    "Operations Lead",
+    "Flagship · 3 Locations",
+    "2,450",
+    ">18</span>",
+    ">CB</span>",
+    ">UN</span>",
   ];
   for (const file of fs.readdirSync(screensDirectory)) {
     if (!file.endsWith(".html")) continue;
@@ -43,6 +50,32 @@ test("screen templates contain no known synthetic business or customer fixtures"
       assert.equal(content.includes(fixture), false, `${file} contains synthetic fixture: ${fixture}`);
     }
   }
+});
+
+test("unsupported competitor and security features are not presented as live", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const competitorScreens = [
+    "competitor_overview.html",
+    "competitor_comparison.html",
+    "competitor_sentiment_benchmark.html",
+  ];
+  for (const file of competitorScreens) {
+    const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
+    assert.match(content, /authorized[^.]*source/i);
+    assert.doesNotMatch(content, /NordicCraft|SummitNest|Haven &amp; Loom|data-demo-data/);
+  }
+
+  const team = fs.readFileSync(path.join(screensDirectory, "team_management.html"), "utf8");
+  assert.match(team, /id="team-member-count"/);
+  assert.match(team, /Invitations, role changes, and seat limits are not available here yet/);
+  assert.doesNotMatch(team, /4 of 10 Seats Used/);
+
+  const settings = fs.readFileSync(path.join(screensDirectory, "workspace_settings.html"), "utf8");
+  const securityControls = [...settings.matchAll(/<input\b[^>]*type="checkbox"[^>]*>/g)]
+    .map(([input]) => input)
+    .slice(0, 3);
+  assert.equal(securityControls.length, 3);
+  assert.ok(securityControls.every((input) => /\sdisabled(?:\s|>)/.test(input)));
 });
 
 test("protected pages stay hidden until session and workspace hydration finish", () => {

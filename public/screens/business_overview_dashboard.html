@@ -143,7 +143,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <button id="workspace-btn" type="button" aria-expanded="false" class="w-full flex items-center justify-between gap-2.5 p-2 rounded bg-surface-subtle hover:bg-surface-hover border border-border transition-colors duration-state-change text-left">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-                <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
               </div>
               <div class="min-w-0">
                 <p id="workspace-name" data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
@@ -672,103 +672,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                     <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Action</span></th>
                   </tr>
                 </thead>
-                <tbody id="dashboard-reviews-tbody" hidden class="divide-y divide-border">
-                  <tr class="hover:bg-surface-hover transition-colors duration-state-change">
-                    <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                      <div class="flex items-center gap-1.5 mt-1">
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded">Verified</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 15</span>
-                      </div>
-                    </td>
-                    <td class="px-4 py-3.5 align-top tabular-nums">
-                      <span class="inline-flex items-center gap-1 font-label text-label-md text-on-surface">
-                        <span class="material-symbols-outlined text-[15px] text-positive" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>5.0
-                      </span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top max-w-xs">
-                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface line-clamp-2">Custom walnut credenza arrived ahead of schedule and the white-glove assembly crew was meticulous.</p>
-                    </td>
-                    <td class="px-4 py-3.5 align-top">
-                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light bg-positive-light px-2 py-0.5 rounded">Responded</span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
-                    </td>
-                  </tr>
-
-                  <tr class="hover:bg-surface-hover transition-colors duration-state-change">
-                    <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                      <div class="flex items-center gap-1.5 mt-1">
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded">Verified</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 15</span>
-                      </div>
-                    </td>
-                    <td class="px-4 py-3.5 align-top tabular-nums">
-                      <span class="inline-flex items-center gap-1 font-label text-label-md text-negative-text">
-                        <span class="material-symbols-outlined text-[15px] text-negative" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>2.0
-                      </span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top max-w-xs">
-                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface line-clamp-2">Linen sectional delivery was delayed by nine days without proactive tracking updates from support.</p>
-                    </td>
-                    <td class="px-4 py-3.5 align-top">
-                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-medium-light bg-medium-light px-2 py-0.5 rounded">Pending Reply</span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
-                    </td>
-                  </tr>
-
-                  <tr class="hover:bg-surface-hover transition-colors duration-state-change">
-                    <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                      <div class="flex items-center gap-1.5 mt-1">
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text bg-surface-hover px-1.5 py-0.5 rounded">Unverified</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 14</span>
-                      </div>
-                    </td>
-                    <td class="px-4 py-3.5 align-top tabular-nums">
-                      <span class="inline-flex items-center gap-1 font-label text-label-md text-on-surface">
-                        <span class="material-symbols-outlined text-[15px] text-positive" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>4.0
-                      </span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top max-w-xs">
-                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface line-clamp-2">Visited the Chicago flagship studio for lighting consultation; great material swatches and fair pricing.</p>
-                    </td>
-                    <td class="px-4 py-3.5 align-top">
-                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-medium-light bg-medium-light px-2 py-0.5 rounded">Pending Reply</span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
-                    </td>
-                  </tr>
-
-                  <tr class="hover:bg-surface-hover transition-colors duration-state-change">
-                    <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Marcus Holloway</p>
-                      <div class="flex items-center gap-1.5 mt-1">
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded">Verified</span>
-                        <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 13</span>
-                      </div>
-                    </td>
-                    <td class="px-4 py-3.5 align-top tabular-nums">
-                      <span class="inline-flex items-center gap-1 font-label text-label-md text-on-surface">
-                        <span class="material-symbols-outlined text-[15px] text-positive" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>5.0
-                      </span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top max-w-xs">
-                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface line-clamp-2">Seamless exchange process when we swapped our brass pendant size for the larger dining room fixture.</p>
-                    </td>
-                    <td class="px-4 py-3.5 align-top">
-                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light bg-positive-light px-2 py-0.5 rounded">Responded</span>
-                    </td>
-                    <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" data-open-review="Marcus Holloway|5.0|Verified|Dec 13, 2026|Seamless exchange process when we swapped our brass pendant size for the larger dining room fixture.|Glad the exchange went smoothly, Marcus! Enjoy the new dining room lighting." class="font-label text-label-md text-primary hover:text-primary-hover">View</button>
-                    </td>
-                  </tr>
-                </tbody>
+                <tbody id="dashboard-reviews-tbody" hidden class="divide-y divide-border"></tbody>
               </table>
             </div>
           </article>

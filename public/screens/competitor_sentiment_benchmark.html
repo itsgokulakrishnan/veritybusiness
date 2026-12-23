@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums" id="nav-review-count">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm" id="nav-response-count">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -271,119 +271,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </a>
         </nav>
 
-        <!-- Sentiment Polarity Comparison -->
-        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4" hidden>
-          <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Sentiment Polarity vs. Peers</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Percentage of positive, neutral, and negative review mentions</p>
-            </div>
-            <div class="flex items-center gap-4">
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-positive inline-block"></span><span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Positive</span></span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-medium inline-block"></span><span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Neutral</span></span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-negative inline-block"></span><span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Negative</span></span>
-            </div>
-          </header>
-
-          <div class="flex flex-col gap-4">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface" data-current-workspace-name>Current workspace (You)</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">78.4% pos · 13.2% neu · 8.4% neg</span>
-              </div>
-              <div class="w-full h-3 rounded-full bg-surface-hover overflow-hidden flex">
-                <div class="h-full bg-positive" style="width: 78.4%;"></div>
-                <div class="h-full bg-medium" style="width: 13.2%;"></div>
-                <div class="h-full bg-negative" style="width: 8.4%;"></div>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">No competitor configured</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">73.1% pos · 14.9% neu · 12.0% neg</span>
-              </div>
-              <div class="w-full h-3 rounded-full bg-surface-hover overflow-hidden flex">
-                <div class="h-full bg-positive" style="width: 73.1%;"></div>
-                <div class="h-full bg-medium" style="width: 14.9%;"></div>
-                <div class="h-full bg-negative" style="width: 12.0%;"></div>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">NordicCraft Home</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">68.5% pos · 16.5% neu · 15.0% neg</span>
-              </div>
-              <div class="w-full h-3 rounded-full bg-surface-hover overflow-hidden flex">
-                <div class="h-full bg-positive" style="width: 68.5%;"></div>
-                <div class="h-full bg-medium" style="width: 16.5%;"></div>
-                <div class="h-full bg-negative" style="width: 15.0%;"></div>
-              </div>
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Industry Benchmark (Home &amp; Design)</span>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">69.0% pos · 17.0% neu · 14.0% neg</span>
-              </div>
-              <div class="w-full h-3 rounded-full bg-surface-hover overflow-hidden flex">
-                <div class="h-full bg-positive" style="width: 69.0%;"></div>
-                <div class="h-full bg-medium" style="width: 17.0%;"></div>
-                <div class="h-full bg-negative" style="width: 14.0%;"></div>
-              </div>
-            </div>
-          </div>
+        <section class="rounded-md border border-border bg-surface p-5">
+          <h2 class="font-headline text-headline-md text-on-surface">Competitor sentiment data is unavailable</h2>
+          <p class="mt-2 text-sm text-secondary-text">Sentiment and industry benchmarks require an authorized competitor review source. This feature does not currently have one configured, so no benchmark results are displayed.</p>
         </section>
+
+        <!-- Sentiment Polarity Comparison -->
 
         <!-- Competitive Strengths & Gaps -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch" hidden>
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3 h-full">
-            <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">No benchmark data available</h3>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Competitive Edge</span>
-            </header>
-            <div class="flex flex-col gap-3">
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex items-center justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Showroom Consultation</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">94% positive mentions vs. 76% peer average</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">+18 pts</span>
-              </div>
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex items-center justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Response Discipline</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">4h 12m median reply vs. 18h 30m closest peer</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">4.4x faster</span>
-              </div>
-            </div>
-          </article>
-
-          <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3 h-full">
-            <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Where Peers Outperform</h3>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Opportunity</span>
-            </header>
-            <div class="flex flex-col gap-3">
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex items-center justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Assembly Slot Reliability</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Configure competitor data to compare sentiment.</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-negative-text tabular-nums">-14 pts</span>
-              </div>
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex items-center justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Total Review Volume</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Competitor review volume is unavailable.</p>
-                </div>
-                <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">-730</span>
-              </div>
-            </div>
-          </article>
-        </section>
 
       </main>
     </div>

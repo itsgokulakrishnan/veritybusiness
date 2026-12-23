@@ -164,7 +164,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="bg-surface border border-border rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div>
               <p data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Selected business</p>
@@ -224,7 +224,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div id="verify-success" hidden class="rounded border border-positive/30 bg-positive-light px-4 py-3 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-[18px] text-on-positive-light shrink-0" aria-hidden="true">verified</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Ownership verification is complete. Continue to your workspace setup.</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-positive-light">Verification status will appear after your workspace request is loaded.</span>
               </div>
               <a href="/screens/initial_business_setup_checklist.html" data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light underline shrink-0">Continue →</a>
             </div>
@@ -252,7 +252,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text uppercase">TXT Record Value</span>
                 <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">TTL: 300s</span>
               </div>
-              <code data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface bg-surface border border-border rounded px-3 py-2 block select-all">verity-site-verification=un_941284_live_7c4f2a8b</code>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">DNS TXT verification is not automated. Domain verification requests are submitted for manual review.</p>
             </div>
             <div class="flex justify-end">
               <a href="/screens/initial_business_setup_checklist.html" class="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change">

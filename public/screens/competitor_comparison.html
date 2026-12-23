@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums" id="nav-review-count">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm" id="nav-response-count">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -273,103 +273,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </a>
         </nav>
 
-        <!-- Multi-Series Rating Comparison Chart -->
-        <section class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4" hidden>
-          <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">6-Month Rating Trajectory</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">No competitor comparison data is configured.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-4">
-              <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Current workspace</span>
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-medium inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">No competitor configured</span>
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-full bg-border-strong inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Industry average unavailable</span>
-              </span>
-            </div>
-          </header>
-
-          <svg viewBox="0 0 680 210" class="w-full h-auto" role="img" aria-label="6-month rating comparison chart">
-            <line x1="48" y1="24" x2="656" y2="24" stroke="#E3E8F2" stroke-width="1"></line>
-            <line x1="48" y1="74" x2="656" y2="74" stroke="#E3E8F2" stroke-width="1"></line>
-            <line x1="48" y1="124" x2="656" y2="124" stroke="#E3E8F2" stroke-width="1"></line>
-            <line x1="48" y1="174" x2="656" y2="174" stroke="#CBD5E6" stroke-width="1"></line>
-
-            <text x="38" y="28" text-anchor="end" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">5.0</text>
-            <text x="38" y="78" text-anchor="end" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">4.5</text>
-            <text x="38" y="128" text-anchor="end" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">4.0</text>
-
-            <!-- Industry Avg dashed -->
-            <polyline points="88,104 194,104 300,98 406,98 512,94 618,94" fill="none" stroke="#CBD5E6" stroke-width="2" stroke-dasharray="5 4"></polyline>
-            <polyline points="88,88 194,90 300,86 406,84 512,84 618,84" fill="none" stroke="#D99532" stroke-width="2.2" stroke-linecap="round"></polyline>
-            <polyline points="88,94 194,84 300,84 406,74 512,74 618,64" fill="none" stroke="#2457D6" stroke-width="2.6" stroke-linecap="round"></polyline>
-            <circle cx="618" cy="64" r="4.5" fill="#2457D6" stroke="#FFFFFF" stroke-width="2"></circle>
-
-            <text x="88" y="196" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Jul</text>
-            <text x="194" y="196" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Aug</text>
-            <text x="300" y="196" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Sep</text>
-            <text x="406" y="196" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Oct</text>
-            <text x="512" y="196" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Nov</text>
-            <text x="618" y="196" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">Dec</text>
-          </svg>
+        <section class="rounded-md border border-border bg-surface p-5">
+          <h2 class="font-headline text-headline-md text-on-surface">Comparison data is unavailable</h2>
+          <p class="mt-2 text-sm text-secondary-text">VERITY can store competitor names, but it does not have an authorized source for competitor ratings or review history. No comparison metrics are shown.</p>
         </section>
+
+        <!-- Multi-Series Rating Comparison Chart -->
 
         <!-- Detailed Comparison Matrix -->
-        <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden" hidden>
-          <header class="px-5 py-4 border-b border-border">
-            <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Reputation Comparison Matrix</h3>
-          </header>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="bg-surface-subtle border-b border-border">
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Metric</span></th>
-                  <th scope="col" class="px-4 py-3 text-primary text-right"><span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-name>Current workspace</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">No competitor configured</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">NordicCraft Home</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Industry Avg</span></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border">
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Overall Rating</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">—</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">4.4 / 5</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">4.2 / 5</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">—</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Verified Review Share</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">74.2%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">68.5%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">59.0%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">62.0%</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Business Response Rate</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light">92%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">74%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">68%</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">65%</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Median Response Time</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">4h 12m</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">18h 30m</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">2d 4h</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">1d 6h</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
 
       </main>
     </div>

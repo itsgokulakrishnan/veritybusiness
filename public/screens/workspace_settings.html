@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums" id="nav-review-count">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm" id="nav-response-count">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -245,7 +245,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
           </a>
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -303,29 +303,29 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-4">
           <div class="flex flex-col gap-0.5">
             <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Security &amp; Access Controls</h3>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Enforce authentication standards for all team seats.</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">These controls are not configurable here. Security settings are only offered when they are enforced by the authentication and authorization layers.</p>
           </div>
           <div class="divide-y divide-border">
             <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
               <div class="flex flex-col gap-0.5">
                 <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Require Two-Factor Authentication (2FA)</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">All team members must verify sign-in via authenticator app or passkey.</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Two-factor authentication and passkeys are not configured for this workspace.</span>
               </div>
               <input type="checkbox" disabled class="rounded border-border-strong text-primary focus:ring-primary">
             </label>
             <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
               <div class="flex flex-col gap-0.5">
                 <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Require Approval for Public Moderation Requests</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Only Workspace Admins may submit formal review moderation requests to Verity Trust &amp; Safety.</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Moderation access follows server permissions; this per-workspace override is not available.</span>
               </div>
-              <input type="checkbox" checked class="rounded border-border-strong text-primary focus:ring-primary">
+              <input type="checkbox" disabled class="rounded border-border-strong text-primary focus:ring-primary">
             </label>
             <label class="py-3.5 flex items-center justify-between gap-4 cursor-pointer">
               <div class="flex flex-col gap-0.5">
                 <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Automatic Session Timeout (8 hours)</span>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Sign out inactive showroom terminals automatically at end of shift.</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Automatic session timeout is not enforced by this setting.</span>
               </div>
-              <input type="checkbox" class="rounded border-border-strong text-primary focus:ring-primary">
+              <input type="checkbox" disabled class="rounded border-border-strong text-primary focus:ring-primary">
             </label>
           </div>
         </section>

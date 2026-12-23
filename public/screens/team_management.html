@@ -137,11 +137,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
+              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
             </div>
           </div>
         </div>
@@ -160,7 +160,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">reviews</span>
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reviews</span>
             </span>
-            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">2,450</span>
+            <span data-sidebar-label data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums" id="nav-review-count">—</span>
           </a>
           <a href="/screens/review_detail_response.html" class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -168,7 +168,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Responses</span>
             </span>
             <span data-sidebar-label class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-medium-light text-on-medium-light tabular-nums">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm">18</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm" id="nav-response-count">—</span>
             </span>
           </a>
           <a href="/screens/review_collection_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -253,9 +253,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Team Members &amp; Permissions</h2>
-            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">Manage workspace seats, branch access, and review-response permissions for this workspace.</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-secondary-text">View workspace members and their roles. Invitations, role changes, and seat limits are not available here yet.</p>
           </div>
-          <span data-design-text-token="label-md" class="font-label text-label-md bg-surface border border-border px-3 py-1.5 rounded text-on-surface tabular-nums self-start">4 of 10 Seats Used</span>
+          <span id="team-member-count" data-design-text-token="label-md" class="font-label text-label-md bg-surface border border-border px-3 py-1.5 rounded text-on-surface tabular-nums self-start">Loading members…</span>
         </section>
 
         <!-- Team Members Table -->
@@ -266,48 +266,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <tr class="bg-surface-subtle border-b border-border">
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Member</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Role</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Branch Scope</span></th>
+                  <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Workspace Scope</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Status</span></th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-border">
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Claire Bennett</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">claire@urbannestinteriors.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-primary-light text-on-primary-light px-2 py-0.5 rounded">Workspace Admin</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">All 3 Locations</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light">Active</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">David Park</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">david.p@urbannestinteriors.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-surface-subtle border border-border text-on-surface px-2 py-0.5 rounded">Response Manager</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Seattle Studio</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light">Active</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Sofia Alvarez</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">sofia.a@urbannestinteriors.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-surface-subtle border border-border text-on-surface px-2 py-0.5 rounded">Showroom Lead</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Austin Showroom</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light">Active</span></td>
-                </tr>
-                <tr class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Marcus Vance</p>
-                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary-text">marcus.v@urbannestinteriors.com</p>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md bg-surface-subtle border border-border text-secondary-text px-2 py-0.5 rounded">Analyst (Read-Only)</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">All 3 Locations</span></td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-md" class="font-label text-label-md text-medium-text">Invite Pending</span></td>
-                </tr>
-              </tbody>
+              <tbody class="divide-y divide-border"></tbody>
             </table>
           </div>
         </section>

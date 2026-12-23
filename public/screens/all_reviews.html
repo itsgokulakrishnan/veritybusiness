@@ -137,7 +137,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -247,7 +247,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-negative"></span>
           </button>
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -344,119 +344,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Actions</span></th>
                 </tr>
               </thead>
-              <tbody id="reviews-tbody" hidden class="divide-y divide-border">
-                <tr class="review-row hover:bg-surface-hover" data-verified="true" data-rating="5" data-status="Responded" data-category="Delivery" data-reported="false">
-                  <td class="px-4 py-3.5 align-top">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Chicago Flagship</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span class="inline-flex items-center gap-1 font-label text-label-md text-on-surface">
-                      <span class="material-symbols-outlined text-[15px] text-positive" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>5.0
-                    </span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top max-w-md">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">No review title</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Loading live review data…</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 15, 2026</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Responded</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top text-right">
-                    <a href="/screens/review_detail_response.html" class="font-label text-label-md text-primary hover:text-primary-hover">Open</a>
-                  </td>
-                </tr>
-
-                <tr class="review-row hover:bg-surface-hover" data-verified="true" data-rating="2" data-status="Pending" data-category="Delivery" data-reported="false">
-                  <td class="px-4 py-3.5 align-top">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Austin Showroom</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span class="inline-flex items-center gap-1 font-label text-label-md text-negative-text">
-                      <span class="material-symbols-outlined text-[15px] text-negative" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>2.0
-                    </span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top max-w-md">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">No review title</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Loading live review data…</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Verified</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 15, 2026</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Pending</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top text-right">
-                    <a href="/screens/review_detail_response.html" class="font-label text-label-md text-primary hover:text-primary-hover">Reply</a>
-                  </td>
-                </tr>
-
-                <tr class="review-row hover:bg-surface-hover" data-verified="false" data-rating="4" data-status="Pending" data-category="Support" data-reported="false">
-                  <td class="px-4 py-3.5 align-top">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
-                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Chicago Flagship</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span class="inline-flex items-center gap-1 font-label text-label-md text-on-surface">
-                      <span class="material-symbols-outlined text-[15px] text-positive" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>4.0
-                    </span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top max-w-md">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Helpful lighting consultation in showroom</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Visited the Chicago flagship studio for lighting consultation; great material swatches and fair pricing.</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-surface-hover text-secondary-text px-2 py-0.5 rounded">Unverified</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 14, 2026</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">Pending</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top text-right">
-                    <a href="/screens/review_detail_response.html" class="font-label text-label-md text-primary hover:text-primary-hover">Reply</a>
-                  </td>
-                </tr>
-
-                <tr class="review-row hover:bg-surface-hover" data-verified="false" data-rating="1" data-status="Responded" data-category="Quality" data-reported="true">
-                  <td class="px-4 py-3.5 align-top">
-                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Anonymous User</p>
-                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Seattle Gallery</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span class="inline-flex items-center gap-1 font-label text-label-md text-negative-text">
-                      <span class="material-symbols-outlined text-[15px] text-negative" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>1.0
-                    </span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top max-w-md">
-                    <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Flagged for competitor promotional link</p>
-                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Loading live review data…</p>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Under Review</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top tabular-nums">
-                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Dec 12, 2026</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top">
-                    <span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Responded</span>
-                  </td>
-                  <td class="px-4 py-3.5 align-top text-right">
-                    <a href="/screens/review_detail_response.html" class="font-label text-label-md text-primary hover:text-primary-hover">Inspect</a>
-                  </td>
-                </tr>
-              </tbody>
+              <tbody id="reviews-tbody" hidden class="divide-y divide-border"></tbody>
             </table>
           </div>
         </section>

@@ -137,7 +137,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="p-3 border-b border-border" data-sidebar-label>
           <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-              <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
@@ -217,11 +217,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </a>
         <div class="mt-2 pt-2 border-t border-border flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-            <span data-design-text-token="label-md" class="font-label text-label-md">CB</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md" data-current-user-initials>BU</span>
           </div>
           <div data-sidebar-label class="min-w-0">
-            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Claire Bennett</p>
-            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Operations Lead</p>
+            <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-user-name>Business user</p>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate" data-current-workspace-role>Workspace member</p>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm">CB</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm" data-current-user-initials>BU</span>
           </div>
         </div>
       </header>
@@ -279,95 +279,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <!-- Notification Feed -->
         <section id="notification-feed" hidden class="bg-surface border border-border rounded-lg divide-y divide-border">
-
-          <article data-notif-item data-cat="critical" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 bg-surface-subtle">
-            <div class="flex items-start gap-3.5">
-              <span class="w-9 h-9 rounded bg-negative-light text-on-negative-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[19px]" aria-hidden="true">priority_high</span>
-              </span>
-              <div class="flex flex-col gap-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span data-unread-dot class="w-2 h-2 rounded-full bg-primary"></span>
-                  <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">2-star verified review flagged for delivery delay</h3>
-                  <span class="px-2 py-0.5 rounded-full bg-negative-light text-on-negative-light">
-                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Escalated</span>
-                  </span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Order #UN-88412 (London Flagship) · Auto-assigned to David Park by escalation rule.</p>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 15, 2026 · 14 mins ago</span>
-              </div>
-            </div>
-            <a href="/screens/review_detail_response.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-primary hover:bg-primary-hover text-on-primary shrink-0 self-start">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Respond Now</span>
-            </a>
-          </article>
-
-          <article data-notif-item data-cat="moderation" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 bg-surface-subtle">
-            <div class="flex items-start gap-3.5">
-              <span class="w-9 h-9 rounded bg-positive-light text-on-positive-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[19px]" aria-hidden="true">gavel</span>
-              </span>
-              <div class="flex flex-col gap-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span data-unread-dot class="w-2 h-2 rounded-full bg-primary"></span>
-                  <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Moderation case #MOD-4092 resolved</h3>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Verity Trust &amp; Safety confirmed the reported review lacked a valid transaction match and archived it.</p>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 15, 2026 · 2 hours ago</span>
-              </div>
-            </div>
-            <a href="/screens/all_reviews.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 self-start">
-              <span data-design-text-token="label-md" class="font-label text-label-md">View Case</span>
-            </a>
-          </article>
-
-          <article data-notif-item data-cat="system" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div class="flex items-start gap-3.5">
-              <span class="w-9 h-9 rounded bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[19px] text-primary" aria-hidden="true">campaign</span>
-              </span>
-              <div class="flex flex-col gap-1">
-                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">December invitation batch completed</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">420 verified purchase invitations delivered · 31.4% conversion rate (+4.2% vs prior batch).</p>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 14, 2026</span>
-              </div>
-            </div>
-            <a href="/screens/review_collection_overview.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 self-start">
-              <span data-design-text-token="label-md" class="font-label text-label-md">View Report</span>
-            </a>
-          </article>
-
-          <article data-notif-item data-cat="critical" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div class="flex items-start gap-3.5">
-              <span class="w-9 h-9 rounded bg-medium-light text-on-medium-light flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[19px]" aria-hidden="true">support_agent</span>
-              </span>
-              <div class="flex flex-col gap-1">
-                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Customer issue #ISS-219 marked resolved</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Sofia Alvarez closed the replacement cushion ticket for Austin Showroom.</p>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 13, 2026</span>
-              </div>
-            </div>
-            <a href="/screens/issue_resolution_details.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 self-start">
-              <span data-design-text-token="label-md" class="font-label text-label-md">View Ticket</span>
-            </a>
-          </article>
-
-          <article data-notif-item data-cat="system" class="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div class="flex items-start gap-3.5">
-              <span class="w-9 h-9 rounded bg-surface-subtle border border-border text-secondary-text flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-[19px]" aria-hidden="true">person_add</span>
-              </span>
-              <div class="flex flex-col gap-1">
-                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Team invitation sent to Marcus Vance</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Workspace role assigned to an active team member.</p>
-                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text tabular-nums">Dec 12, 2026</span>
-              </div>
-            </div>
-            <a href="/screens/team_management.html" class="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-border bg-surface hover:bg-surface-hover text-on-surface shrink-0 self-start">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Manage Team</span>
-            </a>
-          </article>
 
         </section>
 

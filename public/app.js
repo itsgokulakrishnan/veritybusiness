@@ -744,7 +744,7 @@
       const { competitors } = await apiRequest(workspaceApiPath("competitors"));
       tbody.replaceChildren();
       if (!competitors.length) {
-        appendEmptyRow(tbody, 6, "No competitors are tracked yet. Add a competitor to begin.");
+        appendEmptyRow(tbody, 3, "No competitors are tracked yet. Add a competitor to begin.");
         return;
       }
       tbody.replaceChildren(...competitors.map((competitor) => {
@@ -756,11 +756,10 @@
         const website = document.createElement("td");
         website.className = "px-4 py-3.5 text-right text-secondary-text";
         website.textContent = competitor.website || "—";
-        const placeholder = document.createElement("td");
-        placeholder.colSpan = 4;
-        placeholder.className = "px-4 py-3.5 text-right text-secondary-text";
-        placeholder.textContent = "Metrics require an authorized competitor data source";
-        row.append(name, website, placeholder);
+        const availability = document.createElement("td");
+        availability.className = "px-4 py-3.5 text-right text-secondary-text";
+        availability.textContent = "Performance metrics unavailable";
+        row.append(name, website, availability);
         return row;
       }));
     } catch (error) {
@@ -773,8 +772,10 @@
   async function loadTeamMembers(workspaceId) {
     const tbody = document.querySelector("main table tbody");
     if (!tbody || page !== "team_management") return;
+    const count = document.getElementById("team-member-count");
     try {
       const { members } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`);
+      if (count) count.textContent = `${members.length} workspace member${members.length === 1 ? "" : "s"}`;
       if (!members.length) {
         appendEmptyRow(tbody, 4, "No workspace members are available.");
         return;
@@ -796,7 +797,7 @@
         role.textContent = member.role.replaceAll("_", " ");
         const branch = document.createElement("td");
         branch.className = "px-4 py-3.5";
-        branch.textContent = "All locations";
+        branch.textContent = "Workspace-wide";
         const state = document.createElement("td");
         state.className = "px-4 py-3.5";
         state.textContent = member.status;
@@ -804,6 +805,7 @@
         return row;
       }));
     } catch (error) {
+      if (count) count.textContent = "Member count unavailable";
       appendEmptyRow(tbody, 4, "Team members could not be loaded.");
       showWorkspaceError(error);
     }
@@ -2215,12 +2217,6 @@
     if (timezone && settings.timezone) timezone.value = settings.timezone;
     const language = document.getElementById("ws-lang");
     if (language && settings.language) language.value = settings.language;
-    const checkboxes = document.querySelectorAll("main input[type=checkbox]");
-    const securityKeys = ["requireTwoFactor", "requireModerationApproval", "automaticSessionTimeout"];
-    checkboxes.forEach((field, index) => {
-      const value = settings.security?.[securityKeys[index]];
-      if (typeof value === "boolean") field.checked = value;
-    });
     try {
       const privacy = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/privacy/retention`);
       const retention = privacy.retention || {};
@@ -3181,7 +3177,7 @@
       target.append(item);
     }
     if (!positive && !issue) target.append(build("No recurring themes detected", "There is not enough matching review text in this filtered period."));
-    target.append(build("AI business assistant", analytics.aiAssistant.message));
+    target.append(build("Review insights", analytics.aiAssistant.message));
     const sample = document.getElementById("analytics-insights-sample");
     if (sample) {
       sample.textContent = `${analytics.coverage.analyzedReviews.toLocaleString()} of ${analytics.coverage.totalReviews.toLocaleString()} published reviews analyzed`;
@@ -5926,19 +5922,10 @@
       return;
     }
     if (resource === "workspace_settings") {
-      const main = document.querySelector("main");
       const settings = {
         workspaceName: document.getElementById("ws-name")?.value.trim() || "",
         timezone: document.getElementById("ws-tz")?.value || "",
         language: document.getElementById("ws-lang")?.value || "",
-        security: Array.from(main?.querySelectorAll('input[type="checkbox"]') || [], (field, index) => ({
-          key: ["requireTwoFactor", "requireModerationApproval", "automaticSessionTimeout"][index],
-          enabled: field.checked,
-        })).reduce((result, item) => ({ ...result, [item.key]: item.enabled }), {}),
-        notifications: Array.from(main?.querySelectorAll('input[type="checkbox"]') || [], (field, index) => ({
-          key: `notification_${index + 1}`,
-          enabled: field.checked,
-        })).reduce((result, item) => ({ ...result, [item.key]: item.enabled }), {}),
       };
       await apiRequest(workspaceApiPath("settings"), {
         method: "PATCH",
