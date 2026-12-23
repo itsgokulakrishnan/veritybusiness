@@ -8,7 +8,12 @@ const { databaseUrlFromEnv } = require("./lib/database-url");
 const { isBusinessWorkspaceAccessible } = require("./lib/workspace-access");
 const { handleCollectionApi } = require("./lib/collection-api");
 const { providerStatus } = require("./lib/review-messaging");
-const { authVerifierSearch, isAllowedAuthEndpoint } = require("./lib/auth-proxy");
+const {
+  authVerifierSearch,
+  getApplicationOrigin,
+  isAllowedAuthEndpoint,
+  isSameOriginMutation,
+} = require("./lib/auth-proxy");
 const { getAnalyticsData, reportDataForType } = require("./lib/analytics");
 const { toCsv, toPdf } = require("./lib/analytics-export");
 const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
@@ -177,7 +182,7 @@ async function getUserSession(request) {
     headers: {
       accept: "application/json",
       cookie: request.headers.cookie,
-      origin: `${request.socket.encrypted ? "https" : "http"}://${request.headers.host}`,
+      origin: getApplicationOrigin(request),
     },
     signal: AbortSignal.timeout(8000),
   });
@@ -185,26 +190,6 @@ async function getUserSession(request) {
   if (!result.ok) throw new Error(`Neon Auth session check failed (${result.status}).`);
   const session = await result.json();
   return session?.user ? session : null;
-}
-
-function isSameOriginMutation(request) {
-  if (!request.headers.origin) return false;
-  try {
-    const origin = new URL(request.headers.origin);
-    if (origin.protocol !== "https:" && origin.hostname !== "localhost" && origin.hostname !== "127.0.0.1") {
-      return false;
-    }
-    const configured = process.env.PUBLIC_APP_URL;
-    if (configured) {
-      const canonical = new URL(configured);
-      return origin.origin === canonical.origin;
-    }
-    const fallbackProtocol = request.socket.encrypted ? "https:" : "http:";
-    const fallback = new URL(`${fallbackProtocol}//${request.headers.host}`);
-    return origin.origin === fallback.origin;
-  } catch {
-    return false;
-  }
 }
 
 async function handleAuthProxy(request, response, pathname, search) {
@@ -247,7 +232,7 @@ async function handleAuthProxy(request, response, pathname, search) {
   }
   headers.set(
     "origin",
-    request.headers.origin || `${request.socket.encrypted ? "https" : "http"}://${request.headers.host}`,
+    request.headers.origin || getApplicationOrigin(request),
   );
 
   try {
