@@ -1,9 +1,9 @@
 # VERITY Production Readiness Report
 
-**Audit date:** 2026-12-20
+**Audit date:** 2026-12-24
 **Repository:** `/Users/gokul/Documents/VerityBusiness`
 **Scope:** Phase 10 production-readiness audit
-**Deferred:** Advanced analytics, AI, Shopify, WooCommerce and custom-store integrations
+**Deferred:** AI assistant/provider calls, Shopify, WooCommerce and custom-store integrations
 
 ## Executive conclusion
 
@@ -48,6 +48,7 @@ Remaining security work:
 10. Razorpay HMAC webhook verification, provider event idempotency and pending checkout records.
 11. Billing profile, GSTIN validation, invoice/transaction data and PDF download endpoints.
 12. Privacy request, retention, closure request and security/session metadata schemas.
+13. Workspace analytics using published review and invitation records, including date/entity filters, rating-derived sentiment, topic evidence and report exports.
 
 ## Partially functional modules
 
@@ -59,6 +60,7 @@ Remaining security work:
 | Notifications/support | Workspace notifications and support submission exist | Ticket history/conversation/preferences and live delivery |
 | Purchase evidence | Verification requests/history exist | Secure private object storage, upload and authorized review |
 | Review collection delivery | Queued jobs/provider adapters exist | Credentials, native signatures, workers and live delivery |
+| Workspace analytics | Workspace-scoped review and invitation metrics, trends, topic evidence and report generation are implemented | Validate production data coverage and authenticated browser workflows; AI conclusions and external benchmarks are not provided |
 | Widgets | Publishing/install/verification APIs exist | Migration, signing secret, exact HTTPS origin and browser acceptance |
 | Billing | Checkout/webhook infrastructure exists | Migration, Razorpay credentials, plan IDs, webhook and test/live lifecycle |
 | Privacy | Requests/retention/closure models exist | Authorized processing, export package, deletion execution and legal review |
@@ -66,7 +68,7 @@ Remaining security work:
 
 ## UI-only or not functional
 
-- Static UrbanNest and other demonstration values remain on some mock-heavy screens.
+- Remaining provider-dependent and unimplemented controls are listed below; a visible control is not evidence that an external provider workflow has been verified.
 - Several claim/ownership/setup workflows remain static or provider-dependent.
 - 2FA/passkey controls are not backed by a live identity-provider workflow.
 - API key generation and store integrations remain unimplemented.
@@ -77,8 +79,7 @@ Remaining security work:
 
 ## Deferred modules
 
-- Advanced analytics and customer-intelligence expansion.
-- AI Business Assistant and provider calls.
+- AI Business Assistant, provider-backed predictive/customer-intelligence features and external provider calls.
 - Shopify integration.
 - WooCommerce integration.
 - Custom website synchronization integrations.
@@ -112,7 +113,9 @@ No production database reset or destructive migration was performed. Existing le
 ## Automated test evidence
 
 - `npm run build`: passes 33 dashboard screens and route/syntax validation.
-- `npm test`: currently passes 19 tests with 2 live database integration tests skipped by default.
+- `npm test`: passes 34 tests; three database integration tests are skipped by default.
+- `FOUNDATION_INTEGRATION=1 npm test`: passes 36 tests with one billing integration test skipped.
+- Regression tests reject known synthetic screen fixtures and seeded analytics/sentiment result rows.
 - Billing helper tests cover billing periods, entitlements and Razorpay HMAC signatures.
 - Widget security tests cover scope, domains and token/signature validation.
 - JavaScript syntax and `git diff --check` pass.

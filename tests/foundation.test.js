@@ -38,6 +38,13 @@ test("screen templates contain no known synthetic business or customer fixtures"
     "Claire Bennett",
     "Operations Lead",
     "Flagship · 3 Locations",
+    "Austin Showroom",
+    "Chicago Flagship",
+    "Seattle Studio",
+    "WhatsApp invite lift",
+    "Assembly Rescheduling Delays",
+    "Custom Upholstery &amp; Fabric Quality",
+    "742",
     "2,450",
     ">18</span>",
     ">CB</span>",
@@ -48,6 +55,31 @@ test("screen templates contain no known synthetic business or customer fixtures"
     const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
     for (const fixture of forbidden) {
       assert.equal(content.includes(fixture), false, `${file} contains synthetic fixture: ${fixture}`);
+    }
+  }
+});
+
+test("analytics and sentiment views start with empty runtime-populated result containers", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const targets = {
+    "analytics_overview.html": [
+      "chart-rating-view",
+      "chart-volume-view",
+      "experience-breakdown-list",
+      "analytics-insights",
+      "location-performance-body",
+    ],
+    "sentiment_analysis.html": [
+      "sentiment-positive-themes",
+      "sentiment-negative-themes",
+      "sentiment-topic-body",
+    ],
+  };
+  for (const [file, ids] of Object.entries(targets)) {
+    const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
+    for (const id of ids) {
+      const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      assert.match(content, new RegExp(`id="${escapedId}"[^>]*>\\s*<\\/(?:div|tbody)>`), `${file}#${id} must not ship example results`);
     }
   }
 });
@@ -76,6 +108,26 @@ test("unsupported competitor and security features are not presented as live", (
     .slice(0, 3);
   assert.equal(securityControls.length, 3);
   assert.ok(securityControls.every((input) => /\sdisabled(?:\s|>)/.test(input)));
+});
+
+test("dashboard actions launch real workflows and avoid success-only placeholders", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const dashboard = fs.readFileSync(path.join(screensDirectory, "business_overview_dashboard.html"), "utf8");
+  const app = fs.readFileSync(path.resolve(__dirname, "../public/app.js"), "utf8");
+  assert.match(dashboard, /href="\/screens\/send_review_invitations\.html"/);
+  assert.match(dashboard, /href="\/screens\/business_profile_overview\.html"/);
+  assert.match(dashboard, /href="\/screens\/all_reviews\.html\?status=awaiting_response"/);
+  assert.match(dashboard, /id="dashboard-generate-report-btn"/);
+  assert.match(dashboard, /id="dashboard-sentiment-summary"/);
+  assert.doesNotMatch(dashboard, /data-quick-action|review-drawer|Public profile preview opened|Invitation composer opened/);
+  assert.match(app, /id === "dashboard-generate-report-btn"/);
+  assert.match(app, /intelligence\/reports\/\$\{encodeURIComponent\(report\.id\)\}\/export\.pdf/);
+  assert.match(app, /requestedStatus && statusFilter/);
+
+  for (const file of fs.readdirSync(screensDirectory).filter((name) => name.endsWith(".html"))) {
+    const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
+    assert.doesNotMatch(content, /collapseBtn\.addEventListener\('click'/, `${file} duplicates shared sidebar behavior`);
+  }
 });
 
 test("protected pages stay hidden until session and workspace hydration finish", () => {

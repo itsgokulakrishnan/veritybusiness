@@ -392,9 +392,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const mobileBackdrop = document.getElementById('mobile-backdrop');
       const mobileMenuBtn = document.getElementById('mobile-menu-btn');
       const mobileCloseBtn = document.getElementById('mobile-close-btn');
-      const collapseBtn = document.getElementById('sidebar-collapse-btn');
-      const sidebarLabels = document.querySelectorAll('[data-sidebar-label]');
-      let isCollapsed = false;
 
       if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', function () {
         sidebar.classList.remove('-translate-x-full');
@@ -405,15 +402,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         mobileBackdrop.classList.add('hidden');
       }
       if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', closeMobile);
-      if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobile);
-      if (collapseBtn) collapseBtn.addEventListener('click', function () {
-        isCollapsed = !isCollapsed;
-        sidebar.classList.toggle('w-[252px]', !isCollapsed);
-        sidebar.classList.toggle('w-[68px]', isCollapsed);
-        sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
-      });
-
-      const helpSearch = document.getElementById('help-search');
+      if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobile);const helpSearch = document.getElementById('help-search');
       const cards = Array.prototype.slice.call(document.querySelectorAll('[data-help-card]'));
       if (helpSearch) {
         helpSearch.addEventListener('input', function () {

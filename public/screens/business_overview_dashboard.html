@@ -370,15 +370,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <button type="button" data-range="ytd" class="range-btn px-3 py-1.5 rounded-sm text-secondary-text hover:text-on-surface font-label text-label-md transition-colors duration-state-change">Year to date</button>
             </div>
 
-            <button id="view-profile-btn" type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-surface text-on-surface border border-border hover:bg-surface-hover transition-colors duration-state-change">
+            <a id="view-profile-btn" href="/screens/business_profile_overview.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-surface text-on-surface border border-border hover:bg-surface-hover transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[17px] text-secondary-text" aria-hidden="true">open_in_new</span>
-              <span data-design-text-token="label-lg" class="font-label text-label-lg">View Public Profile</span>
-            </button>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Manage Business Profile</span>
+            </a>
 
-            <button id="invite-btn" type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change">
+            <a id="invite-btn" href="/screens/send_review_invitations.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[17px]" aria-hidden="true">send</span>
               <span data-design-text-token="label-lg" class="font-label text-label-lg">Invite Customers</span>
-            </button>
+            </a>
           </div>
         </section>
 
@@ -482,81 +482,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </header>
 
             <!-- Rating Trend SVG View -->
-            <div id="chart-rating-view" hidden class="flex flex-col gap-3">
-              <div class="w-full overflow-x-auto">
-                <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly rating trend">
-                  <!-- Horizontal Gridlines -->
-                  <line x1="44" y1="24" x2="660" y2="24" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="72" x2="660" y2="72" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="120" x2="660" y2="120" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="168" x2="660" y2="168" stroke="#E3E8F2"></line>
-                  <!-- Y-Axis Labels -->
-                  <text x="10" y="28" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">5.0</text>
-                  <text x="10" y="76" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">4.5</text>
-                  <text x="10" y="124" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">4.0</text>
-                  <text x="10" y="172" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">3.5</text>
-
-                  <!-- Area Fill -->
-                  <path d="M 64 91 L 163 82 L 262 86 L 361 68 L 460 70 L 559 64 L 644 62 L 644 168 L 64 168 Z" fill="#EAF0FF" opacity="0.7"></path>
-                  <!-- Trend Line -->
-                  <path d="M 64 91 L 163 82 L 262 86 L 361 68 L 460 70 L 559 64 L 644 62" fill="none" stroke="#2457D6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
-
-                  <!-- Data Points -->
-                  <circle cx="64" cy="91" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="163" cy="82" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="262" cy="86" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="361" cy="68" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="460" cy="70" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="559" cy="64" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                  <circle cx="644" cy="62" r="5" fill="#2457D6" stroke="#FFFFFF" stroke-width="2"></circle>
-
-                  <!-- Data Value Callout on Latest -->
-                  <rect x="614" y="34" width="46" height="20" rx="4" fill="#192D59"></rect>
-                  <text x="637" y="48" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600" font-family="Inter, sans-serif">—</text>
-
-                  <!-- X-Axis Labels -->
-                  <text x="64" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Jun</text>
-                  <text x="163" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Jul</text>
-                  <text x="262" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Aug</text>
-                  <text x="361" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Sep</text>
-                  <text x="460" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Oct</text>
-                  <text x="559" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Nov</text>
-                  <text x="644" y="192" text-anchor="middle" fill="#19243A" font-size="11" font-weight="600" font-family="Inter, sans-serif">Dec</text>
-                </svg>
-              </div>
+            <div id="chart-rating-view" hidden class="flex flex-col gap-3"></div>
             </div>
 
             <!-- Review Volume SVG View (Hidden by default) -->
-            <div id="chart-volume-view" hidden class="hidden flex-col gap-3">
-              <div class="w-full overflow-x-auto">
-                <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly review volume bars">
-                  <line x1="44" y1="24" x2="660" y2="24" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="72" x2="660" y2="72" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="120" x2="660" y2="120" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
-                  <line x1="44" y1="168" x2="660" y2="168" stroke="#E3E8F2"></line>
-                  <text x="10" y="28" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">200</text>
-                  <text x="10" y="76" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">150</text>
-                  <text x="10" y="124" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">100</text>
-                  <text x="10" y="172" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">0</text>
-
-                  <!-- Bars (Verified = #2457D6, Unverified = #CBD5E6) -->
-                  <rect x="46" y="78" width="36" height="90" rx="3" fill="#2457D6"></rect>
-                  <rect x="145" y="64" width="36" height="104" rx="3" fill="#2457D6"></rect>
-                  <rect x="244" y="72" width="36" height="96" rx="3" fill="#2457D6"></rect>
-                  <rect x="343" y="54" width="36" height="114" rx="3" fill="#2457D6"></rect>
-                  <rect x="442" y="48" width="36" height="120" rx="3" fill="#2457D6"></rect>
-                  <rect x="541" y="42" width="36" height="126" rx="3" fill="#2457D6"></rect>
-                  <rect x="626" y="34" width="36" height="134" rx="3" fill="#173EAA"></rect>
-
-                  <text x="64" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Jun</text>
-                  <text x="163" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Jul</text>
-                  <text x="262" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Aug</text>
-                  <text x="361" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Sep</text>
-                  <text x="460" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Oct</text>
-                  <text x="559" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Nov</text>
-                  <text x="644" y="192" text-anchor="middle" fill="#19243A" font-size="11" font-weight="600" font-family="Inter, sans-serif">Dec</text>
-                </svg>
-              </div>
+            <div id="chart-volume-view" hidden class="hidden flex-col gap-3"></div>
             </div>
 
             <!-- Footer Strip: Verified vs Unverified + Sentiment -->
@@ -578,7 +508,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
               <div class="flex flex-col gap-2">
                 <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Review Sentiment Breakdown</span>
-                <p class="text-sm text-secondary-text">Sentiment analysis is not configured; no sentiment data is available.</p>
+                <p id="dashboard-sentiment-summary" class="text-sm text-secondary-text">Loading rating-based sentiment…</p>
               </div>
             </div>
           </article>
@@ -624,21 +554,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-3">
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Quick Actions</h3>
               <div class="grid grid-cols-2 gap-2.5">
-                <button type="button" data-quick-action="Invitation composer opened" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
+                <a href="/screens/send_review_invitations.html" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
                   <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">mail</span>
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Invite Customers</span>
-                </button>
-                <button type="button" id="qa-respond-btn" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
+                </a>
+                <a href="/screens/all_reviews.html?status=awaiting_response" id="qa-respond-btn" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
                   <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">reply</span>
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Respond Queue</span>
-                </button>
-                <button type="button" data-quick-action="Public profile preview opened" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
-                  <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">public</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Public Profile</span>
-                </button>
-                <button type="button" data-quick-action="Monthly PDF reputation report generated" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
+                </a>
+                <a href="/screens/business_profile_overview.html" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">storefront</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Manage Profile</span>
+                </a>
+                <button type="button" id="dashboard-generate-report-btn" class="flex items-center gap-2 px-3 py-2.5 rounded border border-border bg-surface hover:bg-surface-hover text-left transition-colors duration-state-change">
                   <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">download</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Generate Report</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Generate PDF Report</span>
                 </button>
               </div>
             </article>
@@ -684,86 +614,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span id="action-items-count" data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-light bg-primary-light px-2 py-0.5 rounded tabular-nums">—</span>
             </header>
 
-            <div id="dashboard-action-items" hidden class="flex flex-col gap-3">
-              <div class="p-3.5 rounded border border-border bg-surface-subtle flex items-start justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">18 Unanswered Reviews</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">3 critical reviews awaiting reply within 24h SLA.</p>
-                </div>
-                <button type="button" id="ac-reply-btn" class="shrink-0 font-label text-label-md text-primary hover:text-primary-hover">Respond</button>
-              </div>
-
-              <div class="p-3.5 rounded border border-border bg-surface-subtle flex items-start justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Profile 85% Complete</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Add weekend hours for Chicago Flagship Studio.</p>
-                </div>
-                <button type="button" data-quick-action="Business Profile editor opened" class="shrink-0 font-label text-label-md text-primary hover:text-primary-hover">Edit</button>
-              </div>
-
-              <div class="p-3.5 rounded border border-border bg-surface-subtle flex items-start justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Pending Verification</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Austin Showroom utility document under review.</p>
-                </div>
-                <button type="button" data-quick-action="Verification status opened" class="shrink-0 font-label text-label-md text-primary hover:text-primary-hover">Status</button>
-              </div>
-
-              <div class="p-3.5 rounded border border-border bg-surface-subtle flex items-start justify-between gap-3">
-                <div>
-                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Invitation Performance</p>
-                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">34.8% conversion from 520 post-delivery invites.</p>
-                </div>
-                <button type="button" data-quick-action="Collect Reviews analytics opened" class="shrink-0 font-label text-label-md text-primary hover:text-primary-hover">Inspect</button>
-              </div>
-            </div>
+            <div id="dashboard-action-items" hidden class="flex flex-col gap-3"></div>
           </article>
 
         </section>
       </main>
-    </div>
-  </div>
-
-  <!-- SLIDE-OVER REVIEW DETAIL & REPLY DRAWER -->
-  <div id="review-drawer" class="hidden fixed inset-0 z-50 flex justify-end bg-primary-dark/30" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
-    <div class="w-full max-w-lg bg-surface border-l border-border min-h-[1024px] flex flex-col justify-between shadow-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
-      <div class="p-5 border-b border-border flex items-center justify-between">
-        <div>
-          <h3 id="drawer-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Review Detail &amp; Response</h3>
-          <p id="drawer-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">No review selected</p>
-        </div>
-        <button id="drawer-close-btn" type="button" aria-label="Close drawer" class="w-8 h-8 rounded flex items-center justify-center text-secondary-text hover:text-on-surface hover:bg-surface-hover">
-          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-        </button>
-      </div>
-
-      <div class="p-5 flex-1 overflow-y-auto flex flex-col gap-5">
-        <div class="flex items-center justify-between">
-          <span id="drawer-rating" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">2.0 / 5 Stars</span>
-          <span id="drawer-verified" data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light bg-positive-light px-2 py-0.5 rounded">Verified Purchase</span>
-        </div>
-
-        <div class="p-4 rounded bg-surface-subtle border border-border">
-          <p id="drawer-body" data-design-text-token="body-md" class="font-body text-body-md text-on-surface"></p>
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <label for="reply-textarea" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Public Business Response</label>
-          <textarea id="reply-textarea" rows="5" placeholder="Write a helpful, transparent response on behalf of your business..." class="w-full rounded border border-border bg-surface text-body-md text-on-surface p-3 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
-          <div class="flex items-center justify-between text-secondary-text">
-            <span id="reply-char-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">0 / 1,000 characters</span>
-            <button type="button" id="insert-template-btn" class="font-label text-label-md text-primary hover:text-primary-hover">Insert Apology &amp; Resolution Template</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="p-5 border-t border-border flex items-center justify-between gap-3 bg-surface-subtle">
-        <button type="button" id="report-review-btn" class="font-label text-label-md text-secondary-text hover:text-negative-text">Request Moderation Review</button>
-        <div class="flex items-center gap-2">
-          <button type="button" id="drawer-cancel-btn" class="px-3.5 py-2 rounded border border-border bg-surface text-on-surface font-label text-label-lg hover:bg-surface-hover">Cancel</button>
-          <button type="button" id="publish-reply-btn" class="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-hover">Publish Reply</button>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -779,9 +634,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const mobileBackdrop = document.getElementById('mobile-backdrop');
       const mobileMenuBtn = document.getElementById('mobile-menu-btn');
       const mobileCloseBtn = document.getElementById('mobile-close-btn');
-      const collapseBtn = document.getElementById('sidebar-collapse-btn');
-      const sidebarLabels = document.querySelectorAll('[data-sidebar-label]');
-      let isCollapsed = false;
 
       function openMobileNav() {
         sidebar.classList.remove('-translate-x-full');
@@ -794,15 +646,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', openMobileNav);
       if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', closeMobileNav);
       if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobileNav);
-
-      if (collapseBtn) {
-        collapseBtn.addEventListener('click', function () {
-          isCollapsed = !isCollapsed;
-          sidebar.classList.toggle('w-[252px]', !isCollapsed);
-          sidebar.classList.toggle('w-[68px]', isCollapsed);
-          sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
-        });
-      }
 
       // Dropdown toggles
       function wireDropdown(btnId, menuId) {
@@ -823,16 +666,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       document.addEventListener('click', function () {
         document.querySelectorAll('#workspace-menu, #notif-menu, #profile-menu').forEach(function (m) { m.classList.add('hidden'); });
-      });
-
-      // Workspace switcher
-      document.querySelectorAll('[data-workspace]').forEach(function (item) {
-        item.addEventListener('click', function () {
-          const parts = item.getAttribute('data-workspace').split('|');
-          document.getElementById('workspace-name').textContent = parts[0];
-          document.getElementById('workspace-branch').textContent = parts[1];
-          showToast('Switched workspace to ' + parts[1]);
-        });
       });
 
       // Date range styling; workspace metrics are loaded by the shared runtime.
@@ -869,81 +702,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         viewRating.classList.add('hidden');
       });
 
-      // Review Drawer
-      const drawer = document.getElementById('review-drawer');
-      const replyTextarea = document.getElementById('reply-textarea');
-      const charCount = document.getElementById('reply-char-count');
-
-      function openReviewDrawer(payload) {
-        const parts = payload.split('|');
-        document.getElementById('drawer-meta').textContent = parts[0] + ' · ' + parts[3];
-        document.getElementById('drawer-rating').textContent = parts[1] + ' / 5 Stars';
-        document.getElementById('drawer-verified').textContent = parts[2];
-        document.getElementById('drawer-body').textContent = parts[4];
-        replyTextarea.value = parts[5] || '';
-        charCount.textContent = replyTextarea.value.length + ' / 1,000 characters';
-        drawer.classList.remove('hidden');
-      }
-
-      document.querySelectorAll('[data-open-review]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          openReviewDrawer(btn.getAttribute('data-open-review'));
-        });
-      });
-
-      ['qa-respond-btn', 'ac-reply-btn'].forEach(function (id) {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener('click', function () {
-          location.assign('/screens/all_reviews.html');
-        });
-      });
-
-      ['drawer-close-btn', 'drawer-cancel-btn'].forEach(function (id) {
-        document.getElementById(id).addEventListener('click', function () { drawer.classList.add('hidden'); });
-      });
-
-      replyTextarea.addEventListener('input', function () {
-        charCount.textContent = replyTextarea.value.length + ' / 1,000 characters';
-      });
-
-      document.getElementById('insert-template-btn').addEventListener('click', function () {
-        replyTextarea.value = '';
-        charCount.textContent = replyTextarea.value.length + ' / 1,000 characters';
-      });
-
-      document.getElementById('publish-reply-btn').addEventListener('click', function () {
-        if (!replyTextarea.value.trim()) {
-          showToast('Please enter a response before publishing');
-          return;
-        }
-        drawer.classList.add('hidden');
-        showToast('Public business reply published');
-      });
-
-      document.getElementById('report-review-btn').addEventListener('click', function () {
-        drawer.classList.add('hidden');
-        showToast('Moderation review request submitted');
-      });
-
-      // Quick actions & toast
-      let toastTimer = null;
-      function showToast(msg) {
-        const toast = document.getElementById('toast');
-        document.getElementById('toast-msg').textContent = msg;
-        toast.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { toast.classList.add('hidden'); }, 2800);
-      }
-
-      document.querySelectorAll('[data-quick-action]').forEach(function (btn) {
-        btn.addEventListener('click', function () { showToast(btn.getAttribute('data-quick-action')); });
-      });
-      document.getElementById('invite-btn').addEventListener('click', function () { showToast('Review invitation composer opened'); });
-      document.getElementById('view-profile-btn').addEventListener('click', function () { showToast('Public profile preview opened'); });
-      document.getElementById('mark-read-btn').addEventListener('click', function () {
-        document.getElementById('notif-menu').classList.add('hidden');
-        showToast('All notifications marked as read');
-      });
     })();
   </script>
 

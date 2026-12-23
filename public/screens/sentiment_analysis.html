@@ -374,92 +374,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
           <!-- Positive Themes -->
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4 h-full">
-            <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
-              <div>
-                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Positive Feedback Themes</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Top drivers of 4-star and 5-star customer reviews</p>
-              </div>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Strengths</span>
-            </header>
-
-            <div id="sentiment-positive-themes" class="flex flex-col gap-3">
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Custom Upholstery &amp; Fabric Quality</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">612 mentions · 96% pos</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">No analyzed review text is available.</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Showroom Designer Guidance</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">488 mentions · 94% pos</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">&#34;Our consultant mapped out the entire living room floor plan without any sales pressure.&#34;</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">White-Glove Delivery Care</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">394 mentions · 91% pos</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">&#34;Crew wore shoe covers, placed the walnut dining table, and removed all crating.&#34;</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Packaging &amp; Damage-Free Arrival</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light tabular-nums">276 mentions · 89% pos</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">&#34;Corner guards and double-walled crates kept every brass fixture spotless.&#34;</p>
-              </div>
-            </div>
+            <header class="flex items-center justify-between gap-2 border-b border-border pb-3"><div><h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Positive Feedback Themes</h3><p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Themes from published customer reviews</p></div><span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-2 py-0.5 rounded">Strengths</span></header>
+            <div id="sentiment-positive-themes" class="flex flex-col gap-3"></div>
           </article>
 
           <!-- Negative Themes -->
           <article class="bg-surface border border-border rounded-md p-5 shadow-sm flex flex-col gap-4 h-full">
-            <header class="flex items-center justify-between gap-2 border-b border-border pb-3">
-              <div>
-                <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Negative &amp; Friction Themes</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Recurring issues driving 1-star to 3-star reviews</p>
-              </div>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Action Required</span>
-            </header>
-
-            <div id="sentiment-negative-themes" class="flex flex-col gap-3">
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Assembly Rescheduling Delays</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-negative-text tabular-nums">84 mentions · 74% neg</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Concentrated in Chicago &amp; Seattle when third-party installers reschedule within 24h.</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Lead Time Communication Gaps</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-negative-text tabular-nums">56 mentions · 68% neg</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Customers report unclear customs transit updates on bespoke European orders.</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Backorder Status Updates</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">39 mentions · 61% neg</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Delayed proactive email notifications when timber finishes shift by 2+ weeks.</p>
-              </div>
-
-              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Invoice &amp; Warranty Paperwork</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">27 mentions · 55% neg</span>
-                </div>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Requests for itemized trade-program receipts and care-plan PDFs after delivery.</p>
-              </div>
-            </div>
+            <header class="flex items-center justify-between gap-2 border-b border-border pb-3"><div><h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Negative &amp; Friction Themes</h3><p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Issues from published customer reviews</p></div><span data-design-text-token="label-sm" class="font-label text-label-sm bg-negative-light text-on-negative-light px-2 py-0.5 rounded">Action Required</span></header>
+            <div id="sentiment-negative-themes" class="flex flex-col gap-3"></div>
           </article>
         </section>
 
@@ -495,60 +417,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Supporting review evidence</span></th>
                 </tr>
               </thead>
-              <tbody id="sentiment-topic-body" class="divide-y divide-border">
-                <tr data-topic-cat="quality" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Material &amp; Finish</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">742</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-positive">4.8 / 5</span></td>
-                  <td class="px-4 py-3.5 min-w-[140px]">
-                    <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden flex">
-                      <div class="h-full bg-positive" style="width: 92%;"></div>
-                      <div class="h-full bg-medium" style="width: 5%;"></div>
-                      <div class="h-full bg-negative" style="width: 3%;"></div>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Customers consistently praise solid walnut joinery and stain-resistant performance fabrics.</span></td>
-                </tr>
-                <tr data-topic-cat="service" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Design Consultation</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">518</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-positive">4.8 / 5</span></td>
-                  <td class="px-4 py-3.5 min-w-[140px]">
-                    <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden flex">
-                      <div class="h-full bg-positive" style="width: 90%;"></div>
-                      <div class="h-full bg-medium" style="width: 7%;"></div>
-                      <div class="h-full bg-negative" style="width: 3%;"></div>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">3D room layouts and complimentary swatch kits are frequently cited as conversion drivers.</span></td>
-                </tr>
-                <tr data-topic-cat="delivery" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">White-Glove Assembly</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">465</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-medium-text">4.2 / 5</span></td>
-                  <td class="px-4 py-3.5 min-w-[140px]">
-                    <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden flex">
-                      <div class="h-full bg-positive" style="width: 68%;"></div>
-                      <div class="h-full bg-medium" style="width: 14%;"></div>
-                      <div class="h-full bg-negative" style="width: 18%;"></div>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">In-home crew professionalism is rated highly, though last-minute reschedules lower scores.</span></td>
-                </tr>
-                <tr data-topic-cat="delivery" class="hover:bg-surface-hover">
-                  <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Lead Times &amp; Tracking</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">312</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-medium-text">4.0 / 5</span></td>
-                  <td class="px-4 py-3.5 min-w-[140px]">
-                    <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden flex">
-                      <div class="h-full bg-positive" style="width: 58%;"></div>
-                      <div class="h-full bg-medium" style="width: 22%;"></div>
-                      <div class="h-full bg-negative" style="width: 20%;"></div>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3.5"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">Custom-order buyers request more frequent milestone alerts during port and transit stages.</span></td>
-                </tr>
-              </tbody>
+              <tbody id="sentiment-topic-body" class="divide-y divide-border"></tbody>
             </table>
           </div>
         </section>
@@ -563,9 +432,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const mobileBackdrop = document.getElementById('mobile-backdrop');
       const mobileMenuBtn = document.getElementById('mobile-menu-btn');
       const mobileCloseBtn = document.getElementById('mobile-close-btn');
-      const collapseBtn = document.getElementById('sidebar-collapse-btn');
-      const sidebarLabels = document.querySelectorAll('[data-sidebar-label]');
-      let isCollapsed = false;
 
       if (mobileMenuBtn) mobileMenuBtn.addEventListener('click', function () {
         sidebar.classList.remove('-translate-x-full');
@@ -576,15 +442,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         mobileBackdrop.classList.add('hidden');
       }
       if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', closeMobile);
-      if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobile);
-      if (collapseBtn) collapseBtn.addEventListener('click', function () {
-        isCollapsed = !isCollapsed;
-        sidebar.classList.toggle('w-[252px]', !isCollapsed);
-        sidebar.classList.toggle('w-[68px]', isCollapsed);
-        sidebarLabels.forEach(function (el) { el.classList.toggle('hidden', isCollapsed); });
-      });
-
-      // Topic category filter
+      if (mobileBackdrop) mobileBackdrop.addEventListener('click', closeMobile);// Topic category filter
       const filterBtns = document.querySelectorAll('.topic-filter-btn');
       filterBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {

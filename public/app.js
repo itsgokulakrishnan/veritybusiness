@@ -3068,6 +3068,60 @@
       const bar = document.querySelector(`[data-rating-bar="${rating}"]`);
       if (bar) bar.style.width = `${total ? count / total * 100 : 0}%`;
     });
+    const sentimentSummary = document.getElementById("dashboard-sentiment-summary");
+    if (sentimentSummary) {
+      if (!total) {
+        sentimentSummary.textContent = "No published reviews in this period yet. Rating-based sentiment will appear when feedback arrives.";
+      } else {
+        const positive = (counts.get(4) || 0) + (counts.get(5) || 0);
+        const neutral = counts.get(3) || 0;
+        const negative = (counts.get(1) || 0) + (counts.get(2) || 0);
+        sentimentSummary.textContent = `Rating-based: ${positive} positive · ${neutral} neutral · ${negative} negative. Text themes are available in Analytics & Insights.`;
+      }
+    }
+  }
+
+  async function generateDashboardReport(button) {
+    const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
+    if (!workspaceId) throw new Error("Select a business workspace to generate a report.");
+    const range = document.querySelector(".range-btn.bg-primary-light")?.dataset.range || "30d";
+    const period = rangeDates(range);
+    const reportName = `Reputation report ${period.from.slice(0, 10)} to ${period.to.slice(0, 10)}`;
+    button.disabled = true;
+    try {
+      const { report } = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/reports`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: reportName,
+          reportType: "reputation",
+          parameters: period,
+        }),
+      });
+      const exportUrl = `/api/workspaces/${encodeURIComponent(workspaceId)}/intelligence/reports/${encodeURIComponent(report.id)}/export.pdf`;
+      const response = await fetch(exportUrl, {
+        credentials: "same-origin",
+        headers: { "X-Workspace-Id": workspaceId },
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || `The PDF report could not be downloaded (${response.status}).`);
+      }
+      if (!response.headers.get("content-type")?.includes("application/pdf")) {
+        throw new Error("The report service did not return a PDF file.");
+      }
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const download = document.createElement("a");
+      download.href = objectUrl;
+      download.download = `${reportName.replaceAll(" ", "-").toLowerCase()}.pdf`;
+      download.hidden = true;
+      document.body.append(download);
+      download.click();
+      download.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      showToast("PDF report generated and downloaded.");
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function analyticsParams(prefix) {
@@ -4469,6 +4523,12 @@
       if (page === "customer_management") await loadCustomerManagement(workspaceId);
       if (page === "workspace_settings") await loadWorkspaceSettings(workspaceId, session.workspaces.find((item) => String(item.id) === String(workspaceId))?.name || "Business");
       if (page === "all_reviews") {
+        const requestedStatus = new URLSearchParams(location.search).get("status");
+        const statusFilter = document.getElementById("filter-status");
+        if (requestedStatus && statusFilter &&
+            Array.from(statusFilter.options).some((option) => option.value === requestedStatus)) {
+          statusFilter.value = requestedStatus;
+        }
         await loadReviews();
         await loadReviewQuestions(workspaceId);
         document.querySelectorAll("#review-search, #filter-rating, #filter-category, #filter-status").forEach((field) => {
@@ -6176,7 +6236,10 @@
     if (!button) return;
 
     const id = button.id;
-    if (id === "save-info-btn") {
+    if (id === "dashboard-generate-report-btn") {
+      event.preventDefault(); event.stopImmediatePropagation();
+      void generateDashboardReport(button).catch((error) => showToast(error.message));
+    } else if (id === "save-info-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       const form = document.getElementById("business-info-form");
       void saveWithToast("business_profile", getFormValues(form), "Business profile saved.");
