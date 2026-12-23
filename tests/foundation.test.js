@@ -1,5 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
 const { Pool } = require("pg");
 const { databaseUrlFromEnv } = require("../lib/database-url");
 
@@ -21,6 +23,25 @@ test("role permission matrix denies destructive/view-only cross-role actions", (
   assert.equal(rolePermissions.viewer.has("records.read"), true);
   assert.equal(rolePermissions.viewer.has("records.write"), false);
   assert.equal(rolePermissions.analyst.has("records.delete"), false);
+});
+
+test("screen templates contain no known synthetic business or customer fixtures", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const forbidden = [
+    "UrbanNest",
+    "Elena Vance",
+    "Devon Patel",
+    "Hannah Lindqvist",
+    "Haven & Loom",
+    "care@urbannestinteriors.com",
+  ];
+  for (const file of fs.readdirSync(screensDirectory)) {
+    if (!file.endsWith(".html")) continue;
+    const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
+    for (const fixture of forbidden) {
+      assert.equal(content.includes(fixture), false, `${file} contains synthetic fixture: ${fixture}`);
+    }
+  }
 });
 
 test("workspace and Phase 04/05 tenant isolation integration", { skip: process.env.FOUNDATION_INTEGRATION !== "1" }, async () => {

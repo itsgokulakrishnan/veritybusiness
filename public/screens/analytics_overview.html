@@ -140,7 +140,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
               <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
             </div>
           </div>
@@ -316,7 +316,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-sm" class="font-label text-label-sm bg-positive-light text-on-positive-light px-1.5 py-0.5 rounded">Verified Data</span>
             </div>
             <div class="flex items-center justify-between gap-2">
-              <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">4.6 / 5</p>
+              <p id="kpi-rating" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface tabular-nums">—</p>
               <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+0.2 vs prev. 90d</span>
             </div>
             <span id="kpi-rating-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
@@ -353,7 +353,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
             <div class="flex items-center justify-between gap-2">
               <p id="kpi-volume" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary tabular-nums">+512</p>
-              <span data-design-text-token="label-md" class="font-label text-label-md text-positive tabular-nums">+14.6% volume</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text tabular-nums">Selected period</span>
             </div>
             <span id="kpi-volume-note" data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums"></span>
           </article>
@@ -383,8 +383,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </header>
 
             <!-- Rating Trend View -->
-            <div id="chart-rating-view" class="w-full">
-              <svg viewBox="0 0 680 230" class="w-full h-auto" role="img" aria-label="Monthly rating trend from 4.3 in July to 4.6 in December 2026">
+            <div id="chart-rating-view" hidden class="w-full">
+              <svg viewBox="0 0 680 230" class="w-full h-auto" role="img" aria-label="Monthly rating trend">
                 <!-- Gridlines -->
                 <line x1="48" y1="24" x2="656" y2="24" stroke="#E3E8F2" stroke-width="1"></line>
                 <line x1="48" y1="68" x2="656" y2="68" stroke="#E3E8F2" stroke-width="1"></line>
@@ -406,7 +406,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
                 <!-- Data Points & Values -->
                 <circle cx="88" cy="126" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
-                <text x="88" y="114" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.3</text>
+                <text x="88" y="114" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">—</text>
 
                 <circle cx="194" cy="112" r="4.5" fill="#FFFFFF" stroke="#2457D6" stroke-width="2.5"></circle>
                 <text x="194" y="100" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.4</text>
@@ -421,7 +421,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <text x="512" y="84" text-anchor="middle" fill="#19243A" font-family="Inter, sans-serif" font-size="11" font-weight="600">4.5</text>
 
                 <circle cx="618" cy="82" r="5" fill="#2457D6" stroke="#FFFFFF" stroke-width="2"></circle>
-                <text x="618" y="68" text-anchor="middle" fill="#2457D6" font-family="Inter, sans-serif" font-size="12" font-weight="700">4.6</text>
+                <text x="618" y="68" text-anchor="middle" fill="#2457D6" font-family="Inter, sans-serif" font-size="12" font-weight="700">—</text>
 
                 <!-- X-Axis Labels -->
                 <text x="88" y="216" text-anchor="middle" fill="#5A657A" font-family="Inter, sans-serif" font-size="11">Jul 2026</text>
@@ -532,7 +532,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-center justify-between">
                   <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Assembly &amp; Installation</span>
-                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">4.3 / 5</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-medium-text tabular-nums">—</span>
                 </div>
                 <div class="w-full h-2 rounded-full bg-surface-hover overflow-hidden">
                   <div class="h-full bg-medium rounded-full" style="width: 86%;"></div>
@@ -601,7 +601,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Chicago Flagship</p>
                       <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">River North Design District</p>
                     </td>
-                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md bg-positive-light text-on-positive-light px-2 py-0.5 rounded">4.6 / 5</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">—</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">1,120</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">73.4%</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">91%</span></td>
@@ -611,7 +611,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Seattle Studio</p>
                       <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Belltown Showroom</p>
                     </td>
-                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md bg-medium-light text-on-medium-light px-2 py-0.5 rounded">4.3 / 5</span></td>
+                    <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">—</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">490</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">68.0%</span></td>
                     <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-medium-text">87%</span></td>

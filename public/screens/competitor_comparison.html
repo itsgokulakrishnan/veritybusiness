@@ -140,7 +140,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="label-md" class="font-label text-label-md">UN</span>
             </div>
             <div class="min-w-0">
-              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">UrbanNest Interiors</p>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
               <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Flagship · 3 Locations</p>
             </div>
           </div>
@@ -278,20 +278,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">6-Month Rating Trajectory</h3>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">UrbanNest Interiors vs. Haven &amp; Loom and Industry Average (Jul – Dec 2026)</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">No competitor comparison data is configured.</p>
             </div>
             <div class="flex flex-wrap items-center gap-4">
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-primary inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">UrbanNest (4.6)</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Current workspace</span>
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-medium inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Haven &amp; Loom (4.4)</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">No competitor configured</span>
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-border-strong inline-block"></span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Industry Avg (4.3)</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text">Industry average unavailable</span>
               </span>
             </div>
           </header>
@@ -308,9 +308,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
             <!-- Industry Avg dashed -->
             <polyline points="88,104 194,104 300,98 406,98 512,94 618,94" fill="none" stroke="#CBD5E6" stroke-width="2" stroke-dasharray="5 4"></polyline>
-            <!-- Haven & Loom -->
             <polyline points="88,88 194,90 300,86 406,84 512,84 618,84" fill="none" stroke="#D99532" stroke-width="2.2" stroke-linecap="round"></polyline>
-            <!-- UrbanNest -->
             <polyline points="88,94 194,84 300,84 406,74 512,74 618,64" fill="none" stroke="#2457D6" stroke-width="2.6" stroke-linecap="round"></polyline>
             <circle cx="618" cy="64" r="4.5" fill="#2457D6" stroke="#FFFFFF" stroke-width="2"></circle>
 
@@ -333,8 +331,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <thead>
                 <tr class="bg-surface-subtle border-b border-border">
                   <th scope="col" class="px-4 py-3 text-secondary-text"><span data-design-text-token="label-md" class="font-label text-label-md">Metric</span></th>
-                  <th scope="col" class="px-4 py-3 text-primary text-right"><span data-design-text-token="label-md" class="font-label text-label-md">UrbanNest Interiors</span></th>
-                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Haven &amp; Loom</span></th>
+                  <th scope="col" class="px-4 py-3 text-primary text-right"><span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-name>Current workspace</span></th>
+                  <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">No competitor configured</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">NordicCraft Home</span></th>
                   <th scope="col" class="px-4 py-3 text-secondary-text text-right"><span data-design-text-token="label-md" class="font-label text-label-md">Industry Avg</span></th>
                 </tr>
@@ -342,10 +340,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <tbody class="divide-y divide-border">
                 <tr class="hover:bg-surface-hover">
                   <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Overall Rating</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light bg-positive-light px-2 py-0.5 rounded">4.6 / 5</span></td>
+                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="label-md" class="font-label text-label-md text-secondary-text">—</span></td>
                   <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">4.4 / 5</span></td>
                   <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">4.2 / 5</span></td>
-                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">4.3 / 5</span></td>
+                  <td class="px-4 py-3.5 text-right tabular-nums"><span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text">—</span></td>
                 </tr>
                 <tr class="hover:bg-surface-hover">
                   <td class="px-4 py-3.5"><span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Verified Review Share</span></td>

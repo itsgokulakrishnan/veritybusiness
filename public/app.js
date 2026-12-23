@@ -5469,13 +5469,40 @@
     }
   }
 
-  function signOut() {
-    return window.verityAuth.signOut().then((result) => {
-      if (result?.error) throw new Error(result.error.message || "Sign-out could not be completed.");
-      localStorage.removeItem("verity.activeWorkspaceId");
-      sessionStorage.removeItem("verity.pendingBusinessSignup");
-      location.assign("/screens/business_login.html");
-    });
+  let authClientPromise;
+
+  function loadAuthClient() {
+    if (window.verityAuth) return Promise.resolve(window.verityAuth);
+    if (!authClientPromise) {
+      authClientPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/auth-client.js";
+        script.async = true;
+        script.onload = () => {
+          if (window.verityAuth) {
+            resolve(window.verityAuth);
+          } else {
+            authClientPromise = null;
+            reject(new Error("Authentication client could not be initialized."));
+          }
+        };
+        script.onerror = () => {
+          authClientPromise = null;
+          reject(new Error("Authentication client could not be loaded. Try again."));
+        };
+        document.head.append(script);
+      });
+    }
+    return authClientPromise;
+  }
+
+  async function signOut() {
+    const authClient = await loadAuthClient();
+    const result = await authClient.signOut();
+    if (result?.error) throw new Error(result.error.message || "Sign-out could not be completed.");
+    localStorage.removeItem("verity.activeWorkspaceId");
+    sessionStorage.removeItem("verity.pendingBusinessSignup");
+    location.replace("/screens/business_login.html");
   }
 
   document.addEventListener("click", (event) => {
@@ -6974,18 +7001,9 @@
   }
 
   function replaceWorkspaceSampleLabels(workspaceName) {
-    document.querySelectorAll("main [data-demo-data]").forEach((element) => element.remove());
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const replacements = [];
-    while (walker.nextNode()) {
-      if (/UrbanNest(?:\s+Interiors)?/i.test(walker.currentNode.textValue)) {
-        replacements.push(walker.currentNode);
-      }
-    }
-    replacements.forEach((node) => {
-      node.textValue = node.textValue
-        .replace(/UrbanNest Interiors/gi, workspaceName)
-        .replace(/UrbanNest/gi, workspaceName);
+    document.querySelectorAll("[data-demo-data]").forEach((element) => element.remove());
+    document.querySelectorAll("[data-workspace-name]").forEach((element) => {
+      element.textContent = workspaceName;
     });
   }
 

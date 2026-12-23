@@ -484,7 +484,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <!-- Rating Trend SVG View -->
             <div id="chart-rating-view" hidden class="flex flex-col gap-3">
               <div class="w-full overflow-x-auto">
-                <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly rating trend from 4.3 to 4.6">
+                <svg viewBox="0 0 680 220" class="w-full h-56 min-w-[480px]" role="img" aria-label="Monthly rating trend">
                   <!-- Horizontal Gridlines -->
                   <line x1="44" y1="24" x2="660" y2="24" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
                   <line x1="44" y1="72" x2="660" y2="72" stroke="#E3E8F2" stroke-dasharray="3 3"></line>
@@ -512,7 +512,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
                   <!-- Data Value Callout on Latest -->
                   <rect x="614" y="34" width="46" height="20" rx="4" fill="#192D59"></rect>
-                  <text x="637" y="48" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600" font-family="Inter, sans-serif">4.6</text>
+                  <text x="637" y="48" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600" font-family="Inter, sans-serif">—</text>
 
                   <!-- X-Axis Labels -->
                   <text x="64" y="192" text-anchor="middle" fill="#5A657A" font-size="11" font-family="Inter, sans-serif">Jun</text>
@@ -675,7 +675,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <tbody id="dashboard-reviews-tbody" hidden class="divide-y divide-border">
                   <tr class="hover:bg-surface-hover transition-colors duration-state-change">
                     <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena Vance</p>
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
                       <div class="flex items-center gap-1.5 mt-1">
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded">Verified</span>
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 15</span>
@@ -693,13 +693,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span data-design-text-token="label-md" class="font-label text-label-md text-on-positive-light bg-positive-light px-2 py-0.5 rounded">Responded</span>
                     </td>
                     <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" data-open-review="Elena Vance|5.0|Verified|Dec 15, 2026|Custom walnut credenza arrived ahead of schedule and the white-glove assembly crew was meticulous. Every joint and finish detail matched the showroom sample.|Thank you, Elena! We are thrilled the walnut credenza and assembly team exceeded expectations." class="font-label text-label-md text-primary hover:text-primary-hover">View</button>
+                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
                     </td>
                   </tr>
 
                   <tr class="hover:bg-surface-hover transition-colors duration-state-change">
                     <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Devon Patel</p>
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
                       <div class="flex items-center gap-1.5 mt-1">
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-positive-light bg-positive-light px-1.5 py-0.5 rounded">Verified</span>
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 15</span>
@@ -717,13 +717,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span data-design-text-token="label-md" class="font-label text-label-md text-on-medium-light bg-medium-light px-2 py-0.5 rounded">Pending Reply</span>
                     </td>
                     <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" data-open-review="Devon Patel|2.0|Verified|Dec 15, 2026|Linen sectional delivery was delayed by nine days without proactive tracking updates from support. The sofa itself is well built, but communication needs work.|" class="font-label text-label-md text-primary hover:text-primary-hover">Reply</button>
+                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
                     </td>
                   </tr>
 
                   <tr class="hover:bg-surface-hover transition-colors duration-state-change">
                     <td class="px-4 py-3.5 align-top">
-                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Hannah Lindqvist</p>
+                      <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Customer</p>
                       <div class="flex items-center gap-1.5 mt-1">
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text bg-surface-hover px-1.5 py-0.5 rounded">Unverified</span>
                         <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text tabular-nums">Dec 14</span>
@@ -741,7 +741,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span data-design-text-token="label-md" class="font-label text-label-md text-on-medium-light bg-medium-light px-2 py-0.5 rounded">Pending Reply</span>
                     </td>
                     <td class="px-4 py-3.5 align-top text-right">
-                      <button type="button" data-open-review="Hannah Lindqvist|4.0|Unverified|Dec 14, 2026|Visited the Chicago flagship studio for lighting consultation; great material swatches and fair pricing.|" class="font-label text-label-md text-primary hover:text-primary-hover">Reply</button>
+                      <button type="button" class="font-label text-label-md text-primary hover:text-primary-hover" disabled>Loading</button>
                     </td>
                   </tr>
 
@@ -826,7 +826,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="p-5 border-b border-border flex items-center justify-between">
         <div>
           <h3 id="drawer-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Review Detail &amp; Response</h3>
-          <p id="drawer-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">Devon Patel · Dec 15, 2026</p>
+          <p id="drawer-meta" data-design-text-token="body-sm" class="font-body text-body-sm text-secondary-text mt-0.5">No review selected</p>
         </div>
         <button id="drawer-close-btn" type="button" aria-label="Close drawer" class="w-8 h-8 rounded flex items-center justify-center text-secondary-text hover:text-on-surface hover:bg-surface-hover">
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
@@ -1003,7 +1003,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       });
 
       document.getElementById('insert-template-btn').addEventListener('click', function () {
-        replyTextarea.value = 'Thank you for sharing this feedback, Devon. We sincerely apologize for the delay and lack of proactive updates on your sectional delivery. Our logistics lead is reviewing your order reference now—please reach us at care@urbannestinteriors.com so we can make this right.';
+        replyTextarea.value = '';
         charCount.textContent = replyTextarea.value.length + ' / 1,000 characters';
       });
 

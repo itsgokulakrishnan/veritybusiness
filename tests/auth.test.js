@@ -7,6 +7,8 @@ test("business auth proxy allows only required Managed Auth operations", () => {
   assert.equal(isAllowedAuthEndpoint("/sign-up/email", "POST"), true);
   assert.equal(isAllowedAuthEndpoint("/email-otp/verify-email", "POST"), true);
   assert.equal(isAllowedAuthEndpoint("/sign-in/social", "POST"), true);
+  assert.equal(isAllowedAuthEndpoint("/sign-out", "POST"), true);
+  assert.equal(isAllowedAuthEndpoint("/sign-out", "GET"), false);
   assert.equal(isAllowedAuthEndpoint("/admin/set-role", "POST"), false);
   assert.equal(isAllowedAuthEndpoint("/sign-up/email", "GET"), false);
 });
