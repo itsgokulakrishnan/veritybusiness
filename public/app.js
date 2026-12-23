@@ -5505,6 +5505,24 @@
     location.replace("/screens/business_login.html");
   }
 
+  function wireSignOutControl(control) {
+    control.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (control.dataset.signingOut === "true") return;
+      control.dataset.signingOut = "true";
+      control.setAttribute("aria-disabled", "true");
+      showToast("Signing out…");
+      void signOut().catch((error) => {
+        delete control.dataset.signingOut;
+        control.removeAttribute("aria-disabled");
+        showToast(error.message || "Sign-out could not be completed.");
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-sign-out]").forEach(wireSignOutControl);
+
   document.addEventListener("click", (event) => {
     const button = event.target.closest("#google-signin-btn, #google-signup-btn, #show-login-verification-btn, #verify-signup-email-btn, #resend-signup-verification-btn, #verify-login-email-btn, #resend-login-verification-btn");
     if (!button) return;
@@ -6157,11 +6175,6 @@
 
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
-    if (link && (link.textContent.trim().toLowerCase().includes("sign out") || link.textContent.trim().toLowerCase() === "sign out")) {
-      event.preventDefault();
-      void signOut().catch((error) => showToast(error.message));
-      return;
-    }
     if (link?.dataset.notificationId) {
       event.preventDefault();
       const workspaceId = localStorage.getItem("verity.activeWorkspaceId");
@@ -7053,15 +7066,8 @@
     button.type = "button";
     button.className = "rounded border border-border px-3 py-1.5 text-sm text-secondary-text hover:bg-surface-hover hover:text-on-surface";
     button.textContent = "Sign out";
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await signOut();
-      } catch (error) {
-        showToast(error.message || "Sign-out could not be completed.");
-        button.disabled = false;
-      }
-    });
+    button.dataset.signOut = "";
+    wireSignOutControl(button);
     actions.append(button);
   }
 
