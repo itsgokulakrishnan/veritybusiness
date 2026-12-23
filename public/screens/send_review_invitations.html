@@ -112,8 +112,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   <div id="mobile-backdrop" class="fixed inset-0 bg-primary-dark/40 z-30 lg:hidden hidden" aria-hidden="true"></div>
 
-  <div class="min-h-[1024px] flex bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
-    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-[252px] bg-surface border-r border-border flex flex-col justify-between min-h-[1024px] transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0 lg:static shrink-0" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-screen flex bg-background">
+    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-[252px] bg-surface border-r border-border flex flex-col justify-between min-h-screen overflow-y-auto transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:min-h-0 shrink-0">
       <div class="flex flex-col">
         <div class="h-[60px] px-4 border-b border-border flex items-center justify-between gap-2">
           <a href="/screens/business_overview_dashboard.html" class="flex items-center gap-2.5">
@@ -177,10 +177,42 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">insights</span>
             <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Analytics &amp; Insights</span>
           </a>
+          <a href="/screens/customer_feedback_issue_tracking.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">group</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Customers</span>
+          </a>
+          <a href="/screens/competitor_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">compare_arrows</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Competitor Analysis</span>
+          </a>
+          <a href="/screens/reputation_tools_overview.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">widgets</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Reputation Tools</span>
+          </a>
+          <a href="/screens/automation_rules.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">bolt</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Automation</span>
+          </a>
+          <a href="/screens/team_management.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+            <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">manage_accounts</span>
+            <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Team Management</span>
+          </a>
         </nav>
       </div>
 
       <div class="p-3 border-t border-border flex flex-col gap-0.5">
+        <a href="/screens/subscription_billing.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">credit_card</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Subscription &amp; Billing</span>
+        </a>
+        <a href="/screens/workspace_settings.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">settings</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Settings</span>
+        </a>
+        <a href="/screens/help_support.html" class="flex items-center gap-2.5 px-2.5 py-2 rounded text-secondary-text hover:text-on-surface hover:bg-surface-hover">
+          <span class="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">help</span>
+          <span data-sidebar-label data-design-text-token="label-lg" class="font-label text-label-lg truncate">Help &amp; Support</span>
+        </a>
         <div class="mt-2 pt-2 flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 rounded-full bg-primary-light text-on-primary-light flex items-center justify-center shrink-0">
             <span data-design-text-token="label-md" class="font-label text-label-md">V</span>

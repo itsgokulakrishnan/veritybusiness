@@ -84,6 +84,52 @@ test("analytics and sentiment views start with empty runtime-populated result co
   }
 });
 
+test("workspace sidebars keep feature and account navigation available across screens", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const coreDestinations = [
+    "/screens/business_overview_dashboard.html",
+    "/screens/business_profile_overview.html",
+    "/screens/all_reviews.html",
+    "/screens/review_detail_response.html",
+    "/screens/review_collection_overview.html",
+    "/screens/analytics_overview.html",
+    "/screens/competitor_overview.html",
+    "/screens/reputation_tools_overview.html",
+    "/screens/automation_rules.html",
+    "/screens/team_management.html",
+  ];
+  const accountDestinations = [
+    "/screens/subscription_billing.html",
+    "/screens/workspace_settings.html",
+    "/screens/help_support.html",
+  ];
+  const pages = fs.readdirSync(screensDirectory).filter((file) => file.endsWith(".html"));
+  let sidebarCount = 0;
+  for (const file of pages) {
+    const content = fs.readFileSync(path.join(screensDirectory, file), "utf8");
+    const sidebarStart = content.indexOf('<aside id="app-sidebar"');
+    if (sidebarStart < 0) continue;
+    sidebarCount += 1;
+    const sidebar = content.slice(sidebarStart, content.indexOf("</aside>", sidebarStart));
+    const sidebarOpening = content.slice(sidebarStart, content.indexOf(">", sidebarStart) + 1);
+    assert.match(sidebarOpening, /overflow-y-auto[^"]*lg:sticky lg:top-0 lg:h-screen/, `${file} sidebar must stay usable within the viewport`);
+    const mainNavigation = sidebar.match(/<nav aria-label="Main navigation"[\s\S]*?<\/nav>/)?.[0] || "";
+    const mainDestinations = [...mainNavigation.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(([, href]) => href);
+    for (const href of coreDestinations) {
+      assert.ok(mainDestinations.includes(href), `${file} is missing ${href} in its sidebar`);
+    }
+    const customerDestination = file === "business_overview_dashboard.html"
+      ? "/screens/customer_management.html"
+      : "/screens/customer_feedback_issue_tracking.html";
+    assert.ok(mainDestinations.includes(customerDestination), `${file} is missing its customer destination`);
+    for (const href of accountDestinations) {
+      assert.ok(sidebar.includes(`href="${href}"`), `${file} is missing ${href} in its sidebar`);
+    }
+    assert.match(content, /<div class="min-h-screen flex bg-background"/, `${file} page must not force a 1024px minimum height`);
+  }
+  assert.ok(sidebarCount > 0);
+});
+
 test("unsupported competitor and security features are not presented as live", () => {
   const screensDirectory = path.resolve(__dirname, "../public/screens");
   const competitorScreens = [

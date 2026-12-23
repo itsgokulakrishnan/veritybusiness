@@ -112,10 +112,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   <div id="mobile-backdrop" class="fixed inset-0 bg-primary-dark/40 z-30 lg:hidden hidden" aria-hidden="true"></div>
 
-  <div class="min-h-[1024px] flex bg-background" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-screen flex bg-background">
 
     <!-- LEFT SIDEBAR -->
-    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-[252px] bg-surface border-r border-border flex flex-col justify-between min-h-[1024px] transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0 lg:static shrink-0" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-[252px] bg-surface border-r border-border flex flex-col justify-between min-h-screen overflow-y-auto transition-transform duration-surface-enter ease-surface-enter -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:min-h-0 shrink-0">
       <div class="flex flex-col">
         <div class="h-[60px] px-4 border-b border-border flex items-center justify-between gap-2">
           <a href="/screens/business_overview_dashboard.html" class="flex items-center gap-2.5">
