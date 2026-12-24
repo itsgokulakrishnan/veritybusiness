@@ -39,7 +39,9 @@ Phase 2 — Review management, responses, customer issues and public profile man
 - [implemented] Review inbox, detail, public profile and customer issue screens
 - [implemented] Normalized review-response history and customer-issue event tables
 - [implemented] Workspace-scoped review response and customer issue APIs
-- [pending approval] Disputes/appeals, response templates, assignment workflows and public profile publishing
+- [implemented] Business profile saves publish or refresh the workspace's public Verity directory listing
+- [implemented] Public profile and question APIs resolve published directory slugs
+- [pending approval] Disputes/appeals, response templates and assignment workflows
 
 Phase 3 — Review collection, campaigns, templates, QR codes and automations:
 

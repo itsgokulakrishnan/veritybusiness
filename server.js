@@ -17,6 +17,7 @@ const {
 } = require("./lib/auth-proxy");
 const { getAnalyticsData, reportDataForType } = require("./lib/analytics");
 const { toCsv, toPdf } = require("./lib/analytics-export");
+const { syncPublicBusinessListing } = require("./lib/public-business-listing");
 const { processReviewMessageJobs, sealToken, tokenDigest } = require("./lib/review-worker");
 const { processReviewAutomations } = require("./lib/review-automation-worker");
 const {
@@ -2139,11 +2140,15 @@ async function handleApi(request, response, pathname, search) {
     }
     try {
       const workspace = await pool.query(
-        `SELECT w.id, w.slug, w.name, p.description, p.category, p.website, p.address
+        `SELECT w.id, w.slug AS workspace_slug, c.slug AS public_slug, w.name,
+                p.description, p.category, p.website, p.address
          FROM business_workspaces w
-         JOIN public.companies c ON c.workspace_id = w.id AND c.listing_status = 'published'
+         JOIN public.companies c
+           ON c.workspace_id = w.id AND c.listing_status = 'published' AND c.is_sample = false
          LEFT JOIN business_profiles p ON p.workspace_id = w.id
-         WHERE w.slug = $1 LIMIT 1`,
+         WHERE w.status = 'active' AND (w.slug = $1 OR c.slug = $1)
+         ORDER BY CASE WHEN c.slug = $1 THEN 0 ELSE 1 END
+         LIMIT 1`,
         [publicProfileMatch[1]],
       );
       if (!workspace.rowCount) {
@@ -2343,7 +2348,7 @@ async function handleApi(request, response, pathname, search) {
       ]);
       sendJson(response, 200, {
         profile: {
-          slug: workspace.rows[0].slug,
+          slug: workspace.rows[0].public_slug,
           name: workspace.rows[0].name,
           description: workspace.rows[0].description || "",
           category: workspace.rows[0].category || "",
@@ -2392,7 +2397,12 @@ async function handleApi(request, response, pathname, search) {
         return;
       }
       const workspace = await pool.query(
-        "SELECT id FROM business_workspaces WHERE slug = $1 AND status = 'active' LIMIT 1",
+        `SELECT w.id
+         FROM business_workspaces w
+         JOIN public.companies c
+           ON c.workspace_id = w.id AND c.listing_status = 'published' AND c.is_sample = false
+         WHERE w.status = 'active' AND (w.slug = $1 OR c.slug = $1)
+         LIMIT 1`,
         [publicQuestionMatch[1]],
       );
       if (!workspace.rowCount) {
@@ -3304,39 +3314,59 @@ async function handleApi(request, response, pathname, search) {
             sendJson(response, 400, { error: "Business name must be between 2 and 160 characters." });
             return;
           }
-          const profile = await pool.query(
-            `INSERT INTO business_profiles
-               (workspace_id, business_name, description, category, website, public_email, public_phone, address)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-             ON CONFLICT (workspace_id) DO UPDATE SET
-               business_name = EXCLUDED.business_name,
-               description = EXCLUDED.description,
-               category = EXCLUDED.category,
-               website = EXCLUDED.website,
-               public_email = EXCLUDED.public_email,
-               public_phone = EXCLUDED.public_phone,
-               address = EXCLUDED.address,
-               updated_at = now()
-             RETURNING business_name, description, category, website, public_email, public_phone, address, updated_at`,
-            [
-              workspaceId,
-              name,
-              typeof body.description === "string" ? body.description.trim().slice(0, 5000) : "",
-              typeof body.category === "string" ? body.category.trim().slice(0, 160) : "",
-              typeof body.website === "string" ? body.website.trim().slice(0, 500) : "",
-              typeof body.public_email === "string" ? body.public_email.trim().slice(0, 254)
-                : typeof body.publicEmail === "string" ? body.publicEmail.trim().slice(0, 254) : "",
-              typeof body.public_phone === "string" ? body.public_phone.trim().slice(0, 40)
-                : typeof body.publicPhone === "string" ? body.publicPhone.trim().slice(0, 40) : "",
-              JSON.stringify(body.address && typeof body.address === "object" && !Array.isArray(body.address) ? body.address : {}),
-            ],
-          );
-          await pool.query("UPDATE business_workspaces SET name = $1, updated_at = now() WHERE id = $2", [name, workspaceId]);
+          const client = await pool.connect();
+          let profile;
+          let publicListing;
+          try {
+            await client.query("BEGIN");
+            const result = await client.query(
+              `INSERT INTO business_profiles
+                 (workspace_id, business_name, description, category, website, public_email, public_phone, address)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+               ON CONFLICT (workspace_id) DO UPDATE SET
+                 business_name = EXCLUDED.business_name,
+                 description = EXCLUDED.description,
+                 category = EXCLUDED.category,
+                 website = EXCLUDED.website,
+                 public_email = EXCLUDED.public_email,
+                 public_phone = EXCLUDED.public_phone,
+                 address = EXCLUDED.address,
+                 updated_at = now()
+               RETURNING business_name, description, category, website, public_email, public_phone, address, updated_at`,
+              [
+                workspaceId,
+                name,
+                typeof body.description === "string" ? body.description.trim().slice(0, 5000) : "",
+                typeof body.category === "string" ? body.category.trim().slice(0, 160) : "",
+                typeof body.website === "string" ? body.website.trim().slice(0, 500) : "",
+                typeof body.public_email === "string" ? body.public_email.trim().slice(0, 254)
+                  : typeof body.publicEmail === "string" ? body.publicEmail.trim().slice(0, 254) : "",
+                typeof body.public_phone === "string" ? body.public_phone.trim().slice(0, 40)
+                  : typeof body.publicPhone === "string" ? body.publicPhone.trim().slice(0, 40) : "",
+                JSON.stringify(body.address && typeof body.address === "object" && !Array.isArray(body.address) ? body.address : {}),
+              ],
+            );
+            profile = result.rows[0];
+            await client.query(
+              "UPDATE business_workspaces SET name = $1, updated_at = now() WHERE id = $2",
+              [name, workspaceId],
+            );
+            publicListing = await syncPublicBusinessListing(client, workspaceId, profile);
+            await client.query("COMMIT");
+          } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+          } finally {
+            client.release();
+          }
           await writeAudit(pool, {
             workspaceId, actorUserId: session.user.id, action: "business_profile.update",
             resource: "business_profile",
           });
-          sendJson(response, 200, { profile: profile.rows[0] });
+          sendJson(response, 200, {
+            profile,
+            publicListing,
+          });
           return;
         }
       }

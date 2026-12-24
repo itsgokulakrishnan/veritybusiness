@@ -5974,11 +5974,13 @@
         publicPhone: data["biz-phone"] || data.publicPhone || "",
         address: { street: data["biz-addr"] || data.address || "" },
       };
-      await apiRequest(workspaceApiPath("profile"), {
+      const saved = await apiRequest(workspaceApiPath("profile"), {
         method: "PATCH",
         body: JSON.stringify(profile),
       });
-      showToast(`${message} Consumer profile sync requires the Verity website integration.`);
+      showToast(saved.publicListing?.status === "published"
+        ? `${message} The public Verity profile API is updated.`
+        : `${message} The Verity listing is currently ${saved.publicListing?.status || "unavailable"}.`);
       return;
     }
     if (resource === "workspace_settings") {
