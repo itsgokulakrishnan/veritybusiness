@@ -130,6 +130,30 @@ test("workspace sidebars keep feature and account navigation available across sc
   assert.ok(sidebarCount > 0);
 });
 
+test("business profile tabs hydrate workspace labels and use distinct functional destinations", () => {
+  const screensDirectory = path.resolve(__dirname, "../public/screens");
+  const overview = fs.readFileSync(path.join(screensDirectory, "business_profile_overview.html"), "utf8");
+  const information = fs.readFileSync(path.join(screensDirectory, "edit_business_information.html"), "utf8");
+  const locations = fs.readFileSync(path.join(screensDirectory, "business_locations_overview.html"), "utf8");
+
+  for (const [file, content] of [
+    ["business_profile_overview.html", overview],
+    ["edit_business_information.html", information],
+    ["business_locations_overview.html", locations],
+  ]) {
+    assert.match(content, /data-current-workspace-name/, `${file} must display the active workspace name`);
+    assert.match(content, /data-current-workspace-role/, `${file} must display the active workspace role`);
+    assert.match(content, /id="workspace-menu"/, `${file} must have a functional workspace menu`);
+  }
+  assert.match(information, /id="biz-brand-mark"/);
+  assert.match(information, /href="#business-info"/);
+  assert.match(information, /href="#branding"/);
+  assert.match(locations, /id="locations-grid"/);
+  assert.doesNotMatch(locations, />Locations \(3\)</);
+  assert.match(overview, /id="business-profile-category"/);
+  assert.match(overview, /id="business-profile-email"/);
+});
+
 test("unsupported competitor and security features are not presented as live", () => {
   const screensDirectory = path.resolve(__dirname, "../public/screens");
   const competitorScreens = [

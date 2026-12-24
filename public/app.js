@@ -1207,6 +1207,7 @@
       "biz-website": values.website || "",
       "biz-industry": values.category || "",
       "biz-desc": values.description || "",
+      "biz-brand-mark": values.brand_mark || "",
       "biz-email": values.public_email || "",
       "biz-phone": values.public_phone || "",
       "biz-addr": typeof values.address === "string" ? values.address : values.address?.street || "",
@@ -1221,7 +1222,11 @@
     setText("#business-profile-website", values.website || "Not provided");
     setText("#business-profile-email", values.public_email || "Not provided");
     setText("#business-profile-phone", values.public_phone || "Not provided");
-    setText("#business-profile-address", values.address?.street || "Not provided");
+    const address = typeof values.address === "string" ? { street: values.address } : values.address || {};
+    setText("#business-profile-address", address.street || "Not provided");
+    const mark = values.brand_mark || String(values.business_name || workspaceName)
+      .trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] || "").join("").toUpperCase();
+    setText("#business-profile-mark", mark || "B");
     if (page === "business_profile_overview" && !profile) {
       document.querySelectorAll("main article").forEach((article) => {
         if (article.textContent.includes("Trust & Verification") || article.textContent.includes("Brand Assets")) article.remove();
@@ -5970,6 +5975,7 @@
         website: data["biz-website"] || data.website || "",
         category: data["biz-industry"] || data.category || "",
         description: data["biz-desc"] || data.description || "",
+        brandMark: data["biz-brand-mark"] || "",
         publicEmail: data["biz-email"] || data.publicEmail || "",
         publicPhone: data["biz-phone"] || data.publicPhone || "",
         address: { street: data["biz-addr"] || data.address || "" },
@@ -5978,6 +5984,25 @@
         method: "PATCH",
         body: JSON.stringify(profile),
       });
+      if (saved.profile) {
+        setText("#business-profile-name", saved.profile.business_name);
+        setText("#business-profile-category", saved.profile.category || "Business category not set");
+        setText("#business-profile-description", saved.profile.description || "Add a business description to complete your public profile.");
+        setText("#business-profile-website", saved.profile.website || "Not provided");
+        setText("#business-profile-email", saved.profile.public_email || "Not provided");
+        setText("#business-profile-phone", saved.profile.public_phone || "Not provided");
+        setText("#business-profile-address", saved.profile.address?.street || "Not provided");
+        const brandMark = saved.profile.brand_mark || String(saved.profile.business_name || "")
+          .trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] || "").join("").toUpperCase();
+        setText("#business-profile-mark", saved.publicListing?.mark || brandMark || "B");
+        const activeWorkspace = window.veritySession?.workspaces?.find(
+          (item) => String(item.id) === String(window.veritySession.activeWorkspaceId),
+        );
+        if (activeWorkspace) activeWorkspace.name = saved.profile.business_name;
+        document.querySelectorAll("[data-current-workspace-name]").forEach((element) => {
+          element.textContent = saved.profile.business_name;
+        });
+      }
       showToast(saved.publicListing?.status === "published"
         ? `${message} The public Verity profile API is updated.`
         : `${message} The Verity listing is currently ${saved.publicListing?.status || "unavailable"}.`);
@@ -6244,6 +6269,7 @@
     } else if (id === "save-info-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
       const form = document.getElementById("business-info-form");
+      if (!form?.reportValidity()) return;
       void saveWithToast("business_profile", getFormValues(form), "Business profile saved.");
     } else if (id === "save-settings-btn") {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -7080,6 +7106,23 @@
     document.getElementById("mobile-menu-btn")?.addEventListener("click", openNav);
     document.getElementById("mobile-close-btn")?.addEventListener("click", closeNav);
     backdrop?.addEventListener("click", closeNav);
+    const workspaceButton = document.getElementById("workspace-btn");
+    const workspaceMenu = document.getElementById("workspace-menu");
+    if (workspaceButton && workspaceMenu && page !== "business_overview_dashboard") {
+      workspaceButton.addEventListener("click", () => {
+        const isExpanded = workspaceButton.getAttribute("aria-expanded") === "true";
+        workspaceButton.setAttribute("aria-expanded", String(!isExpanded));
+        workspaceMenu.classList.toggle("hidden", isExpanded);
+      });
+      document.addEventListener("click", (event) => {
+        if (event.target instanceof Node &&
+            !workspaceButton.contains(event.target) &&
+            !workspaceMenu.contains(event.target)) {
+          workspaceButton.setAttribute("aria-expanded", "false");
+          workspaceMenu.classList.add("hidden");
+        }
+      });
+    }
     const collapse = document.getElementById("sidebar-collapse-btn");
     collapse?.addEventListener("click", () => {
       if (!sidebar) return;
@@ -7095,6 +7138,27 @@
       document.getElementById("close-loc-modal")?.addEventListener("click", () => locationModal.classList.add("hidden"));
       document.getElementById("cancel-loc-modal")?.addEventListener("click", () => locationModal.classList.add("hidden"));
     }
+  }
+
+  function initializeBusinessProfileTabs() {
+    if (page !== "edit_business_information") return;
+    const tabs = Array.from(document.querySelectorAll(
+      'nav[aria-label="Business Profile sections"] a[href^="#"]',
+    ));
+    const updateCurrentTab = () => {
+      const currentHash = location.hash || "#business-info";
+      for (const tab of tabs) {
+        const selected = tab.getAttribute("href") === currentHash;
+        if (selected) tab.setAttribute("aria-current", "page");
+        else tab.removeAttribute("aria-current");
+        tab.classList.toggle("border-primary", selected);
+        tab.classList.toggle("text-primary", selected);
+        tab.classList.toggle("border-transparent", !selected);
+        tab.classList.toggle("text-secondary-text", !selected);
+      }
+    };
+    window.addEventListener("hashchange", updateCurrentTab);
+    updateCurrentTab();
   }
 
   function ensurePageSignOutControl() {
@@ -7222,6 +7286,7 @@
   }
 
   initializeSharedControls();
+  initializeBusinessProfileTabs();
   void initializeSession().then(async (initialized) => {
     if (!initialized) return;
     try {

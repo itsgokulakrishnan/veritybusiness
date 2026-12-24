@@ -113,13 +113,14 @@ No production database reset or destructive migration was performed. Existing le
 ## Automated test evidence
 
 - `npm run build`: passes 33 dashboard screens and route/syntax validation.
-- `npm test`: passes 35 tests; four database integration tests are skipped by default.
-- `FOUNDATION_INTEGRATION=1 npm test`: passes 38 tests; the billing integration test remains skipped.
-- The rollback-based public listing synchronization integration test passes as part of the full integration suite.
+- `npm test`: passes 36 tests; five database integration tests are skipped by default.
+- Focused rollback-based profile publishing/backfill integration tests pass with `FOUNDATION_INTEGRATION=1`.
 - Regression tests reject known synthetic screen fixtures and seeded analytics/sentiment result rows.
 - Billing helper tests cover billing periods, entitlements and Razorpay HMAC signatures.
 - Widget security tests cover scope, domains and token/signature validation.
 - Profile saves create or refresh the public directory record transactionally; existing hidden listings stay hidden.
+- Business profile tabs hydrate the active workspace consistently; business details and a public initials mark are saved to the shared profile.
+- Migration `028_business_profile_brand_mark.sql` adds the optional public brand mark to existing profiles.
 - JavaScript syntax and `git diff --check` pass.
 - Migration 024 core schema and migration 025 privacy/security tables were executed on temporary Neon branches and verified. Temporary branches were discarded.
 

@@ -3297,7 +3297,7 @@ async function handleApi(request, response, pathname, search) {
       if (resource === "profile") {
         if (request.method === "GET") {
           const profile = await pool.query(
-            `SELECT business_name, description, category, website, public_email,
+            `SELECT business_name, description, category, website, public_email, brand_mark,
                     public_phone, address, updated_at
              FROM business_profiles WHERE workspace_id = $1`,
             [workspaceId],
@@ -3310,8 +3310,15 @@ async function handleApi(request, response, pathname, search) {
           const name = typeof body.business_name === "string" ? body.business_name.trim()
             : typeof body.businessName === "string" ? body.businessName.trim()
               : workspace.name;
+          const hasBrandMark = Object.hasOwn(body, "brand_mark") || Object.hasOwn(body, "brandMark");
+          const brandMark = typeof body.brand_mark === "string" ? body.brand_mark.trim().toUpperCase()
+            : typeof body.brandMark === "string" ? body.brandMark.trim().toUpperCase() : "";
           if (name.length < 2 || name.length > 160) {
             sendJson(response, 400, { error: "Business name must be between 2 and 160 characters." });
+            return;
+          }
+          if (hasBrandMark && brandMark && !/^[A-Z0-9]{1,3}$/.test(brandMark)) {
+            sendJson(response, 400, { error: "Brand mark must use one to three letters or numbers." });
             return;
           }
           const client = await pool.connect();
@@ -3321,18 +3328,20 @@ async function handleApi(request, response, pathname, search) {
             await client.query("BEGIN");
             const result = await client.query(
               `INSERT INTO business_profiles
-                 (workspace_id, business_name, description, category, website, public_email, public_phone, address)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+                 (workspace_id, business_name, description, category, website, public_email, public_phone, address, brand_mark)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $10)
                ON CONFLICT (workspace_id) DO UPDATE SET
                  business_name = EXCLUDED.business_name,
                  description = EXCLUDED.description,
                  category = EXCLUDED.category,
                  website = EXCLUDED.website,
+                 brand_mark = CASE WHEN $9::boolean THEN EXCLUDED.brand_mark ELSE business_profiles.brand_mark END,
                  public_email = EXCLUDED.public_email,
                  public_phone = EXCLUDED.public_phone,
                  address = EXCLUDED.address,
                  updated_at = now()
-               RETURNING business_name, description, category, website, public_email, public_phone, address, updated_at`,
+               RETURNING business_name, description, category, website, public_email, brand_mark,
+                         public_phone, address, updated_at`,
               [
                 workspaceId,
                 name,
@@ -3344,6 +3353,8 @@ async function handleApi(request, response, pathname, search) {
                 typeof body.public_phone === "string" ? body.public_phone.trim().slice(0, 40)
                   : typeof body.publicPhone === "string" ? body.publicPhone.trim().slice(0, 40) : "",
                 JSON.stringify(body.address && typeof body.address === "object" && !Array.isArray(body.address) ? body.address : {}),
+                hasBrandMark,
+                brandMark,
               ],
             );
             profile = result.rows[0];

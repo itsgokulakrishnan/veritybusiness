@@ -134,14 +134,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
         </div>
 
-        <div class="p-3 border-b border-border" data-sidebar-label>
-          <div class="w-full flex items-center gap-2.5 p-2 rounded bg-surface-subtle border border-border">
+        <div class="p-3 border-b border-border relative" data-sidebar-label>
+          <button id="workspace-btn" type="button" aria-expanded="false" aria-controls="workspace-menu" class="w-full flex items-center justify-between gap-2.5 p-2 rounded bg-surface-subtle hover:bg-surface-hover border border-border text-left">
             <div class="w-8 h-8 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
               <span data-design-text-token="label-md" class="font-label text-label-md" data-current-workspace-initials>W</span>
             </div>
             <div class="min-w-0">
               <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate" data-current-workspace-name>Current workspace</p>
-              <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
+              <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Workspace</p>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-secondary-text shrink-0" aria-hidden="true">unfold_more</span>
+          </button>
+          <div id="workspace-menu" class="hidden absolute left-3 right-3 top-[68px] z-50 bg-surface border border-border rounded-md shadow-lg py-1">
+            <p data-workspace-loading class="px-3 py-2 text-sm text-secondary-text">Loading your businesses…</p>
+            <div class="mt-1 border-t border-border pt-1">
+              <a href="/screens/business_signup.html?setup=1" class="block px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-hover">+ Add a business</a>
             </div>
           </div>
         </div>
@@ -254,9 +261,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
         <nav aria-label="Business Profile sections" class="border-b border-border flex items-center gap-6 overflow-x-auto">
           <a href="/screens/business_profile_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Overview</a>
-          <a href="/screens/edit_business_information.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Business Information</a>
-          <a href="/screens/edit_business_information.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Branding &amp; Logo</a>
-          <a href="/screens/business_locations_overview.html" aria-current="page" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">Locations (3)</a>
+          <a href="/screens/edit_business_information.html#business-info" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Business Information</a>
+          <a href="/screens/edit_business_information.html#branding" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Branding &amp; Logo</a>
+          <a href="/screens/business_locations_overview.html" aria-current="page" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">Locations</a>
           <a href="/screens/business_ownership_verification.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Verification</a>
         </nav>
 

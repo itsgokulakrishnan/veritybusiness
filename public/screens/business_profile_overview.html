@@ -141,12 +141,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span data-current-workspace-initials data-design-text-token="label-md" class="font-label text-label-md">B</span>
               </div>
               <div class="min-w-0">
-                <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
-                <p data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Loading workspace…</p>
+                <p data-current-workspace-name data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">Loading business…</p>
+                <p data-current-workspace-role data-design-text-token="label-sm" class="font-label text-label-sm text-secondary-text truncate">Loading workspace…</p>
               </div>
             </div>
             <span class="material-symbols-outlined text-[18px] text-secondary-text shrink-0" aria-hidden="true">unfold_more</span>
           </button>
+          <div id="workspace-menu" class="hidden absolute left-3 right-3 top-[68px] z-50 bg-surface border border-border rounded-md shadow-lg py-1">
+            <p data-workspace-loading class="px-3 py-2 text-sm text-secondary-text">Loading your businesses…</p>
+            <div class="mt-1 border-t border-border pt-1">
+              <a href="/screens/business_signup.html?setup=1" class="block px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-hover">+ Add a business</a>
+            </div>
+          </div>
         </div>
 
         <nav aria-label="Main navigation" class="p-3 flex flex-col gap-0.5">
@@ -325,7 +331,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Sub-navigation Tabs -->
         <nav aria-label="Business Profile sections" class="border-b border-border flex items-center gap-6 overflow-x-auto">
           <a href="/screens/business_profile_overview.html" aria-current="page" class="pb-3 border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">Overview</a>
-          <a href="/screens/edit_business_information.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Business Information</a>
+          <a href="/screens/edit_business_information.html#business-info" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Business Information</a>
+          <a href="/screens/edit_business_information.html#branding" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Branding &amp; Logo</a>
           <a href="/screens/business_locations_overview.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Locations</a>
           <a href="/screens/find_claim_business.html" class="pb-3 border-b-2 border-transparent text-secondary-text hover:text-on-surface font-label text-label-lg whitespace-nowrap">Claim Listing</a>
         </nav>
@@ -348,7 +355,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <header class="flex items-center justify-between border-b border-border pb-3">
                 <div class="flex items-center gap-3">
                   <div class="w-11 h-11 rounded bg-primary-dark text-on-primary flex items-center justify-center shrink-0">
-                    <span data-current-workspace-initials data-design-text-token="headline-sm" class="font-headline text-headline-sm">B</span>
+                    <span id="business-profile-mark" data-current-workspace-initials data-design-text-token="headline-sm" class="font-headline text-headline-sm">B</span>
                   </div>
                   <div>
                     <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Company Information</h3>
